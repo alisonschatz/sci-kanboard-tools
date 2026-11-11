@@ -58,7 +58,7 @@
     btn.type = 'button';
     btn.title = 'Abrir uma nova Solicitação SCI na Intranet';
     btn.innerHTML = `${ICON_PLUS}<span>Nova Solicitação SCI</span>`;
-    btn.addEventListener('click', openModal);
+    btn.addEventListener('click', () => openModal());
     document.body.appendChild(btn);
   }
 
@@ -86,8 +86,9 @@
   }
 
   // ── Formulário ─────────────────────────────────────────────────────────
-  function openModal() {
+  function openModal(forcedId) {
     if (host) return;
+    const chosen = BACKLOGS.some(b => b.id === forcedId) ? forcedId : '';
     host = document.createElement('div');
     host.id = HOST_ID;
     const shadow = host.attachShadow({ mode: 'open' });
@@ -103,7 +104,7 @@
     mountChoice(shadow, 'classificacao', CLASSIFICACOES);
     mountChoice(shadow, 'criticidade', CRITICIDADES);
     mountChoice(shadow, 'statusForm', STATUS_OPCOES);
-    $('sistemaId').value = DEFAULT_SISTEMA_ID;
+    $('sistemaId').value = chosen || DEFAULT_SISTEMA_ID;
 
     const locks = {};
     LOCKABLE.forEach(key => { locks[key] = createLockable(shadow, key); });
@@ -115,7 +116,8 @@
 
     getDefaults().then(defaults => {
       LOCKABLE.forEach(key => { if (defaults[key]) locks[key].lock(defaults[key]); });
-      if (!draft?.sistemaId && BACKLOGS.some(b => b.id === String(defaults.sistemaId))) {
+      if (chosen) $('sistemaId').value = chosen;
+      else if (!draft?.sistemaId && BACKLOGS.some(b => b.id === String(defaults.sistemaId))) {
         $('sistemaId').value = String(defaults.sistemaId);
       }
       focusFirst(shadow);
@@ -309,6 +311,36 @@
     host = null;
   }
 
+  function redirectToBacklog(sistemaId, notice) {
+    const id = String(sistemaId || '');
+    if (!BACKLOGS.some(b => b.id === id)) return;
+    if (notice) {
+      try { sessionStorage.setItem('skt-backlog-notice', JSON.stringify({ title: notice })); } catch (e) { /* navegação segue sem o aviso */ }
+    }
+    location.assign(`${location.origin}/listar/${id}`);
+  }
+
+  function showBacklogNotice() {
+    let notice = null;
+    try {
+      const raw = sessionStorage.getItem('skt-backlog-notice');
+      if (!raw) return;
+      sessionStorage.removeItem('skt-backlog-notice');
+      notice = JSON.parse(raw);
+    } catch (e) {
+      return;
+    }
+    if (!notice?.title || !Dialog) return;
+    Dialog.fire({
+      toast: true,
+      position: 'bottom-end',
+      icon: 'success',
+      title: notice.title,
+      showConfirmButton: false,
+      timer: 6000
+    });
+  }
+
   async function requestClose(shadow) {
     if (!isDirty(shadow) || !Dialog) {
       closeModal();
@@ -386,22 +418,19 @@
     if (response?.success) {
       draft = null;
       closeModal();
+      const title = numero
+        ? `Solicitação ${numero} criada${response.manualStep2 ? '' : ' e classificada'}`.replace('  ', ' ')
+        : 'Solicitação criada';
       if (response.manualStep2) {
         await Dialog.fire({
           icon: 'info',
-          title: `Solicitação ${numero} criada`.replace('  ', ' '),
+          title,
           text: 'Conclua a classificação, a criticidade e o status na aba da Intranet que foi aberta.',
           confirmButtonText: 'Entendi'
         });
+        redirectToBacklog(payload.sistemaId);
       } else {
-        Dialog.fire({
-          toast: true,
-          position: 'bottom-end',
-          icon: 'success',
-          title: numero ? `Solicitação ${numero} criada e classificada` : 'Solicitação criada e classificada',
-          showConfirmButton: false,
-          timer: 6000
-        });
+        redirectToBacklog(payload.sistemaId, title);
       }
       return;
     }
@@ -415,6 +444,7 @@
         html: `${escapeHtml(response.error)}<br><br>Conclua a classificação na aba da Intranet aberta. <strong>Não envie novamente</strong>, para não duplicar a solicitação.`,
         confirmButtonText: 'Entendi'
       });
+      redirectToBacklog(payload.sistemaId);
       return;
     }
 
@@ -566,8 +596,17 @@
   injectFloatingButton();
   new MutationObserver(injectFloatingButton).observe(document.body, { childList: true });
 
-  if (location.hash === OPEN_HASH) {
+  const preset = backlogPresetFromHash();
+  if (preset !== null) {
     history.replaceState(null, '', location.pathname + location.search);
-    openModal();
+    openModal(preset);
+  }
+  showBacklogNotice();
+
+  function backlogPresetFromHash() {
+    const hash = location.hash;
+    if (hash !== OPEN_HASH && !hash.startsWith(`${OPEN_HASH}:`)) return null;
+    const id = hash.slice(OPEN_HASH.length + 1);
+    return BACKLOGS.some(b => b.id === id) ? id : '';
   }
 })();

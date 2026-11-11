@@ -3,7 +3,7 @@
   "name": "SCI Kanboard Tools",
   "short_name": "SCI Kanboard",
   "version": "4.0.0",
-  "description": "Modelos de texto para cards, abertura de Solicitações SCI pelo Kanboard e acompanhamento do cronômetro dos seus requisitos.",
+  "description": "Acompanha seus cards no Kanboard, abre Solicitação SCI e insere modelos de texto.",
   "permissions": [
     "storage",
     "alarms",

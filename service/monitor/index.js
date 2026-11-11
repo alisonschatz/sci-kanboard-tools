@@ -4,7 +4,7 @@
 import "../../shared/messages.js";
 import { KANBOARD_URL, SETTINGS_KEY, getSettings } from "./config.js";
 import { TTL, clearCache, isFresh, loadCache, saveCache } from "./cache.js";
-import { getCreds, rpc, rpcOne } from "./api.js";
+import { fetchKanboard, getCreds, rpc, rpcOne } from "./api.js";
 import { boardCandidates, loadCardEntries } from "./kanboard.js";
 import { evaluate, isLoginPage, isMe, isWorkTime, parseConfirmForm, parseSubtasks } from "./logic.js";
 
@@ -23,7 +23,7 @@ const SNOOZE_KEY = "monitorSnoozeUntil";
 
 export const cardUrl = (ref) => {
   const [sprint, task] = (ref ?? "").split("/");
-  return task ? `${KANBOARD_URL}/sprint/${sprint}/solicitacao/${task}` : `${KANBOARD_URL}/dashboard`;
+  return task ? `${KANBOARD_URL}/sprint/${sprint}/solicitacao/${task}` : `${KANBOARD_URL}/listar/43`;
 };
 
 // ── Notificações ─────────────────────────────────────────────────────────
@@ -88,14 +88,14 @@ async function publish(status, report) {
 // ── Kanboard (sessão do navegador, usada só para pausar) ────────────────────
 
 async function getHtml(path) {
-  const res = await fetch(`${KANBOARD_URL}${path}`, { credentials: "include" });
+  const res = await fetchKanboard(`${KANBOARD_URL}${path}`, { credentials: "include" });
   const html = await res.text();
   if (isLoginPage(res.url, html)) throw new Error("login");
   return html;
 }
 
 async function pauseSubtask(href, result) {
-  const modal = await fetch(`${KANBOARD_URL}${href}`, {
+  const modal = await fetchKanboard(`${KANBOARD_URL}${href}`, {
     credentials: "include",
     headers: { "X-Requested-With": "XMLHttpRequest" },
   });
@@ -105,7 +105,7 @@ async function pauseSubtask(href, result) {
     result.note = "Formulário de confirmação da pausa não encontrado";
     return false;
   }
-  const res = await fetch(new URL(form.action || href, KANBOARD_URL).href, {
+  const res = await fetchKanboard(new URL(form.action || href, KANBOARD_URL).href, {
     method: "POST",
     credentials: "include",
     headers: {
@@ -448,7 +448,12 @@ export function registerMonitor() {
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     switch (msg?.action) {
       case Message.monitorCheck:
-        check({ force: true }).then(sendResponse);
+        check({ force: true }).then(sendResponse, (e) => sendResponse({
+          state: "error",
+          alerts: [],
+          cards: [],
+          error: errorText(e),
+        }));
         return true;
       case Message.monitorTest:
         testConnection(msg.creds).then(sendResponse);

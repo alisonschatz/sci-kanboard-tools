@@ -3,6 +3,7 @@ import "../shared/messages.js";
 const { icons, escapeHtml, relativeTime, clockTime, send } = UI;
 const Message = globalThis.SKTMessage;
 const KANBOARD_URL = 'https://kanboard.sci.com.br';
+const DEFAULT_BACKLOG = '43';
 const $ = (id) => document.getElementById(id);
 
 let snippets = [];
@@ -10,34 +11,41 @@ let usage = {};
 let monitorStatus = null;
 let syncInfo = { status: null, lastSync: null };
 let footerMessageTimer = null;
+let view = 'home';
+let profileButton = false;
+let profileLabel = '';
 
 document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
   $('openOptions').innerHTML = icons.settings;
-  $('newRequest').innerHTML = `${icons.plus}<span>Nova Solicitação SCI</span>`;
+  $('newRequest').innerHTML = `${icons.plus}<span>Solicitação</span>`;
   $('searchIcon').innerHTML = icons.search;
   $('syncNow').innerHTML = `${icons.refresh}<span>Atualizar</span>`;
-  $('checkNow').innerHTML = `${icons.refresh}<span>Verificar</span>`;
+  $('checkNow').innerHTML = icons.refresh;
 
   const data = await chrome.storage.local.get([
-    'userInfo', 'teamSnippets', 'usageStats', 'syncStatus', 'lastSync', 'monitorStatus', 'popupTab'
+    'userInfo', 'teamSnippets', 'usageStats', 'syncStatus', 'lastSync', 'monitorStatus'
   ]);
-  renderProfile(data.userInfo);
   snippets = data.teamSnippets || [];
   usage = data.usageStats || {};
   syncInfo = { status: data.syncStatus, lastSync: data.lastSync };
   monitorStatus = data.monitorStatus || null;
 
   bindEvents();
-  selectTab(data.popupTab === 'monitor' ? 'monitor' : 'snippets');
-  if (data.popupTab !== 'monitor') $('search').focus();
+  renderProfile(data.userInfo);
+  showView('home');
   setInterval(() => { renderSync(); renderCheckedAt(); }, 30000);
 }
 
 function bindEvents() {
   $('openOptions').addEventListener('click', () => openOptions());
-  $('newRequest').addEventListener('click', openNewRequest);
+  $('newRequest').addEventListener('click', () => showView('request'));
+  $('openModels').addEventListener('click', () => showView('models'));
+  $('back').addEventListener('click', () => showView('home'));
+  document.querySelectorAll('.project').forEach(btn => {
+    btn.addEventListener('click', () => openBacklog(btn.dataset.backlog));
+  });
   $('search').addEventListener('input', renderSnippets);
   $('search').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') $('snippetList').querySelector('.snippet')?.click();
@@ -45,8 +53,9 @@ function bindEvents() {
   $('syncNow').addEventListener('click', syncNow);
   $('checkNow').addEventListener('click', checkNow);
   $('snoozeBtn').addEventListener('click', toggleSnooze);
-  $('tab-snippets').addEventListener('click', () => selectTab('snippets'));
-  $('tab-monitor').addEventListener('click', () => selectTab('monitor'));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && view !== 'home') showView('home');
+  });
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
@@ -68,66 +77,63 @@ function openOptions(section) {
   window.close();
 }
 
-function selectTab(name) {
-  ['snippets', 'monitor'].forEach(t => {
-    $(`tab-${t}`).setAttribute('aria-selected', String(t === name));
-    $(`panel-${t}`).hidden = t !== name;
-  });
-  chrome.storage.local.set({ popupTab: name });
-  if (name === 'snippets') { renderSnippets(); renderSync(); }
-  else renderMonitor();
-  renderMonitorDot();
-}
-
-/**
- * Mostra só os itens que cabem no painel, sem barra de rolagem.
- * Os excedentes ficam ocultos e são resumidos na linha "more".
- */
-function fitList(body, list, more, describe) {
-  const items = [...list.children];
-  items.forEach(li => { li.hidden = false; });
-  more.hidden = true;
-  if (body.scrollHeight <= body.clientHeight) return;
-
-  more.hidden = false;
-  let visible = items.length;
-  while (visible > 1 && body.scrollHeight > body.clientHeight) {
-    items[--visible].hidden = true;
-    more.textContent = describe(items.length - visible);
+function showView(name) {
+  view = name;
+  $('home').hidden = name !== 'home';
+  $('models').hidden = name !== 'models';
+  $('request').hidden = name !== 'request';
+  $('dock').hidden = name !== 'home';
+  const nested = name !== 'home';
+  $('back').hidden = !nested;
+  $('logo').hidden = nested;
+  $('screenTitle').textContent = name === 'models' ? 'Modelos' : name === 'request' ? 'Solicitação' : 'Trabalho';
+  paintSubtitle();
+  if (name === 'models') {
+    renderSnippets();
+    renderSync();
+    $('search').focus();
+  } else if (name === 'home') {
+    renderMonitor();
   }
 }
 
-// ── Perfil ───────────────────────────────────────────────────────────────
 function renderProfile(info) {
-  const line = $('profileLine');
   const name = info?.name?.trim();
-  if (name) {
-    line.textContent = [name, info.role, info.sector].filter(Boolean).join(' · ');
+  profileButton = !name;
+  profileLabel = name ? [name, info.role, info.sector].filter(Boolean).join(' · ') : '';
+  paintSubtitle();
+}
+
+function paintSubtitle() {
+  const line = $('profileLine');
+  if (view === 'models') {
+    line.textContent = 'Clique para copiar o atalho';
+    return;
+  }
+  if (view === 'request') {
+    line.textContent = 'Escolha o projeto';
+    return;
+  }
+  if (!profileButton) {
+    line.textContent = profileLabel;
     return;
   }
   line.innerHTML = '<button type="button" title="Nome, cargo e setor usados na assinatura dos modelos">Configurar meu perfil</button>';
   line.querySelector('button').addEventListener('click', () => openOptions('perfil'));
 }
 
-// ── Nova Solicitação ─────────────────────────────────────────────────────
-async function openNewRequest() {
+async function openBacklog(id) {
+  if (id !== '43' && id !== '216') return;
+  const url = `${KANBOARD_URL}/listar/${id}#skt-nova-solicitacao:${id}`;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab?.url?.startsWith(KANBOARD_URL)) {
-    try {
-      await chrome.tabs.sendMessage(tab.id, { action: Message.requestOpen });
-      window.close();
-      return;
-    } catch (e) { /* página ainda sem o script: abre uma nova */ }
-  }
-  chrome.tabs.create({ url: `${KANBOARD_URL}/dashboard#skt-nova-solicitacao` });
+  if (tab?.id && tab.url?.startsWith(KANBOARD_URL)) await chrome.tabs.update(tab.id, { url });
+  else await chrome.tabs.create({ url });
   window.close();
 }
 
-// ── Modelos ──────────────────────────────────────────────────────────────
 function renderSnippets() {
   const list = $('snippetList');
   const empty = $('snippetEmpty');
-  const more = $('snippetMore');
   const query = $('search').value.trim().toLowerCase();
 
   const filtered = snippets
@@ -135,7 +141,6 @@ function renderSnippets() {
     .sort((a, b) => (usage[b.trigger] || 0) - (usage[a.trigger] || 0));
 
   list.innerHTML = '';
-  more.hidden = true;
   if (!filtered.length) {
     list.hidden = true;
     empty.hidden = false;
@@ -166,9 +171,6 @@ function renderSnippets() {
     });
     list.appendChild(li);
   });
-
-  fitList($('snippetsBody'), list, more,
-    (n) => `Mais ${n} ${n === 1 ? 'modelo' : 'modelos'}. Use a busca para encontrar.`);
 }
 
 async function copyTrigger(li, trigger) {
@@ -191,6 +193,7 @@ function setFooterStatus(el, textEl, cls, text, holdMs) {
 }
 
 function renderSync() {
+  if (view !== 'models') return;
   const { status, lastSync } = syncInfo;
   const el = $('syncStatus');
   if (status && status.success === false) {
@@ -218,37 +221,24 @@ async function syncNow() {
   else renderSync();
 }
 
-// ── Cronômetro ───────────────────────────────────────────────────────────
 const STATES = {
-  working: { cls: 'working', icon: 'clock', title: 'Em expediente', dot: '' },
-  off: { cls: 'off', icon: 'moon', title: 'Fora do expediente', dot: 'muted' },
-  disabled: { cls: '', icon: 'off', title: 'Acompanhamento desativado', dot: 'muted' },
-  'not-configured': { cls: 'setup', icon: 'key', title: 'Conecte sua conta do Kanboard', dot: 'warning' },
-  error: { cls: 'error', icon: 'alert', title: 'Não foi possível verificar', dot: 'danger' },
-  idle: { cls: '', icon: 'clock', title: 'Aguardando a primeira verificação', dot: 'muted' }
+  working: { cls: 'working', title: 'Em expediente' },
+  off: { cls: 'off', title: 'Fora do expediente' },
+  disabled: { cls: '', title: 'Acompanhamento desativado' },
+  'not-configured': { cls: 'setup', title: 'Conecte o Kanboard' },
+  error: { cls: 'error', title: 'Não foi possível verificar' },
+  idle: { cls: '', title: 'Aguardando a primeira verificação' }
 };
 
-function renderMonitorDot() {
-  const s = monitorStatus || { state: 'idle' };
-  const meta = STATES[s.state] || STATES.idle;
-  const dot = $('monitorDot');
-  dot.hidden = s.state === 'idle';
-  dot.className = `tab-dot ${s.alerts?.length ? 'warning' : meta.dot}`;
-}
-
 function renderMonitor() {
-  renderMonitorDot();
-  if ($('panel-monitor').hidden) return;
-
   const s = monitorStatus || { state: 'idle', alerts: [], cards: [] };
   const meta = STATES[s.state] || STATES.idle;
 
-  $('statusCard').className = `status-card ${meta.cls}`;
-  $('statusIcon').innerHTML = icons[meta.icon].replace(/width="\d+" height="\d+"/, 'width="20" height="20"');
+  $('statusCard').className = `status-line ${meta.cls}`;
   $('statusTitle').textContent = meta.title;
 
   const details = {
-    disabled: 'Ative nas Configurações para receber avisos.',
+    disabled: 'Ative nas configurações para receber avisos.',
     'not-configured': 'Informe usuário e token da API para acompanhar seus cards.',
     error: s.error || 'Erro inesperado.',
     idle: 'A verificação acontece a cada minuto.'
@@ -265,11 +255,10 @@ function renderMonitor() {
   const active = ['working', 'off'].includes(s.state);
   const alerts = active ? (s.alerts || []) : [];
   $('alertsBlock').hidden = alerts.length === 0;
-  const shown = alerts.slice(0, 1);
-  $('alertsList').innerHTML = shown.map(a => `
+  $('alertsList').innerHTML = alerts.map(a => `
     <li class="alert ${a.ref ? 'link' : ''}" data-ref="${escapeHtml(a.ref || '')}">
       ${icons.alert}
-      <div><strong>${escapeHtml(a.title || 'Atenção')}${alerts.length > 1 ? ` (+${alerts.length - 1})` : ''}</strong><p>${escapeHtml(a.message)}</p></div>
+      <div><strong>${escapeHtml(a.title || 'Atenção')}</strong><p>${escapeHtml(a.message)}</p></div>
     </li>`).join('');
   $('alertsList').querySelectorAll('.alert.link').forEach(el => el.addEventListener('click', () => openCard(el.dataset.ref)));
 
@@ -282,18 +271,12 @@ function renderMonitor() {
         <span class="card-state">${c.running ? icons.play : icons.pause}</span>
         <span class="card-body">
           <span class="card-title">#${escapeHtml(c.taskId)} ${escapeHtml(c.title)}</span>
-          <span class="card-meta">${escapeHtml(c.column)} · ${c.running ? `rodando${c.subtask ? ' em ' + escapeHtml(c.subtask) : ''}` : 'parado'}</span>
+          <span class="card-meta">${escapeHtml(c.column)} · ${c.running ? `contando tempo${c.subtask ? ' em ' + escapeHtml(c.subtask) : ''}` : 'parado'}</span>
         </span>
         ${icons.external}
       </li>`).join('')
-    : '<li class="card-empty">Nenhum card seu em andamento ou pausado.</li>';
+    : '<li class="card-empty">Nenhum card seu em andamento.</li>';
   list.querySelectorAll('.card').forEach(el => el.addEventListener('click', () => openCard(el.dataset.ref)));
-  if (active && cards.length) {
-    fitList($('monitorBody'), list, $('cardsMore'),
-      (n) => `Mais ${n} ${n === 1 ? 'card' : 'cards'} no Kanboard.`);
-  } else {
-    $('cardsMore').hidden = true;
-  }
 
   renderSnooze(s);
   renderCheckedAt();
@@ -303,22 +286,19 @@ function renderSnooze(s) {
   const btn = $('snoozeBtn');
   const active = (s?.snoozedUntil || 0) > Date.now();
   btn.hidden = !['working', 'off'].includes(s?.state);
-  btn.innerHTML = active ? `${icons.bell}<span>Reativar</span>` : `${icons.bellOff}<span>Silenciar 1 h</span>`;
+  btn.innerHTML = active ? `${icons.bell}<span>Reativar</span>` : `${icons.bellOff}<span>Silenciar</span>`;
+  const label = active ? 'Reativar avisos' : 'Silenciar avisos por 1 hora';
   btn.title = active
     ? `Avisos silenciados até ${clockTime(s.snoozedUntil)}. Clique para reativar.`
     : 'Silencia os avisos por 1 hora. A pausa automática fora do expediente continua ativa.';
+  btn.setAttribute('aria-label', label);
 }
 
 function renderCheckedAt() {
   const el = $('checkedAt');
   const s = monitorStatus;
-  if ((s?.snoozedUntil || 0) > Date.now()) {
-    el.className = 'status';
-    el.innerHTML = `<span>Avisos silenciados até ${clockTime(s.snoozedUntil)}</span>`;
-  } else {
-    el.className = 'status';
-    el.innerHTML = s?.at ? `<span>Verificado ${relativeTime(s.at)}</span>` : '';
-  }
+  if ((s?.snoozedUntil || 0) > Date.now()) el.textContent = `até ${clockTime(s.snoozedUntil)}`;
+  else el.textContent = s?.at ? relativeTime(s.at) : '';
 }
 
 async function toggleSnooze() {
@@ -333,16 +313,31 @@ async function checkNow() {
   const btn = $('checkNow');
   btn.disabled = true;
   btn.classList.add('spinning');
-  $('checkedAt').innerHTML = '<span>Verificando…</span>';
-  const status = await send({ action: Message.monitorCheck });
-  btn.disabled = false;
-  btn.classList.remove('spinning');
-  if (status) monitorStatus = status;
+  $('checkedAt').textContent = 'Verificando…';
+  let status = null;
+  try {
+    status = await Promise.race([
+      send({ action: Message.monitorCheck }),
+      new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), 60000)),
+    ]);
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('spinning');
+  }
+  if (status?.timedOut) {
+    monitorStatus = {
+      ...(monitorStatus || { alerts: [], cards: [] }),
+      state: 'error',
+      error: 'A verificação demorou demais. Se o Kanboard responder, os cards atualizam sozinhos.',
+    };
+  } else if (status) {
+    monitorStatus = status;
+  }
   renderMonitor();
 }
 
 function openCard(ref) {
   const [sprint, task] = String(ref).split('/');
-  chrome.tabs.create({ url: task ? `${KANBOARD_URL}/sprint/${sprint}/solicitacao/${task}` : `${KANBOARD_URL}/dashboard` });
+  chrome.tabs.create({ url: task ? `${KANBOARD_URL}/sprint/${sprint}/solicitacao/${task}` : `${KANBOARD_URL}/listar/${DEFAULT_BACKLOG}` });
   window.close();
 }

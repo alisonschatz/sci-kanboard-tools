@@ -306,7 +306,7 @@ async function checkNow() {
   btn.textContent = 'Verificando…';
   const status = await send({ action: Message.monitorCheck });
   btn.disabled = false;
-  btn.textContent = 'Verificar cronômetro agora';
+  btn.textContent = 'Verificar acompanhamento';
   renderReport();
   if (!status) return;
   const messages = {
@@ -314,7 +314,7 @@ async function checkNow() {
       ? `${status.alerts.length} ${status.alerts.length === 1 ? 'aviso' : 'avisos'} encontrado(s). Veja os detalhes no menu da extensão.`
       : 'Está tudo certo com os seus cards.'],
     off: ['success', 'Verificação concluída', 'Você está fora do expediente.'],
-    disabled: ['info', 'Acompanhamento desativado', 'Ative a opção Cronômetro e salve para começar.'],
+    disabled: ['info', 'Acompanhamento desativado', 'Ative o acompanhamento e salve para começar.'],
     'not-configured': ['info', 'Conta do Kanboard não conectada', 'Informe seu usuário e token da API e salve.'],
     error: ['error', 'Não foi possível verificar', status.error || 'Erro inesperado.']
   };

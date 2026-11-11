@@ -8,36 +8,48 @@
 </head>
 <body>
   <header class="header">
-    <img class="logo" src="../assets/icons/sci-logo.png" alt="">
+    <button type="button" class="icon-btn" id="back" hidden aria-label="Voltar ao trabalho">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <img class="logo" id="logo" src="../assets/icons/sci-logo.png" alt="">
     <div class="header-text">
-      <h1>SCI Kanboard Tools</h1>
+      <h1 id="screenTitle">Trabalho</h1>
       <p id="profileLine"></p>
     </div>
     <button type="button" class="icon-btn" id="openOptions" title="Configurações" aria-label="Configurações"></button>
   </header>
 
-  <div class="quick">
-    <button type="button" class="btn btn-primary btn-block" id="newRequest"></button>
-  </div>
+  <section class="home" id="home" aria-label="Trabalho">
+    <div class="status-line" id="statusCard">
+      <span class="live" aria-hidden="true"></span>
+      <div class="status-text">
+        <strong id="statusTitle">Carregando…</strong>
+        <p id="statusDetail"></p>
+      </div>
+      <span class="when" id="checkedAt"></span>
+    </div>
+    <button type="button" class="btn btn-secondary btn-block" id="statusAction" hidden></button>
 
-  <nav class="tabs" role="tablist">
-    <button type="button" class="tab" role="tab" id="tab-snippets" aria-controls="panel-snippets" aria-selected="true">Modelos de texto</button>
-    <button type="button" class="tab" role="tab" id="tab-monitor" aria-controls="panel-monitor" aria-selected="false">
-      Cronômetro <span class="tab-dot" id="monitorDot" hidden></span>
-    </button>
-  </nav>
+    <div id="alertsBlock" hidden>
+      <h2 class="block-title">Precisa de atenção</h2>
+      <ul class="list alerts" id="alertsList"></ul>
+    </div>
 
-  <!-- Modelos -->
-  <section class="panel" id="panel-snippets" role="tabpanel" aria-labelledby="tab-snippets">
-    <div class="panel-body" id="snippetsBody">
+    <div id="cardsBlock" hidden>
+      <h2 class="block-title">Em andamento</h2>
+      <ul class="list" id="cardsList"></ul>
+    </div>
+  </section>
+
+  <section class="models" id="models" hidden aria-label="Modelos">
+    <div class="models-body" id="snippetsBody">
       <div class="search">
         <span class="search-icon" id="searchIcon"></span>
         <input type="search" id="search" class="input" placeholder="Buscar modelo ou atalho" autocomplete="off" aria-label="Buscar modelos">
       </div>
+      <p class="tip">Clique para copiar o atalho. No card, digite-o ou use o botão direito.</p>
       <ul class="list" id="snippetList"></ul>
-      <p class="more" id="snippetMore" hidden></p>
       <div class="empty" id="snippetEmpty" hidden></div>
-      <p class="tip">Digite o atalho em um campo de texto ou use o botão direito do mouse. Clique em um modelo para copiar o atalho.</p>
     </div>
     <footer class="panel-footer">
       <span class="status" id="syncStatus"><span class="dot"></span><span id="syncText">Verificando…</span></span>
@@ -45,37 +57,26 @@
     </footer>
   </section>
 
-  <!-- Cronômetro -->
-  <section class="panel" id="panel-monitor" role="tabpanel" aria-labelledby="tab-monitor" hidden>
-    <div class="panel-body" id="monitorBody">
-      <div class="status-card" id="statusCard">
-        <div class="status-icon" id="statusIcon"></div>
-        <div class="status-text">
-          <strong id="statusTitle">Carregando…</strong>
-          <p id="statusDetail"></p>
-        </div>
-      </div>
-      <button type="button" class="btn btn-secondary btn-block" id="statusAction" hidden></button>
-
-      <div id="alertsBlock" hidden>
-        <h2 class="block-title">Atenção</h2>
-        <ul class="list alerts" id="alertsList"></ul>
-      </div>
-
-      <div id="cardsBlock" hidden>
-        <h2 class="block-title">Seus cards em andamento</h2>
-        <ul class="list" id="cardsList"></ul>
-        <p class="more" id="cardsMore" hidden></p>
-      </div>
+  <section class="request" id="request" hidden aria-label="Solicitação">
+    <p class="lead">Escolha o projeto. A solicitação abre no backlog correspondente.</p>
+    <div class="projects">
+      <button type="button" class="project" data-backlog="43">
+        <strong>RHNet</strong>
+        <span>Backlog do RHNet</span>
+      </button>
+      <button type="button" class="project" data-backlog="216">
+        <strong>SCI Web</strong>
+        <span>Backlog do SCI Web</span>
+      </button>
     </div>
-    <footer class="panel-footer">
-      <span class="status" id="checkedAt"></span>
-      <div class="footer-actions">
-        <button type="button" class="btn btn-ghost btn-sm" id="snoozeBtn"></button>
-        <button type="button" class="btn btn-secondary btn-sm" id="checkNow"></button>
-      </div>
-    </footer>
   </section>
+
+  <footer class="dock" id="dock">
+    <button type="button" class="btn btn-primary" id="newRequest" title="Abrir uma nova Solicitação SCI na Intranet">Nova solicitação</button>
+    <button type="button" class="btn btn-secondary" id="openModels">Modelos</button>
+    <button type="button" class="btn btn-ghost btn-sm dock-quiet" id="snoozeBtn" hidden></button>
+    <button type="button" class="icon-btn" id="checkNow" title="Verificar agora" aria-label="Verificar agora"></button>
+  </footer>
 
   <script src="../shared/ui.js"></script>
   <script type="module" src="popup.js"></script>

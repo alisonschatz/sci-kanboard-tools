@@ -3,6 +3,23 @@
 import { KANBOARD_URL as BASE } from "./config.js";
 
 const CHUNK = 40; // chamadas por envio em lote
+const REQUEST_TIMEOUT_MS = 20000;
+
+/** fetch com limite. Sem isso, uma VPN ou o Kanboard parado deixam o popup girando para sempre. */
+export async function fetchKanboard(url, options = {}, ms = REQUEST_TIMEOUT_MS) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...options, signal: ctrl.signal });
+  } catch (e) {
+    if (e?.name === "AbortError") {
+      throw new Error("O Kanboard demorou demais para responder. Verifique a VPN e tente de novo.");
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** { user, token } salvos nas Configurações, ou null. */
 export async function getCreds() {
@@ -25,7 +42,7 @@ export async function rpc(creds, calls, stats) {
       method: c.method,
       params: c.params ?? {},
     }));
-    const res = await fetch(`${BASE}/jsonrpc.php`, {
+    const res = await fetchKanboard(`${BASE}/jsonrpc.php`, {
       method: "POST",
       credentials: "omit",
       headers: {
