@@ -1,45 +1,50 @@
-# kan2sci
+# SCI Kanboard Tools
 
-## Funcionalidades
+Extensão para Chrome/Edge (Manifest V3) de uso interno da SCI. Reúne três ferramentas do dia a dia no Kanboard:
 
-- **Expansão de snippets por gatilho** — digite um atalho como `:abrir` em qualquer input, textarea ou editor rico (contentEditable) e o texto é expandido automaticamente.
-- **Modal assistido (snippets interativos)** — snippets marcados como `interactive: true` abrem um formulário guiado em vez de colar o template cru, com campos de linha, blocos (passos/bullets), seleção única (pills) e lista dinâmica de acessos.
-- **Menu de contexto** — clique com o botão direito em qualquer campo editável para inserir um snippet sem precisar digitar o gatilho.
-- **Sincronização automática** — a lista de snippets é buscada de um arquivo YAML remoto (GitHub) na instalação, no início do navegador e a cada 30 minutos, sem ação manual.
-- **Perfil do usuário** — nome, cargo e setor, usados para preencher variáveis como `{{assinatura}}` nos templates.
-- **Mais usados** — atalhos usados com mais frequência aparecem como chips de acesso rápido no topo do popup.
-- **Nova Solicitação SCI (Kanboard)** — em `kanboard.sci.com.br`, um botão flutuante abre um formulário que, ao confirmar, preenche e envia a solicitação real na Intranet (Etapa 1) e, quando possível, também a tela de Classificação/Criticidade/Status (Etapa 2), automaticamente em uma aba de segundo plano.
+| Ferramenta | O que faz |
+|---|---|
+| **Modelos de texto** | Digite um atalho (ex.: `:abrir`) em qualquer campo de texto para inserir um modelo pronto. Modelos guiados abrem um formulário com os campos a preencher. Também disponível pelo botão direito do mouse. |
+| **Nova Solicitação SCI** | Botão no Kanboard (e no menu da extensão) que abre um formulário e registra a solicitação na Intranet, incluindo classificação, criticidade e status. |
+| **Cronômetro** | Avisa quando um card seu está em andamento sem cronômetro, ou pausado com cronômetro rodando. Fora do expediente configurado (padrão 08:00–12:15 e 13:30–18:00, de segunda a sexta), pausa seus requisitos e lembra de retomá-los na volta. |
 
 ## Instalação
 
-1. Baixe e descompacte o `.zip` da extensão.
-2. Acesse `chrome://extensions` no Chrome.
-3. Ative o **Modo do desenvolvedor** (canto superior direito).
-4. Clique em **Carregar sem compactação** e selecione a pasta descompactada.
+1. Acesse `chrome://extensions` (ou `edge://extensions`).
+2. Ative o **Modo do desenvolvedor**.
+3. Clique em **Carregar sem compactação** e selecione esta pasta.
+4. A página de **Configurações** abre automaticamente. Preencha seu perfil e conecte sua conta do Kanboard (usuário + token da API, gerado em *Meu perfil › API*).
 
-> A pasta `icons/` precisa conter `icon16.png`, `icon32.png`, `icon48.png`, `icon128.png` e `sci-logo.png` — esses arquivos binários não fazem parte deste pacote de código-fonte e devem ser adicionados manualmente antes de carregar a extensão.
+Ao atualizar a partir do kan2sci, remova a extensão antiga e o Card Guard antes de carregar esta versão, para não receber avisos em dobro.
 
-## Estrutura do projeto
+## Estrutura
 
 ```
-manifest.json              Configuração da extensão (MV3)
-background.js               Service worker: sincronização, menu de contexto, automação Kanboard
+manifest.json
+background.js               Service worker (módulo): registra os serviços abaixo
+service/
+  snippets.js               Sincronização dos modelos e menu de contexto
+  request.js                Preenchimento automático da Solicitação SCI na Intranet
+  monitor/
+    index.js                Verificação periódica, notificações e pausa automática
+    api.js                  Cliente JSON-RPC do Kanboard
+    kanboard.js             Leitura de quadros, requisitos e cronômetros
+    logic.js                Regras de aviso e pausa (funções puras)
+    cache.js, config.js     Cache local e configurações padrão
 content/
-  content.js                 Detecta gatilhos e expande snippets na página
-  content-assistant.js        Modal assistido (formulário guiado) para snippets interativos
-  kanboard-request.js         Botão flutuante + modal "Nova Solicitação SCI" no Kanboard
-  kanboard-request.css        Estilos do botão flutuante e do toast de sucesso
+  content.js                Detecta atalhos e insere os modelos
+  content-assistant.js      Formulário guiado dos modelos interativos
+  kanboard-request.js/.css  Botão e formulário de Nova Solicitação SCI no Kanboard
+popup/                      Menu da extensão (modelos e status do cronômetro)
+options/                    Página de configurações
 lib/
-  utils.js                    Funções compartilhadas: variáveis de template, extração/aplicação de campos
-  yaml-parser.js               Parser do YAML de snippets (sem dependência externa)
-popup/
-  popup.html / .css / .js     Interface do ícone da extensão (perfil, lista, busca)
-data/
-  snippets.yml                Snippets padrão usados em desenvolvimento (modo dev)
-icons/                       Ícones da extensão (não incluídos neste pacote — ver acima)
+  utils.js, yaml-parser.js  Leitura e preenchimento dos modelos
+  ui.js, ui.css             Base visual compartilhada
+  vendor/sweetalert2.*      Diálogos e avisos (SweetAlert2 11.14.5, licença MIT)
+data/snippets.yml           Modelos usados no modo desenvolvedor
 ```
 
-## Formato dos snippets (`snippets.yml`)
+## Formato dos modelos (`snippets.yml`)
 
 ```yaml
 - trigger: ":abrir"
@@ -48,54 +53,37 @@ icons/                       Ícones da extensão (não incluídos neste pacote 
   replace: |
     ## CONTEXTUALIZAÇÃO DO REQUISITO
     - **URL!:** https://
-    ...
 ```
 
-- `trigger` — texto digitado que aciona a expansão (também usado no menu de contexto).
-- `name` — nome amigável exibido no popup e no menu de contexto.
-- `interactive` — `true` abre o modal assistido; `false`/ausente cola o template direto.
-- `replace` — template em Markdown. Suporta variáveis `{{current_date}}`, `{{user_name}}`, `{{user_role}}`, `{{user_sector}}` e `{{assinatura}}` (monta nome + linha de assinatura de uma vez).
+- `trigger`: atalho digitado.
+- `name`: nome exibido no menu.
+- `interactive`: `true` abre o formulário guiado; `false` insere o texto direto.
+- `replace`: texto do modelo. Aceita `{{current_date}}`, `{{user_name}}`, `{{user_role}}`, `{{user_sector}}` e `{{assinatura}}`.
 
-### Campos editáveis do modal assistido
-
-O modal extrai campos automaticamente a partir da formatação do template:
-
-| Padrão no template | Tipo de campo | Exemplo |
-|---|---|---|
-| `- **Rótulo:** valor` | linha única | `- **URL:** https://` |
-| `- Rótulo: ` (sem negrito) | linha única | `- Cliente: ` |
-| `**Rótulo:** [ ] A \| [ ] B` | seleção única (pills) | `**Ambiente:** [ ] Produção \| [ ] Homologação` |
-| `1. ` (linhas numeradas consecutivas) | bloco dinâmico | passos de reprodução |
-| `- ` (bullets vazios consecutivos) | bloco dinâmico | critérios de aceite |
-| `{{acessos}}` | lista dinâmica de acessos | usa o subtítulo em negrito acima como rótulo |
-
-**Obrigatoriedade:** adicione `!` logo antes do fechamento do negrito ou dos dois-pontos para marcar um campo como obrigatório. O `!` nunca aparece no texto final:
-
-```
-- **URL!:** https://              → campo obrigatório
-**Ambiente!:** [ ] Produção...    → seleção obrigatória
-## COMO REPRODUZIR!               → todos os blocos da seção são obrigatórios
-**Acessos para Teste!**           → exige pelo menos 1 acesso preenchido
-{{acessos}}
-```
-
-Uma seção `## Evidências` (qualquer nível de cabeçalho) é tratada como aviso fixo no modal, não como campo — lembra o usuário de anexar print/vídeo ao card.
-
-## Configuração
-
-- **Fonte dos snippets:** `background.js` → `CONFIG.GITHUB_YAML_URL`. Em modo desenvolvedor (extensão carregada via "Carregar sem compactação"), usa `data/snippets.yml` local; em produção, busca de `raw.githubusercontent.com/<repo>/main/snippets.yml`. Ajuste o repositório conforme necessário.
-- **Intervalo de sincronização:** `CONFIG.SYNC_INTERVAL_MINUTES` (padrão: 30).
-- **URL do formulário Kanboard → SCI:** `KANBOARD_REQUEST_FORM_URL` em `background.js`.
-
-## Permissões usadas
-
-| Permissão | Motivo |
+| Padrão no modelo | Campo no formulário |
 |---|---|
-| `storage` | Guardar snippets, perfil, estatísticas de uso e status de sincronização. |
-| `alarms` | Agendar a sincronização periódica em segundo plano. |
-| `contextMenus` | Menu de botão direito para inserir snippets. |
-| `scripting` | Preencher o formulário real da Intranet numa aba em segundo plano (automação da Solicitação SCI). |
-| `tabs` | Criar/atualizar a aba de automação e aguardar seu carregamento. |
-| `host_permissions` (`raw.githubusercontent.com`, `s1991.com.br`, `kanboard.sci.com.br`) | Buscar o YAML de snippets e automatizar o formulário real da Intranet. |
+| `- **Rótulo:** valor` | Linha |
+| `- Rótulo: ` | Linha |
+| `**Rótulo:** [ ] A \| [ ] B` | Escolha única |
+| `1. ` (sob um título) | Lista numerada, um item por linha |
+| `- ` vazio (sob um título) | Lista de itens |
+| `{{acessos}}` | Lista de acessos (rótulo = negrito acima) |
 
-Os content scripts de expansão de snippets (`content.js`, `content-assistant.js`) rodam em `<all_urls>`, pois o objetivo é funcionar em qualquer campo de texto da web usado pela equipe.
+Um `!` antes do fechamento do rótulo (`**URL!:**`) ou no fim do título (`## COMO REPRODUZIR!`) torna o campo obrigatório. Uma seção `## Evidências` exibe o lembrete de anexar prints ou vídeo.
+
+## Configurações técnicas
+
+- **Fonte dos modelos:** `service/snippets.js` → `SOURCE_URL` (arquivo local em modo desenvolvedor, GitHub em produção).
+- **Formulário da Intranet:** `service/request.js` → `KANBOARD_REQUEST_FORM_URL`.
+- **Colunas acompanhadas pelo cronômetro:** `service/monitor/config.js` (`workingColumnPattern` e `pausedColumnPattern`).
+
+## Permissões
+
+| Permissão | Uso |
+|---|---|
+| `storage` | Perfil, modelos, configurações e cache local |
+| `alarms` | Atualização dos modelos e verificação do cronômetro |
+| `contextMenus` | Inserir modelos pelo botão direito |
+| `notifications` | Avisos do cronômetro |
+| `scripting`, `tabs` | Preencher a Solicitação SCI na Intranet |
+| Hosts `kanboard.sci.com.br`, `s1991.com.br`, `raw.githubusercontent.com` | Kanboard, Intranet e fonte dos modelos |

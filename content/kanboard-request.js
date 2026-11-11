@@ -1,9 +1,6 @@
 /**
- * kan2sci — botão flutuante + modal de "Nova Solicitação SCI", injetados
- * apenas em https://kanboard.sci.com.br/* (ver manifest.json). Roda em
- * Shadow DOM (não herda o CSS do Kanboard); ao submeter, envia o payload
- * para background.js (ação 'PROCESS_FULL_REQUEST'), que preenche o
- * formulário real da Intranet numa aba em segundo plano.
+ * Nova Solicitação SCI pelo Kanboard: botão flutuante + formulário.
+ * Ao confirmar, o service worker preenche o formulário real da Intranet.
  */
 (function () {
   'use strict';
@@ -12,14 +9,9 @@
     'Adaptativa', 'Ajuste', 'Inovação', 'Erro de versão',
     'Erro de versão especial', 'Incremental', 'TA - Erro Fábrica', 'TA - Manutenção'
   ];
-
   const CLASSIFICACOES = ['Tecnologia', 'Recurso', 'Legislação'];
   const CRITICIDADES = ['Crítica', 'Urgente', 'Alta', 'Normal'];
-
-  // Valores confirmados na tela de Etapa 2 (o "value" enviado é o TEXTO da
-  // option, não o código numérico do atributo "alt"). Cobre só as opções
-  // habilitadas a partir do status inicial "Solicitação registrada" — as
-  // demais nascem desabilitadas até a solicitação avançar no fluxo.
+  // Status disponíveis a partir de "Solicitação registrada".
   const STATUS_OPCOES = [
     'Pertinente',
     'Pertinente COM priorização',
@@ -30,343 +22,347 @@
     'Importa para o Visual Suporte'
   ];
 
-  const MAX_TITULO_CHARS = 150;
+  const MAX_TITULO = 150;
   const DEFAULTS_KEY = 'kanboardRequestDefaults';
+  const FAB_ID = 'skt-request-fab';
+  const HOST_ID = 'skt-request-host';
+  const OPEN_HASH = '#skt-nova-solicitacao';
+  const LOCKABLE = ['clienteId', 'nomeSolicitante', 'emailParaRetorno'];
 
-  const FAB_ID = 'kan2sci-kanboard-fab';
-  const MODAL_HOST_ID = 'kan2sci-kanboard-request-host';
-  const TOAST_ID = 'kan2sci-kanboard-toast';
+  const Dialog = window.Swal ? window.Swal.mixin({
+    customClass: { container: 'skt-swal', popup: 'skt-swal-popup' },
+    confirmButtonColor: '#38486c',
+    cancelButtonColor: '#64708a',
+    reverseButtons: true,
+    focusCancel: false
+  }) : null;
 
-  let modalOpen = false;
+  let host = null;
+  let draft = null;
 
-  // ═══════════════════════════════════════════════════
-  // BOTÃO FLUTUANTE
-  // ═══════════════════════════════════════════════════
+  const ICON_PLUS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+  const ICON_CLOSE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+  // ── Botão flutuante ────────────────────────────────────────────────────
   function injectFloatingButton() {
-    if (document.getElementById(FAB_ID)) return;
-
+    if (document.getElementById(FAB_ID) || !document.body) return;
     const btn = document.createElement('button');
     btn.id = FAB_ID;
     btn.type = 'button';
-    btn.title = 'Nova Solicitação SCI';
-    btn.textContent = '+ Solicitação SCI';
-    btn.addEventListener('click', () => openModal());
-
+    btn.title = 'Abrir uma nova Solicitação SCI na Intranet';
+    btn.innerHTML = `${ICON_PLUS}<span>Nova Solicitação SCI</span>`;
+    btn.addEventListener('click', openModal);
     document.body.appendChild(btn);
   }
 
-  // Permite que o popup da extensão peça pra abrir o modal nesta aba.
-  chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    if (request.action === 'OPEN_MODAL') {
+  chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
+    if (request?.action === 'OPEN_MODAL') {
       openModal();
       sendResponse({ opened: true });
     }
   });
 
-  // ═══════════════════════════════════════════════════
-  // MODAL (Shadow DOM — isolado do CSS do Kanboard)
-  // ═══════════════════════════════════════════════════
+  // ── Valores fixados (Cliente ID, Solicitante, E-mail) ──────────────────────
+  async function getDefaults() {
+    try {
+      return (await chrome.storage.local.get(DEFAULTS_KEY))[DEFAULTS_KEY] || {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  async function setDefault(key, value) {
+    const defaults = await getDefaults();
+    if (value) defaults[key] = value;
+    else delete defaults[key];
+    try { await chrome.storage.local.set({ [DEFAULTS_KEY]: defaults }); } catch (e) { /* extensão recarregada */ }
+  }
+
+  // ── Formulário ─────────────────────────────────────────────────────────
   function openModal() {
-    if (modalOpen) return;
-    modalOpen = true;
-
-    const host = document.createElement('div');
-    host.id = MODAL_HOST_ID;
-    document.body.appendChild(host);
+    if (host) return;
+    host = document.createElement('div');
+    host.id = HOST_ID;
     const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `<style>${STYLES}</style>${MARKUP}`;
+    document.body.appendChild(host);
 
-    shadow.innerHTML = buildModalHtml();
-    injectModalStyles(shadow);
+    const stop = (e) => e.stopPropagation();
+    ['keydown', 'keyup', 'keypress', 'input', 'beforeinput'].forEach(t => host.addEventListener(t, stop));
 
-    // ISOLAMENTO DE TECLADO/INPUT: sem isso, eventos disparados dentro do
-    // Shadow DOM sofrem "event retargeting" e chegam aos listeners globais
-    // da página (ex: o document.addEventListener('input', ...) do content.js,
-    // que expande snippets) com e.target apontando para este <div> host —
-    // e a lista de exclusão por id (IGNORED_INPUT_HOST_IDS) nem sempre é
-    // suficiente para bloquear isso sozinha. Paramos a propagação aqui,
-    // no host, mesmo padrão usado no modal assistido (content-assistant.js).
-    const isolateFromPage = (e) => e.stopPropagation();
-    ['keydown', 'keyup', 'keypress', 'input', 'beforeinput'].forEach((type) => {
-      host.addEventListener(type, isolateFromPage);
+    const $ = (id) => shadow.getElementById(id);
+    fillSelect($('tipoSolicitacao'), TIPOS_SOLICITACAO);
+    fillSelect($('classificacao'), CLASSIFICACOES);
+    fillSelect($('criticidade'), CRITICIDADES);
+    fillSelect($('statusForm'), STATUS_OPCOES);
+
+    const locks = {};
+    LOCKABLE.forEach(key => { locks[key] = createLockable(shadow, key); });
+
+    getDefaults().then(defaults => {
+      LOCKABLE.forEach(key => { if (defaults[key]) locks[key].lock(defaults[key]); });
+      focusFirst(shadow);
     });
 
-    const closeModal = () => {
-      host.remove();
-      modalOpen = false;
-    };
-
-    shadow.getElementById('kiOverlay').addEventListener('click', (e) => {
-      if (e.target.id === 'kiOverlay') closeModal();
-    });
-    shadow.getElementById('kiCancelBtn').addEventListener('click', closeModal);
-    shadow.getElementById('kiCloseBtn').addEventListener('click', closeModal);
-
-    populateSelect(shadow.getElementById('kiTipoSolicitacao'), TIPOS_SOLICITACAO);
-    populateSelect(shadow.getElementById('kiClassificacao'), CLASSIFICACOES);
-    populateSelect(shadow.getElementById('kiCriticidade'), CRITICIDADES);
-    populateSelect(shadow.getElementById('kiStatusForm'), STATUS_OPCOES);
-
-    const lockableFields = {
-      clienteId: createLockableField(shadow, {
-        inputId: 'kiClienteId', chipId: 'kiClienteIdChip',
-        chipTextId: 'kiClienteIdChipText', chipRemoveId: 'kiClienteIdChipRemove',
-        storageKey: 'clienteId'
-      }),
-      nomeSolicitante: createLockableField(shadow, {
-        inputId: 'kiNomeSolicitante', chipId: 'kiNomeSolicitanteChip',
-        chipTextId: 'kiNomeSolicitanteChipText', chipRemoveId: 'kiNomeSolicitanteChipRemove',
-        storageKey: 'nomeSolicitante'
-      }),
-      emailParaRetorno: createLockableField(shadow, {
-        inputId: 'kiEmailParaRetorno', chipId: 'kiEmailParaRetornoChip',
-        chipTextId: 'kiEmailParaRetornoChipText', chipRemoveId: 'kiEmailParaRetornoChipRemove',
-        storageKey: 'emailParaRetorno'
-      })
-    };
-
-    prefillDefaults(shadow, lockableFields);
-
-    shadow.getElementById('kiForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      handleSubmit(shadow, closeModal);
-    });
-
-    // Foca o primeiro campo ainda editável (Cliente ID pode já estar
-    // travado/escondido como chip, então não dá pra focar ele sempre).
-    setTimeout(() => {
-      const candidates = ['kiClienteId', 'kiNomeSolicitante', 'kiEmailParaRetorno', 'kiTipoSolicitacao'];
-      const firstVisible = candidates
-        .map(id => shadow.getElementById(id))
-        .find(el => el && !el.hidden);
-      if (firstVisible) firstVisible.focus();
-    }, 0);
-  }
-
-  function populateSelect(select, labels, values) {
-    labels.forEach((label, i) => {
-      const opt = document.createElement('option');
-      opt.value = values ? values[i] : label;
-      opt.textContent = label;
-      select.appendChild(opt);
-    });
-  }
-
-  // ═══════════════════════════════════════════════════
-  // CAMPOS FIXÁVEIS (Cliente ID, Nome do Solicitante, E-mail para Retorno)
-  // Ao sair do campo com algo preenchido, ele "trava" virando um chip com o
-  // valor + um "x" pra remover. O valor fixado é salvo por campo (imediato,
-  // não só depois de enviar a solicitação), e volta preenchido sozinho na
-  // próxima vez que o modal abrir — até que o usuário clique no "x".
-  // ═══════════════════════════════════════════════════
-  function createLockableField(shadow, { inputId, chipId, chipTextId, chipRemoveId, storageKey }) {
-    const input = shadow.getElementById(inputId);
-    const chip = shadow.getElementById(chipId);
-    const chipText = shadow.getElementById(chipTextId);
-    const chipRemove = shadow.getElementById(chipRemoveId);
-
-    function lock(value) {
-      input.value = value;
-      input.hidden = true;
-      chipText.textContent = value;
-      chip.hidden = false;
+    if (draft) {
+      ['tipoSolicitacao', 'titulo', 'descricao', 'classificacao', 'criticidade', 'statusForm']
+        .forEach(id => { if (draft[id]) $(id).value = draft[id]; });
     }
 
-    function unlock(focus) {
+    const counter = $('tituloCount');
+    const updateCounter = () => {
+      const n = $('titulo').value.length;
+      counter.textContent = `${n}/${MAX_TITULO}`;
+      counter.classList.toggle('near', n > MAX_TITULO * 0.9);
+    };
+    $('titulo').addEventListener('input', updateCounter);
+    updateCounter();
+
+    shadow.querySelectorAll('input, select, textarea').forEach(el => {
+      const clear = () => el.closest('.field')?.classList.remove('invalid');
+      el.addEventListener('input', clear);
+      el.addEventListener('change', clear);
+    });
+
+    const overlay = shadow.querySelector('.overlay');
+    overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) requestClose(shadow); });
+    $('close').addEventListener('click', () => requestClose(shadow));
+    $('cancel').addEventListener('click', () => requestClose(shadow));
+    host.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !(window.Swal && window.Swal.isVisible())) requestClose(shadow);
+    });
+    $('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      submit(shadow);
+    });
+  }
+
+  function focusFirst(shadow) {
+    const el = ['clienteId', 'nomeSolicitante', 'emailParaRetorno', 'tipoSolicitacao', 'titulo']
+      .map(id => shadow.getElementById(id))
+      .find(e => e && !e.hidden && !e.value);
+    (el || shadow.getElementById('titulo')).focus();
+  }
+
+  function fillSelect(select, options) {
+    options.forEach(o => select.add(new Option(o, o)));
+  }
+
+  function createLockable(shadow, key) {
+    const input = shadow.getElementById(key);
+    const chip = shadow.getElementById(`${key}Chip`);
+    const text = chip.querySelector('.chip-text');
+    const remove = chip.querySelector('.chip-remove');
+
+    const lock = (value) => {
+      input.value = value;
+      input.hidden = true;
+      text.textContent = value;
+      chip.hidden = false;
+    };
+    const unlock = () => {
       chip.hidden = true;
       input.hidden = false;
       input.value = '';
-      if (focus) input.focus();
-    }
+      input.focus();
+    };
 
     input.addEventListener('blur', () => {
       const value = input.value.trim();
-      if (value) {
+      if (value && !validators[key](value)) {
         lock(value);
-        saveFieldDefault(storageKey, value);
+        setDefault(key, value);
       }
     });
-
-    chipRemove.addEventListener('click', () => {
-      unlock(true);
-      clearFieldDefault(storageKey);
+    remove.addEventListener('click', () => {
+      unlock();
+      setDefault(key, '');
     });
-
-    return { lock, unlock };
+    return { lock };
   }
 
-  async function saveFieldDefault(key, value) {
-    try {
-      const data = await chrome.storage.local.get(DEFAULTS_KEY);
-      const defaults = data[DEFAULTS_KEY] || {};
-      defaults[key] = value;
-      await chrome.storage.local.set({ [DEFAULTS_KEY]: defaults });
-    } catch (e) { /* não é crítico, ignora falha */ }
-  }
+  const validators = {
+    clienteId: (v) => !v ? 'Informe o Cliente ID.' : !/^\d{1,6}$/.test(v) ? 'Use apenas números (até 6 dígitos).' : '',
+    nomeSolicitante: (v) => !v ? 'Informe o nome do solicitante.' : '',
+    emailParaRetorno: (v) => !v ? 'Informe o e-mail para retorno.' : !/^\S+@\S+\.\S+$/.test(v) ? 'Informe um e-mail válido.' : '',
+    tipoSolicitacao: (v) => !v ? 'Selecione o tipo.' : '',
+    titulo: (v) => !v ? 'Informe o título.' : v.length > MAX_TITULO ? `Use no máximo ${MAX_TITULO} caracteres.` : '',
+    descricao: (v) => !v ? 'Descreva a solicitação.' : '',
+    classificacao: (v) => !v ? 'Selecione a classificação.' : '',
+    criticidade: (v) => !v ? 'Selecione a criticidade.' : '',
+    statusForm: (v) => !v ? 'Selecione o status.' : ''
+  };
 
-  async function clearFieldDefault(key) {
-    try {
-      const data = await chrome.storage.local.get(DEFAULTS_KEY);
-      const defaults = data[DEFAULTS_KEY] || {};
-      delete defaults[key];
-      await chrome.storage.local.set({ [DEFAULTS_KEY]: defaults });
-    } catch (e) { /* não é crítico, ignora falha */ }
-  }
-
-  async function prefillDefaults(shadow, lockableFields) {
-    try {
-      const data = await chrome.storage.local.get(DEFAULTS_KEY);
-      const defaults = data[DEFAULTS_KEY] || {};
-      if (defaults.clienteId) lockableFields.clienteId.lock(defaults.clienteId);
-      if (defaults.nomeSolicitante) lockableFields.nomeSolicitante.lock(defaults.nomeSolicitante);
-      if (defaults.emailParaRetorno) lockableFields.emailParaRetorno.lock(defaults.emailParaRetorno);
-    } catch (e) { /* sem defaults salvos ainda, tudo bem */ }
-  }
-
-  async function saveDefaults(payload) {
-    try {
-      await chrome.storage.local.set({
-        [DEFAULTS_KEY]: {
-          nomeSolicitante: payload.nomeSolicitante,
-          emailParaRetorno: payload.emailParaRetorno,
-          clienteId: payload.clienteId
-        }
-      });
-    } catch (e) { /* não é crítico, ignora falha */ }
-  }
-
-  // ═══════════════════════════════════════════════════
-  // VALIDAÇÃO
-  // ═══════════════════════════════════════════════════
-  function validate(payload) {
-    const errors = [];
-
-    if (!payload.clienteId.trim()) errors.push('Cliente ID é obrigatório.');
-    else if (!/^\d{1,6}$/.test(payload.clienteId.trim())) errors.push('Cliente ID deve ser numérico, com no máximo 6 dígitos.');
-
-    if (!payload.nomeSolicitante.trim()) errors.push('Nome do solicitante é obrigatório.');
-    if (!payload.tipoSolicitacao) errors.push('Tipo de solicitação é obrigatório.');
-
-    if (!payload.emailParaRetorno.trim()) errors.push('E-mail para retorno é obrigatório.');
-    else if (!/^\S+@\S+\.\S+$/.test(payload.emailParaRetorno.trim())) errors.push('E-mail para retorno parece inválido.');
-
-    if (!payload.titulo.trim()) errors.push('Título é obrigatório.');
-    else if (payload.titulo.length > MAX_TITULO_CHARS) errors.push(`Título deve ter no máximo ${MAX_TITULO_CHARS} caracteres.`);
-
-    if (!payload.descricaoSolicitacao.trim()) errors.push('Descrição da solicitação é obrigatória.');
-
-    if (!payload.classificacao) errors.push('Classificação é obrigatória.');
-    if (!payload.criticidade) errors.push('Criticidade é obrigatória.');
-    if (!payload.statusForm) errors.push('Status é obrigatório.');
-
-    return errors;
-  }
-
-  // ═══════════════════════════════════════════════════
-  // SUBMISSÃO
-  // ═══════════════════════════════════════════════════
-  async function handleSubmit(shadow, closeModal) {
-    const payload = {
-      clienteId: shadow.getElementById('kiClienteId').value,
-      nomeSolicitante: shadow.getElementById('kiNomeSolicitante').value,
-      tipoSolicitacao: shadow.getElementById('kiTipoSolicitacao').value,
+  function readForm(shadow) {
+    const v = (id) => shadow.getElementById(id).value.trim();
+    return {
+      clienteId: v('clienteId'),
+      nomeSolicitante: v('nomeSolicitante'),
+      tipoSolicitacao: v('tipoSolicitacao'),
       versaoSolicitacao: '',
-      emailParaRetorno: shadow.getElementById('kiEmailParaRetorno').value,
+      emailParaRetorno: v('emailParaRetorno'),
       emailParaRetornoPrestador: '',
-      titulo: shadow.getElementById('kiTitulo').value,
-      descricaoSolicitacao: shadow.getElementById('kiDescricao').value,
+      titulo: v('titulo'),
+      descricaoSolicitacao: shadow.getElementById('descricao').value.trim(),
       comentarioSCI: '',
       empresa: '',
       referencia: '',
-      classificacao: shadow.getElementById('kiClassificacao').value,
-      criticidade: shadow.getElementById('kiCriticidade').value,
-      statusForm: shadow.getElementById('kiStatusForm').value
+      classificacao: v('classificacao'),
+      criticidade: v('criticidade'),
+      statusForm: v('statusForm')
     };
+  }
 
-    const errors = validate(payload);
-    const errorBox = shadow.getElementById('kiErrors');
+  function validate(shadow) {
+    let first = null;
+    Object.keys(validators).forEach(id => {
+      const el = shadow.getElementById(id);
+      const message = validators[id](el.value.trim());
+      const field = el.closest('.field');
+      field.classList.toggle('invalid', !!message);
+      field.querySelector('.error').textContent = message;
+      if (message && !first) first = el;
+    });
+    if (first) {
+      if (first.hidden) {
+        first.hidden = false;
+        first.closest('.field').querySelector('.chip').hidden = true;
+      }
+      first.focus();
+    }
+    return !first;
+  }
 
-    if (errors.length) {
-      errorBox.innerHTML = errors.map(e => `<li>${escapeHtml(e)}</li>`).join('');
-      errorBox.hidden = false;
+  function isDirty(shadow) {
+    return ['titulo', 'descricao'].some(id => shadow.getElementById(id).value.trim());
+  }
+
+  function saveDraft(shadow) {
+    const v = (id) => shadow.getElementById(id).value;
+    draft = {
+      tipoSolicitacao: v('tipoSolicitacao'), titulo: v('titulo'), descricao: v('descricao'),
+      classificacao: v('classificacao'), criticidade: v('criticidade'), statusForm: v('statusForm')
+    };
+  }
+
+  function closeModal() {
+    host?.remove();
+    host = null;
+  }
+
+  async function requestClose(shadow) {
+    if (!isDirty(shadow) || !Dialog) {
+      closeModal();
       return;
     }
-    errorBox.hidden = true;
-
-    const confirmed = confirm(
-      `Confirma a criação da solicitação "${payload.titulo}"?\n\nUma aba vai abrir em segundo plano, preencher a Etapa 1 e a Etapa 2 (Classificação/Criticidade/Status) reais da Intranet, e clicar em Confirmar em cada uma por você. Isso grava direto na Intranet e não pode ser desfeito por aqui.`
-    );
-    if (!confirmed) return;
-
-    const submitBtn = shadow.getElementById('kiSubmitBtn');
-    const originalText = submitBtn.textContent;
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Enviando...';
-
-    chrome.runtime.sendMessage({ action: 'PROCESS_FULL_REQUEST', payload }, (response) => {
-      submitBtn.disabled = false;
-      submitBtn.textContent = originalText;
-
-      if (chrome.runtime.lastError) {
-        errorBox.innerHTML = `<li>Falha de comunicação com a extensão: ${escapeHtml(chrome.runtime.lastError.message)}</li>`;
-        errorBox.hidden = false;
-        return;
-      }
-
-      if (response.success) {
-        saveDefaults(payload);
-        onAutomationSuccess(response);
-        closeModal();
-        return;
-      }
-
-      if (response.partial) {
-        // Etapa 1 já criou a solicitação — não deixa parecer que nada
-        // aconteceu, pra não arriscar reenviar e duplicar.
-        errorBox.innerHTML = `
-          <li>${escapeHtml(response.error)}</li>
-          <li>Solicitação #${escapeHtml(response.solicitacaoId || '?')} já foi criada na Intranet — a aba foi deixada aberta e em foco pra você terminar Classificação/Criticidade/Status manualmente.</li>
-        `;
-        errorBox.hidden = false;
-        return;
-      }
-
-      errorBox.innerHTML = `
-        <li>${escapeHtml(response.error)}</li>
-        <li>A aba com o formulário foi deixada aberta e em foco — confira o que a página mostrou antes de tentar de novo, pra não duplicar a solicitação.</li>
-      `;
-      errorBox.hidden = false;
+    const r = await Dialog.fire({
+      icon: 'question',
+      title: 'Fechar o formulário?',
+      text: 'Você pode guardar o que já preencheu para continuar depois nesta página.',
+      showCancelButton: true,
+      showDenyButton: true,
+      confirmButtonText: 'Guardar e fechar',
+      denyButtonText: 'Descartar',
+      cancelButtonText: 'Continuar editando',
+      denyButtonColor: '#c62828'
     });
+    if (r.isConfirmed) {
+      saveDraft(shadow);
+      closeModal();
+    } else if (r.isDenied) {
+      draft = null;
+      closeModal();
+    }
   }
 
-  /**
-   * Atualiza a UI do Kanboard após sucesso (Etapa 1 + Etapa 2 automatizadas).
-   * ⚠️ Pendente: o seletor ".board-column .task-list" é placeholder — trocar
-   * pelo seletor real da lista de backlog usada pela equipe.
-   */
-  function onAutomationSuccess(result) {
-    const label = result.solicitacaoId
-      ? `Solicitação #${result.solicitacaoId} criada e classificada com sucesso.`
-      : 'Solicitação criada e classificada. Não foi possível confirmar o número exato — confira na Intranet.';
+  // ── Envio ───────────────────────────────────────────────────────────────
+  async function submit(shadow) {
+    if (!validate(shadow)) return;
+    const payload = readForm(shadow);
 
-    if (result.solicitacaoId) {
-      const list = document.querySelector('.board-column .task-list');
-      if (list) {
-        const row = document.createElement('li');
-        row.className = 'task-board-task kan2sci-kanboard-new-row';
-        row.textContent = `#${result.solicitacaoId} — criada`;
-        list.prepend(row);
-      }
+    const confirm = await Dialog.fire({
+      icon: 'question',
+      title: 'Criar esta solicitação?',
+      html: `
+        <div class="skt-summary">
+          <div><span>Título</span><strong>${escapeHtml(payload.titulo)}</strong></div>
+          <div><span>Cliente</span><strong>${escapeHtml(payload.clienteId)} · ${escapeHtml(payload.nomeSolicitante)}</strong></div>
+          <div><span>Tipo</span><strong>${escapeHtml(payload.tipoSolicitacao)}</strong></div>
+          <div><span>Classificação</span><strong>${escapeHtml(payload.classificacao)} · ${escapeHtml(payload.criticidade)}</strong></div>
+          <div><span>Status</span><strong>${escapeHtml(payload.statusForm)}</strong></div>
+        </div>
+        <p class="skt-note">A solicitação será registrada na Intranet em uma aba de segundo plano.</p>`,
+      showCancelButton: true,
+      confirmButtonText: 'Criar solicitação',
+      cancelButtonText: 'Revisar'
+    });
+    if (!confirm.isConfirmed) return;
+
+    Dialog.fire({
+      title: 'Criando solicitação…',
+      html: 'Preenchendo o formulário da Intranet. Isso leva alguns segundos.<br>Se a sua sessão tiver expirado, a aba será exibida para você entrar.',
+      allowOutsideClick: false,
+      allowEscapeKey: false,
+      showConfirmButton: false,
+      didOpen: () => window.Swal.showLoading()
+    });
+
+    let response;
+    try {
+      response = await chrome.runtime.sendMessage({ action: 'PROCESS_FULL_REQUEST', payload });
+    } catch (e) {
+      await Dialog.fire({
+        icon: 'error',
+        title: 'Não foi possível enviar',
+        text: 'A extensão foi atualizada ou reiniciada. Recarregue esta página e tente novamente.',
+        confirmButtonText: 'Entendi'
+      });
+      return;
     }
 
-    showToast(label);
-  }
+    const numero = response?.solicitacaoId ? `nº ${response.solicitacaoId}` : '';
 
-  function showToast(message) {
-    const toast = document.createElement('div');
-    toast.id = TOAST_ID;
-    toast.textContent = message;
-    document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 4000);
+    if (response?.success) {
+      draft = null;
+      closeModal();
+      if (response.manualStep2) {
+        await Dialog.fire({
+          icon: 'info',
+          title: `Solicitação ${numero} criada`.replace('  ', ' '),
+          text: 'Conclua a classificação, a criticidade e o status na aba da Intranet que foi aberta.',
+          confirmButtonText: 'Entendi'
+        });
+      } else {
+        Dialog.fire({
+          toast: true,
+          position: 'bottom-end',
+          icon: 'success',
+          title: numero ? `Solicitação ${numero} criada e classificada` : 'Solicitação criada e classificada',
+          showConfirmButton: false,
+          timer: 6000
+        });
+      }
+      return;
+    }
+
+    if (response?.partial) {
+      draft = null;
+      closeModal();
+      await Dialog.fire({
+        icon: 'warning',
+        title: numero ? `Solicitação ${numero} criada, mas não classificada` : 'Solicitação criada, mas não classificada',
+        html: `${escapeHtml(response.error)}<br><br>Conclua a classificação na aba da Intranet aberta. <strong>Não envie novamente</strong>, para não duplicar a solicitação.`,
+        confirmButtonText: 'Entendi'
+      });
+      return;
+    }
+
+    await Dialog.fire({
+      icon: 'error',
+      title: 'A solicitação não foi concluída',
+      html: `${escapeHtml(response?.error || 'Erro inesperado.')}<br><br>Confira a aba da Intranet que ficou aberta antes de tentar novamente, para não duplicar a solicitação.`,
+      confirmButtonText: 'Voltar ao formulário'
+    });
   }
 
   function escapeHtml(str) {
@@ -375,191 +371,128 @@
     return div.innerHTML;
   }
 
-  // ═══════════════════════════════════════════════════
-  // MARKUP
-  // ═══════════════════════════════════════════════════
-  function buildModalHtml() {
-    return `
-      <div id="kiOverlay" class="ki-overlay">
-        <div class="ki-modal" role="dialog" aria-modal="true" aria-label="Nova Solicitação SCI">
-          <header class="ki-header">
-            <span class="ki-title">Nova Solicitação SCI</span>
-            <button type="button" id="kiCloseBtn" class="ki-close" aria-label="Fechar">&times;</button>
-          </header>
+  // ── Marcação e estilos ──────────────────────────────────────────────────
+  const lockable = (id, label, type, placeholder, extra = '') => `
+    <div class="field">
+      <label for="${id}">${label} <span class="req">*</span></label>
+      <input id="${id}" type="${type}" placeholder="${placeholder}" autocomplete="off" ${extra}>
+      <div class="chip" id="${id}Chip" hidden title="Valor salvo para as próximas solicitações">
+        <span class="chip-text"></span>
+        <button type="button" class="chip-remove" aria-label="Alterar ${label}">Alterar</button>
+      </div>
+      <div class="error"></div>
+    </div>`;
 
-          <form id="kiForm" class="ki-body">
-            <ul id="kiErrors" class="ki-errors" hidden></ul>
+  const select = (id, label) => `
+    <div class="field">
+      <label for="${id}">${label} <span class="req">*</span></label>
+      <select id="${id}"><option value="">Selecione</option></select>
+      <div class="error"></div>
+    </div>`;
 
-            <div class="ki-section-title">Solicitação</div>
-            <div class="ki-grid">
-              <div class="ki-field">
-                <label for="kiClienteId">Cliente ID *</label>
-                <div class="ki-lockwrap">
-                  <input id="kiClienteId" type="text" inputmode="numeric" maxlength="6" placeholder="Ex: 12345">
-                  <div class="ki-chip" id="kiClienteIdChip" hidden>
-                    <span class="ki-chip-text" id="kiClienteIdChipText"></span>
-                    <button type="button" class="ki-chip-remove" id="kiClienteIdChipRemove" title="Remover e preencher outro" aria-label="Remover Cliente ID fixado">&times;</button>
-                  </div>
-                </div>
-              </div>
-              <div class="ki-field">
-                <label for="kiNomeSolicitante">Nome do Solicitante *</label>
-                <div class="ki-lockwrap">
-                  <input id="kiNomeSolicitante" type="text" placeholder="Nome completo">
-                  <div class="ki-chip" id="kiNomeSolicitanteChip" hidden>
-                    <span class="ki-chip-text" id="kiNomeSolicitanteChipText"></span>
-                    <button type="button" class="ki-chip-remove" id="kiNomeSolicitanteChipRemove" title="Remover e preencher outro" aria-label="Remover nome fixado">&times;</button>
-                  </div>
-                </div>
-              </div>
-              <div class="ki-field">
-                <label for="kiTipoSolicitacao">Tipo de Solicitação *</label>
-                <select id="kiTipoSolicitacao"><option value="">Selecione...</option></select>
-              </div>
-              <div class="ki-field">
-                <label for="kiEmailParaRetorno">E-mail para Retorno *</label>
-                <div class="ki-lockwrap">
-                  <input id="kiEmailParaRetorno" type="email" placeholder="cliente@exemplo.com">
-                  <div class="ki-chip" id="kiEmailParaRetornoChip" hidden>
-                    <span class="ki-chip-text" id="kiEmailParaRetornoChipText"></span>
-                    <button type="button" class="ki-chip-remove" id="kiEmailParaRetornoChipRemove" title="Remover e preencher outro" aria-label="Remover e-mail fixado">&times;</button>
-                  </div>
-                </div>
-              </div>
-              <div class="ki-field full">
-                <label for="kiTitulo">Título * <span class="ki-hint">(máx. ${MAX_TITULO_CHARS} caracteres)</span></label>
-                <input id="kiTitulo" type="text" maxlength="${MAX_TITULO_CHARS}" placeholder="Resumo curto da solicitação">
-              </div>
-              <div class="ki-field full">
-                <label for="kiDescricao">Descrição *</label>
-                <textarea id="kiDescricao" rows="4" placeholder="Detalhe a solicitação..."></textarea>
-              </div>
+  const MARKUP = `
+    <div class="overlay">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="title">
+        <div class="header">
+          <div>
+            <h2 id="title">Nova Solicitação SCI</h2>
+            <p>Os dados serão registrados na Intranet da SCI.</p>
+          </div>
+          <button type="button" class="icon-btn" id="close" aria-label="Fechar">${ICON_CLOSE}</button>
+        </div>
+        <form id="form" class="body" novalidate>
+          <p class="section-title">Solicitante</p>
+          <div class="grid">
+            ${lockable('clienteId', 'Cliente ID', 'text', 'Ex.: 12345', 'inputmode="numeric" maxlength="6"')}
+            ${lockable('nomeSolicitante', 'Nome do solicitante', 'text', 'Nome completo')}
+            ${lockable('emailParaRetorno', 'E-mail para retorno', 'email', 'nome@empresa.com.br')}
+            ${select('tipoSolicitacao', 'Tipo de solicitação')}
+          </div>
+          <p class="hint-line">Cliente, solicitante e e-mail ficam salvos para as próximas solicitações.</p>
+
+          <p class="section-title">Solicitação</p>
+          <div class="grid">
+            <div class="field full">
+              <label for="titulo">Título <span class="req">*</span><span class="count" id="tituloCount"></span></label>
+              <input id="titulo" type="text" maxlength="${MAX_TITULO}" placeholder="Resumo objetivo da solicitação" autocomplete="off">
+              <div class="error"></div>
             </div>
-
-            <div class="ki-section-title">Classificação &amp; Status</div>
-            <div class="ki-grid">
-              <div class="ki-field">
-                <label for="kiClassificacao">Classificação *</label>
-                <select id="kiClassificacao"><option value="">Selecione...</option></select>
-              </div>
-              <div class="ki-field">
-                <label for="kiCriticidade">Criticidade *</label>
-                <select id="kiCriticidade"><option value="">Selecione...</option></select>
-              </div>
-              <div class="ki-field">
-                <label for="kiStatusForm">Status *</label>
-                <select id="kiStatusForm"><option value="">Selecione...</option></select>
-              </div>
+            <div class="field full">
+              <label for="descricao">Descrição <span class="req">*</span></label>
+              <textarea id="descricao" rows="5" placeholder="Descreva o que precisa ser feito, onde ocorre e o resultado esperado."></textarea>
+              <div class="error"></div>
             </div>
-          </form>
+          </div>
 
-          <footer class="ki-footer">
-            <button type="button" id="kiCancelBtn" class="ki-btn ki-btn-ghost">Cancelar</button>
-            <button type="submit" form="kiForm" id="kiSubmitBtn" class="ki-btn ki-btn-primary">Criar Solicitação</button>
-          </footer>
+          <p class="section-title">Classificação</p>
+          <div class="grid three">
+            ${select('classificacao', 'Classificação')}
+            ${select('criticidade', 'Criticidade')}
+            ${select('statusForm', 'Status')}
+          </div>
+        </form>
+        <div class="footer">
+          <button type="button" class="btn btn-secondary" id="cancel">Cancelar</button>
+          <button type="submit" form="form" class="btn btn-primary" id="submit">Criar solicitação</button>
         </div>
       </div>
-    `;
-  }
+    </div>`;
 
-  function injectModalStyles(shadow) {
-    const style = document.createElement('style');
-    // Paleta identica ao restante do kan2sci (--navy / --blue de popup.css).
-    style.textContent = `
-      :host { all: initial; }
-      * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
-      [hidden] { display: none !important; }
-      .ki-overlay {
-        position: fixed; inset: 0; background: rgba(20, 26, 40, 0.55);
-        display: flex; align-items: center; justify-content: center;
-        z-index: 2147483000;
-      }
-      .ki-modal {
-        width: 100%; max-width: 640px; max-height: 88vh;
-        background: #fff; border-radius: 14px; overflow: hidden;
-        display: flex; flex-direction: column;
-        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-      }
-      .ki-header {
-        background: #38486c; color: #fff; padding: 16px 20px;
-        display: flex; align-items: center; justify-content: space-between;
-        flex-shrink: 0;
-      }
-      .ki-title { font-size: 15px; font-weight: 800; }
-      .ki-close {
-        background: none; border: none; color: #fff; font-size: 20px;
-        cursor: pointer; line-height: 1; opacity: 0.85;
-      }
-      .ki-close:hover { opacity: 1; }
-      .ki-body { padding: 18px 20px; overflow-y: auto; flex: 1; }
-      .ki-section-title {
-        font-size: 10.5px; font-weight: 800; color: #8b96ab; text-transform: uppercase;
-        letter-spacing: 0.6px; margin: 14px 0 8px; padding-bottom: 5px;
-        border-bottom: 1px solid #eef1f6;
-      }
-      .ki-section-title:first-child { margin-top: 0; }
-      .ki-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
-      .ki-field { min-width: 0; }
-      .ki-field.full { grid-column: 1 / -1; }
-      .ki-field label {
-        display: block; font-size: 12px; font-weight: 700; color: #38486c; margin-bottom: 4px;
-      }
-      .ki-hint { font-weight: 500; color: #9aa4b8; text-transform: none; letter-spacing: 0; }
-      .ki-field input, .ki-field select, .ki-field textarea {
-        width: 100%; padding: 8px 10px; font-size: 13px; color: #38486c;
-        border: 1px solid #d8dde8; border-radius: 6px; background: #fff;
-      }
-      .ki-field input:focus, .ki-field select:focus, .ki-field textarea:focus {
-        outline: none; border-color: #91d8f7; box-shadow: 0 0 0 3px rgba(145,216,247,0.25);
-      }
-      .ki-field textarea { resize: vertical; font-family: inherit; }
-      .ki-lockwrap { position: relative; }
-      .ki-chip {
-        display: flex; align-items: center; justify-content: space-between; gap: 8px;
-        width: 100%; padding: 8px 6px 8px 10px; min-height: 34px;
-        background: rgba(145,216,247,0.18); border: 1px solid #91d8f7; border-radius: 6px;
-        box-sizing: border-box;
-      }
-      .ki-chip-text {
-        font-size: 13px; font-weight: 700; color: #38486c;
-        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      }
-      .ki-chip-remove {
-        flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; border: none;
-        background: #fff; color: #6b7a99; font-size: 14px; line-height: 1; cursor: pointer;
-        display: flex; align-items: center; justify-content: center;
-        transition: background 0.15s ease, color 0.15s ease;
-      }
-      .ki-chip-remove:hover { background: #fdecea; color: #c62828; }
-      .ki-errors {
-        background: #fdecea; border: 1px solid #f3b3ae; color: #c62828;
-        border-radius: 8px; padding: 10px 14px 10px 30px; margin-bottom: 14px; font-size: 12.5px;
-      }
-      .ki-errors li { margin-bottom: 2px; }
-      .ki-footer {
-        padding: 14px 20px; border-top: 1px solid #eef1f6;
-        display: flex; justify-content: flex-end; gap: 10px; flex-shrink: 0;
-      }
-      .ki-btn {
-        padding: 9px 18px; border-radius: 8px; font-size: 13px; font-weight: 700;
-        cursor: pointer; border: none;
-      }
-      .ki-btn-ghost { background: #fff; color: #38486c; border: 1px solid #d8dde8; }
-      .ki-btn-ghost:hover { background: #f4f6f9; }
-      .ki-btn-primary { background: #38486c; color: #fff; }
-      .ki-btn-primary:hover { background: #2a3652; }
-      .ki-btn-primary:disabled { opacity: 0.65; cursor: default; }
-    `;
-    shadow.appendChild(style);
-  }
+  const STYLES = `
+    :host { all: initial; }
+    * { box-sizing: border-box; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; }
+    [hidden] { display: none !important; }
+    .overlay { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: rgba(15, 23, 42, .5); backdrop-filter: blur(2px); animation: fade .15s ease; }
+    @keyframes fade { from { opacity: 0; } }
+    @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+    .modal { width: 680px; max-width: 100%; max-height: 92vh; display: flex; flex-direction: column; background: #fff;
+      border-radius: 14px; overflow: hidden; color: #1f2a44; box-shadow: 0 24px 64px rgba(15, 23, 42, .35); animation: rise .2s ease; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 18px 22px 14px; border-bottom: 1px solid #e8ecf3; }
+    .header h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .header p { margin: 3px 0 0; font-size: 12.5px; color: #64708a; }
+    .icon-btn { border: 0; background: transparent; color: #64708a; cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; }
+    .icon-btn:hover { background: #f1f4f9; color: #1f2a44; }
+    .body { padding: 18px 22px; overflow-y: auto; flex: 1; margin: 0; }
+    .section-title { margin: 18px 0 10px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #7b88a3; }
+    .section-title:first-child { margin-top: 0; }
+    .hint-line { margin: 8px 0 0; font-size: 11.5px; color: #8a96ad; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+    .grid.three { grid-template-columns: repeat(3, 1fr); }
+    .field { min-width: 0; }
+    .field.full { grid-column: 1 / -1; }
+    label { display: flex; align-items: baseline; gap: 4px; font-size: 12.5px; font-weight: 600; color: #2b3a5c; margin-bottom: 5px; }
+    .req { color: #c62828; }
+    .count { margin-left: auto; font-weight: 400; font-size: 11.5px; color: #8a96ad; }
+    .count.near { color: #b45309; }
+    input, select, textarea { width: 100%; padding: 9px 11px; font-size: 13px; color: #1f2a44; background: #fff;
+      border: 1px solid #d5dbe6; border-radius: 8px; outline: none; transition: border-color .15s, box-shadow .15s; }
+    select { cursor: pointer; }
+    textarea { resize: vertical; line-height: 1.5; min-height: 110px; }
+    input:focus, select:focus, textarea:focus { border-color: #38486c; box-shadow: 0 0 0 3px rgba(56, 72, 108, .12); }
+    .field.invalid input, .field.invalid select, .field.invalid textarea { border-color: #c62828; box-shadow: 0 0 0 3px rgba(198, 40, 40, .1); }
+    .error { display: none; margin-top: 5px; font-size: 11.5px; color: #c62828; }
+    .field.invalid .error { display: block; }
+    .chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; padding: 6px 6px 6px 11px;
+      background: #f3f7fd; border: 1px solid #c9d7ee; border-radius: 8px; }
+    .chip-text { font-size: 13px; font-weight: 600; color: #1f2a44; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chip-remove { flex-shrink: 0; border: 0; background: transparent; color: #38486c; font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+    .chip-remove:hover { background: #e2eaf7; }
+    .footer { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px; border-top: 1px solid #e8ecf3; background: #fafbfd; }
+    .btn { padding: 9px 18px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
+    .btn-secondary { background: #fff; border-color: #d5dbe6; color: #2b3a5c; }
+    .btn-secondary:hover { background: #f1f4f9; }
+    .btn-primary { background: #38486c; color: #fff; }
+    .btn-primary:hover { background: #2a3652; }
+    @media (max-width: 620px) { .grid, .grid.three { grid-template-columns: 1fr; } }
+  `;
 
-  // ═══════════════════════════════════════════════════
-  // INIT
-  // ═══════════════════════════════════════════════════
+  // ── Inicialização ───────────────────────────────────────────────────────
   injectFloatingButton();
-  // Kanboard é uma SPA em vários pontos — garante que o botão volta se o DOM
-  // for re-renderizado (ex: troca de board) e o elemento antigo for removido.
-  new MutationObserver(() => injectFloatingButton()).observe(document.body, { childList: true, subtree: false });
+  new MutationObserver(injectFloatingButton).observe(document.body, { childList: true });
 
-  console.log('[kan2sci] Botão de Nova Solicitação SCI ativo no Kanboard.');
+  if (location.hash === OPEN_HASH) {
+    history.replaceState(null, '', location.pathname + location.search);
+    openModal();
+  }
 })();

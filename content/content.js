@@ -1,35 +1,29 @@
-(function() {
+/**
+ * Expande os atalhos de modelos (ex.: ":abrir") em qualquer campo de texto
+ * e atende ao menu de contexto "SCI Kanboard Tools".
+ */
+(function () {
   'use strict';
 
   const MAX_LOOKBACK = 60;
 
-  // Hosts de Shadow DOM próprios da extensão: eventos 'input' vindos de
-  // dentro deles sofrem "event retargeting" (e.target vira o host, não o
-  // input real) e não devem disparar a expansão de snippet novamente.
-  const IGNORED_INPUT_HOST_IDS = new Set([
-    'kan2sci-assistant',          // modal interativo de snippets
-    'kan2sci-kanboard-request-host' // modal de Nova Solicitação SCI (Kanboard)
-  ]);
+  // Janelas da própria extensão (Shadow DOM) não devem disparar expansão.
+  const IGNORED_INPUT_HOST_IDS = new Set(['skt-assistant', 'skt-request-host']);
 
   let snippetCache = [];
   let userInfoCache = { name: '', role: '', sector: '' };
   let isExpanding = false;
 
-  // Campo que estava em foco quando o menu de contexto abriu. O clique no
-  // item do menu é assíncrono e document.activeElement pode não ser mais
-  // o mesmo depois que o menu nativo fecha, então guardamos a referência aqui.
+  // Campo em foco quando o menu de contexto foi aberto.
   let lastContextMenuTarget = null;
 
-  /**
-   * Carrega snippets e perfil do usuario do storage local.
-   */
   async function loadData() {
     try {
       const storage = await chrome.storage.local.get(['teamSnippets', 'userInfo']);
       snippetCache = storage.teamSnippets || [];
       userInfoCache = storage.userInfo || { name: '', role: '', sector: '' };
     } catch (err) {
-      SCIUtils.log('error', 'Erro ao carregar dados', err);
+      SCIUtils.log('error', 'Não foi possível carregar os modelos.', err);
     }
   }
 
@@ -45,9 +39,6 @@
     }
   });
 
-  /**
-   * Verifica se o elemento atual e um campo de texto valido.
-   */
   function getActiveTextElement() {
     const active = document.activeElement;
     if (!active) return null;
@@ -68,9 +59,6 @@
     return null;
   }
 
-  /**
-   * Retorna os ultimos caracteres digitados antes do cursor.
-   */
   function getTextBeforeCursor(target) {
     if (target.type === 'input') {
       const el = target.element;
@@ -92,9 +80,6 @@
     return text.substring(Math.max(0, offset - MAX_LOOKBACK), offset);
   }
 
-  /**
-   * Substitui o atalho por texto em input/textarea.
-   */
   function replaceInInput(element, shortcut, text) {
     const start = element.selectionStart || 0;
     const end = element.selectionEnd || 0;
@@ -115,9 +100,6 @@
     return true;
   }
 
-  /**
-   * Substitui o atalho por texto em editor rico (contentEditable).
-   */
   function replaceInRichEditor(element, shortcut, text) {
     const selection = window.getSelection();
     if (!selection || !selection.rangeCount) return false;
@@ -153,7 +135,7 @@
           selection.addRange(newRange);
         }
       } catch (domErr) {
-        SCIUtils.log('error', 'Falha na substituicao em editor rico', domErr);
+        SCIUtils.log('error', 'Não foi possível inserir o texto neste editor.', domErr);
         return false;
       }
     }
@@ -162,12 +144,7 @@
     return true;
   }
 
-  /**
-   * Executa a expansão do snippet no elemento alvo.
-   * `shortcut` é o gatilho a remover antes de inserir (vazio quando vem do
-   * menu de contexto). `triggerForLog` é o trigger real, usado só para
-   * registrar o uso em usageStats.
-   */
+  /** Insere o texto; `shortcut` é o atalho a remover (vazio pelo menu de contexto). */
   function expandSnippet(target, shortcut, text, triggerForLog = shortcut) {
     isExpanding = true;
     try {
@@ -187,10 +164,6 @@
     }
   }
 
-  /**
-   * Remove o trigger do input (substitui por texto vazio).
-   * Usado antes de abrir o modal interativo.
-   */
   function removeTrigger(target, shortcut) {
     isExpanding = true;
     try {
@@ -204,18 +177,11 @@
     }
   }
 
-  /**
-   * Handler principal: detecta triggers e decide entre expansão direta ou modal assistido.
-   */
   function handleInput(e) {
     if (isExpanding) return;
     if (e.isComposing) return;
     if (!snippetCache.length) return;
 
-    // Eventos 'input' disparados dentro da Shadow DOM de modais próprios da
-    // extensão (assistente de snippets, Nova Solicitação SCI) também são
-    // observados aqui, pois são "composed". Ignora-os pelo id do host —
-    // ver IGNORED_INPUT_HOST_IDS.
     if (e.target && IGNORED_INPUT_HOST_IDS.has(e.target.id)) return;
 
     const target = getActiveTextElement();
@@ -228,55 +194,29 @@
       if (item.trigger && textBeforeCursor.endsWith(item.trigger)) {
         const processedText = SCIUtils.parseTemplate(item.replace, userInfoCache);
 
-        // ═══════════════════════════════════════════════════
-        // MODAL INTERATIVO
-        // ═══════════════════════════════════════════════════
         if (item.interactive === true && window.SCIAssistant) {
-          // 1. Remove o trigger do input (deixa o cursor no lugar)
           removeTrigger(target, item.trigger);
-          // 2. Abre o modal com o template e dados do usuário
           window.SCIAssistant.open(item, target, userInfoCache);
           return;
         }
-
-        // Modo direto (comportamento original)
         expandSnippet(target, item.trigger, processedText);
         break;
       }
     }
   }
 
-  /**
-   * Registra o campo ativo sempre que o menu de contexto (botao direito)
-   * e aberto sobre um elemento editavel. E o que permite ao menu nativo
-   * do Chrome (que roda 100% no background, sem acesso ao DOM da pagina)
-   * saber depois, ao receber o clique, ONDE inserir o snippet.
-   */
   document.addEventListener('contextmenu', () => {
     lastContextMenuTarget = getActiveTextElement();
   }, true);
 
-  /**
-   * Insere o snippet do menu de contexto na posição do cursor. Não há
-   * gatilho de texto a remover aqui, então shortcut = ''.
-   */
   function insertSnippetFromContextMenu(trigger) {
     const item = snippetCache.find(s => s.trigger === trigger);
-    if (!item) {
-      SCIUtils.log('warn', 'Snippet do menu de contexto nao encontrado', trigger);
-      return;
-    }
-
-    // Se o campo ainda existir no DOM, usa o que foi registrado no
-    // contextmenu; caso contrario cai de volta no elemento focado agora.
+    if (!item) return;
     const target = (lastContextMenuTarget && document.contains(lastContextMenuTarget.element))
       ? lastContextMenuTarget
       : getActiveTextElement();
 
-    if (!target) {
-      SCIUtils.log('warn', 'Nenhum campo editavel disponivel para inserir o snippet');
-      return;
-    }
+    if (!target) return;
 
     if (item.interactive === true && window.SCIAssistant) {
       window.SCIAssistant.open(item, target, userInfoCache);
@@ -294,6 +234,4 @@
   });
 
   document.addEventListener('input', handleInput, true);
-
-  console.log('[kan2sci] Content script ativo. Modal interativo pronto.');
 })();

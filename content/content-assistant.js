@@ -1,86 +1,61 @@
-(function() {
+/**
+ * Formulário guiado para modelos interativos. Abre sobre a página, em Shadow DOM,
+ * e insere o texto final no campo onde o atalho foi digitado.
+ */
+(function () {
   'use strict';
 
-  let activeModal = null;
-  let originalTarget = null;
-
-  const MODAL_ID = 'kan2sci-assistant';
+  const HOST_ID = 'skt-assistant';
   const ACCESS_TYPES = ['Administrador', 'Cliente', 'Usuário adicional', 'Colaborador'];
+  const LONG_LABEL_KEYS = ['comportamento', 'descri', 'motivo', 'dúvida', 'duvida', 'observa', 'testar',
+    'feito', 'correç', 'cenári', 'valida', 'quest', 'impact', 'alteraç'];
 
-  /**
-   * Insere texto em input/textarea na posição do cursor.
-   */
+  const ICONS = {
+    info: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
+    close: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>'
+  };
+
+  let activeHost = null;
+
   function insertTextInInput(element, text) {
     const start = element.selectionStart || 0;
     const end = element.selectionEnd || 0;
     const value = element.value || '';
-
-    const before = value.substring(0, start);
-    const after = value.substring(end);
-
-    element.value = before + text + after;
-    const newPos = before.length + text.length;
-    element.setSelectionRange(newPos, newPos);
-
+    element.value = value.substring(0, start) + text + value.substring(end);
+    const pos = start + text.length;
+    element.setSelectionRange(pos, pos);
     element.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
     element.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
-    return true;
   }
 
-  /**
-   * Insere texto em editor rico (contentEditable) na posição do cursor.
-   */
-  function insertTextInRichEditor(element, text) {
+  function insertTextInRichEditor(element, text, savedRange) {
+    element.focus();
     const selection = window.getSelection();
-    if (!selection || !selection.rangeCount) return false;
-
-    const range = selection.getRangeAt(0);
-
-    // Estratégia 1: execCommand
-    const success = document.execCommand('insertText', false, text);
-
-    if (!success) {
-      // Estratégia 2: DOM direto
-      try {
-        const textNode = document.createTextNode(text);
-        range.deleteContents();
-        range.insertNode(textNode);
-
-        const newRange = document.createRange();
-        newRange.setStartAfter(textNode);
-        newRange.collapse(true);
-        selection.removeAllRanges();
-        selection.addRange(newRange);
-      } catch (err) {
-        console.error('[kan2sci] Falha ao inserir em editor rico:', err);
-        return false;
-      }
+    if (!selection) return;
+    if (savedRange && element.contains(savedRange.startContainer)) {
+      selection.removeAllRanges();
+      selection.addRange(savedRange);
     }
-
+    if (!selection.rangeCount) return;
+    if (!document.execCommand('insertText', false, text)) {
+      const range = selection.getRangeAt(0);
+      const node = document.createTextNode(text);
+      range.deleteContents();
+      range.insertNode(node);
+      const after = document.createRange();
+      after.setStartAfter(node);
+      after.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(after);
+    }
     element.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
-    return true;
   }
 
-  /**
-   * Rótulos que fazem mais sentido como textarea (mesmo sendo campo de linha única
-   * no template), pois tendem a receber respostas mais longas.
-   */
-  function isLongLabel(label) {
-    const l = label.toLowerCase();
-    return ['comportamento', 'descri', 'motivo', 'dúvida', 'duvida', 'observa', 'testar',
-      'feito', 'correç', 'cenári', 'valida', 'quest', 'impact', 'alteraç']
-      .some(k => l.includes(k));
-  }
-
-  /**
-   * Detecta se o template tem uma seção "## Evidências" (com qualquer nível de
-   * cabeçalho e variação de acento). Essa seção é só texto estático — não vira
-   * campo editável — então, sem essa checagem, ela nunca apareceria no modal e
-   * o usuário poderia esquecer de anexar print/vídeo ao card antes de enviar.
-   */
-  function hasEvidenceSection(template) {
-    return /^\s{0,3}#{1,3}\s+.*evid[êe]ncia/im.test(template || '');
-  }
+  const isLongLabel = (label) => LONG_LABEL_KEYS.some(k => label.toLowerCase().includes(k));
+  const hasEvidenceSection = (template) => /^\s{0,3}#{1,3}\s+.*evid[êe]ncia/im.test(template || '');
 
   function autoGrow(el) {
     el.style.height = 'auto';
@@ -88,662 +63,398 @@
   }
 
   function escapeHtml(str) {
-    if (!str) return '';
     const div = document.createElement('div');
-    div.textContent = str;
+    div.textContent = str == null ? '' : String(str);
     return div.innerHTML;
   }
 
-  /**
-   * Abre o modal assistido para um snippet.
-   * @param {Object} snippet - Objeto do snippet (trigger, name, replace, interactive)
-   * @param {Object} target - { element, type } retornado por getActiveTextElement
-   * @param {Object} userInfo - { name, role }
-   */
-  function openAssistant(snippet, target, userInfo) {
-    if (activeModal) closeAssistant();
+  const STYLES = `
+    :host { all: initial; }
+    * { box-sizing: border-box; }
+    .overlay {
+      position: fixed; inset: 0; z-index: 2147483647;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+      background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px);
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      animation: fade .15s ease;
+    }
+    @keyframes fade { from { opacity: 0; } }
+    @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+    .modal {
+      width: 660px; max-width: 100%; max-height: 92vh; display: flex; flex-direction: column;
+      background: #fff; border-radius: 14px; overflow: hidden; color: #1f2a44;
+      box-shadow: 0 24px 64px rgba(15, 23, 42, .35); animation: rise .2s ease;
+    }
+    .header { display: flex; align-items: flex-start; gap: 12px; padding: 18px 22px 14px; border-bottom: 1px solid #e8ecf3; }
+    .header-text { flex: 1; min-width: 0; }
+    .header h2 { margin: 0; font-size: 16px; font-weight: 700; color: #1f2a44; }
+    .header p { margin: 3px 0 0; font-size: 12.5px; color: #64708a; }
+    .trigger { font-family: Consolas, 'SFMono-Regular', monospace; font-size: 12px; font-weight: 600;
+      color: #38486c; background: #eef3fb; border: 1px solid #d6e0f0; padding: 3px 8px; border-radius: 6px; }
+    .icon-btn { border: 0; background: transparent; color: #64708a; cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; }
+    .icon-btn:hover { background: #f1f4f9; color: #1f2a44; }
+    .progress { height: 3px; background: #eef1f6; }
+    .progress > span { display: block; height: 100%; width: 0; background: #2e7d32; transition: width .2s ease; }
+    .body { padding: 18px 22px; overflow-y: auto; flex: 1; }
+    .notice { display: flex; gap: 10px; align-items: flex-start; background: #fff8eb; border: 1px solid #f5dfb0;
+      color: #7a5310; font-size: 12.5px; line-height: 1.45; border-radius: 10px; padding: 10px 12px; margin-bottom: 18px; }
+    .notice svg { flex-shrink: 0; margin-top: 1px; }
+    .section { margin-bottom: 20px; }
+    .section:last-child { margin-bottom: 0; }
+    .section-title { margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #7b88a3; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+    .field { min-width: 0; }
+    .field.full { grid-column: 1 / -1; }
+    .field > label { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; font-weight: 600; color: #2b3a5c; margin-bottom: 5px; }
+    .req { color: #c62828; }
+    .hint { font-weight: 400; font-size: 11.5px; color: #8a96ad; }
+    input, textarea, select { font: inherit; }
+    .field input, .field textarea, .access-row select, .access-row input {
+      width: 100%; padding: 9px 11px; font-size: 13px; color: #1f2a44; background: #fff;
+      border: 1px solid #d5dbe6; border-radius: 8px; outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    .field input:focus, .field textarea:focus, .access-row select:focus, .access-row input:focus {
+      border-color: #38486c; box-shadow: 0 0 0 3px rgba(56, 72, 108, .12);
+    }
+    .field textarea { resize: none; min-height: 40px; line-height: 1.5; overflow: hidden; }
+    .field.invalid input, .field.invalid textarea, .field.invalid .access-row input { border-color: #c62828; box-shadow: 0 0 0 3px rgba(198, 40, 40, .1); }
+    .field .error { display: none; margin-top: 5px; font-size: 11.5px; color: #c62828; }
+    .field.invalid .error { display: block; }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill { padding: 7px 14px; border-radius: 999px; border: 1px solid #d5dbe6; background: #fff; color: #2b3a5c;
+      font-size: 12.5px; font-weight: 600; cursor: pointer; transition: all .15s; }
+    .pill:hover { border-color: #38486c; }
+    .pill.selected { background: #38486c; border-color: #38486c; color: #fff; }
+    .field.invalid .pill { border-color: #e7a5a5; }
+    .access-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+    .access-row { display: flex; gap: 8px; align-items: center; }
+    .access-row select { flex: 0 0 160px; cursor: pointer; }
+    .access-row .icon-btn:disabled { opacity: .35; cursor: not-allowed; background: transparent; }
+    .link-btn { border: 0; background: transparent; color: #38486c; font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 4px 2px; }
+    .link-btn:hover { text-decoration: underline; }
+    .preview { white-space: pre-wrap; margin: 0; font-family: Consolas, 'SFMono-Regular', monospace; font-size: 12.5px; line-height: 1.55;
+      background: #f7f9fc; border: 1px solid #e3e8f0; border-radius: 10px; padding: 14px; color: #1f2a44; }
+    .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 22px;
+      border-top: 1px solid #e8ecf3; background: #fafbfd; }
+    .footer-info { font-size: 12px; color: #7b88a3; }
+    .footer-info.error { color: #c62828; font-weight: 600; }
+    kbd { font-family: inherit; font-size: 11px; background: #fff; border: 1px solid #d5dbe6; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; }
+    .actions { display: flex; gap: 8px; flex-shrink: 0; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      cursor: pointer; border: 1px solid transparent; transition: background .15s, border-color .15s; }
+    .btn-secondary { background: #fff; border-color: #d5dbe6; color: #2b3a5c; }
+    .btn-secondary:hover { background: #f1f4f9; }
+    .btn-primary { background: #38486c; color: #fff; }
+    .btn-primary:hover { background: #2a3652; }
+    .btn-danger { background: #c62828; color: #fff; }
+    .btn-danger:hover { background: #a61f1f; }
+    [hidden] { display: none !important; }
+    @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } .access-row select { flex-basis: 120px; } }
+  `;
 
-    originalTarget = target;
+  function openAssistant(snippet, target, userInfo) {
+    if (activeHost) closeAssistant();
+
+    const sel = window.getSelection();
+    const savedRange = target.type === 'rich' && sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
 
     const fields = SCIUtils.extractEditableFields(snippet.replace);
-    // Processa variáveis dinâmicas (data, nome) no template base
-    const baseTemplate = SCIUtils.parseTemplate(snippet.replace, userInfo || { name: '', role: '' });
+    const baseTemplate = SCIUtils.parseTemplate(snippet.replace, userInfo || {});
 
-    // Agrupa os campos por seção (título ## mais próximo), preservando a ordem do template
     const sections = [];
     fields.forEach(field => {
       const key = field.section || '';
       let bucket = sections.find(s => s.key === key);
-      if (!bucket) {
-        bucket = { key, fields: [] };
-        sections.push(bucket);
-      }
+      if (!bucket) sections.push(bucket = { key, fields: [] });
       bucket.fields.push(field);
     });
 
-    // Container com Shadow DOM
     const host = document.createElement('div');
-    host.id = MODAL_ID;
-    host.style.cssText = `
-      position: fixed;
-      top: 0; left: 0; width: 100%; height: 100%;
-      z-index: 2147483647;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(0,0,0,0.45);
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    `;
-
+    host.id = HOST_ID;
     const shadow = host.attachShadow({ mode: 'open' });
-
-    // HTML interno do modal
     shadow.innerHTML = `
-      <style>
-        * { box-sizing: border-box; }
-        .sci-modal {
-          background: #fff;
-          width: 620px;
-          max-width: 94vw;
-          max-height: 90vh;
-          border-radius: 12px;
-          box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-          display: flex;
-          flex-direction: column;
-          overflow: hidden;
-          animation: sciSlideIn 0.22s ease;
-        }
-        @keyframes sciSlideIn {
-          from { opacity: 0; transform: translateY(-16px) scale(0.97); }
-          to { opacity: 1; transform: translateY(0) scale(1); }
-        }
-        .sci-header {
-          background: #38486c;
-          color: #fff;
-          padding: 14px 20px;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          flex-shrink: 0;
-        }
-        .sci-header-text h3 { margin: 0; font-size: 15px; font-weight: 600; }
-        .sci-header-text p { margin: 2px 0 0; font-size: 11.5px; color: #b7c3dc; }
-        .sci-header .sci-trigger {
-          background: rgba(145,216,247,0.25);
-          color: #91d8f7;
-          padding: 3px 10px;
-          border-radius: 4px;
-          font-family: 'SFMono-Regular', Consolas, monospace;
-          font-size: 12px;
-          font-weight: 700;
-          flex-shrink: 0;
-        }
-        .sci-body {
-          padding: 16px 20px;
-          overflow-y: auto;
-          flex: 1;
-        }
-        .sci-section {
-          margin-bottom: 16px;
-        }
-        .sci-section-title {
-          font-size: 10.5px;
-          font-weight: 800;
-          color: #8b96ab;
-          text-transform: uppercase;
-          letter-spacing: 0.6px;
-          margin: 0 0 8px;
-          padding-bottom: 5px;
-          border-bottom: 1px solid #eef1f6;
-        }
-        .sci-section-grid {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 10px 12px;
-        }
-        .sci-notice {
-          display: flex;
-          align-items: flex-start;
-          gap: 8px;
-          background: #fff6e5;
-          border: 1px solid #f3d9a4;
-          color: #7a5b16;
-          font-size: 12px;
-          font-weight: 600;
-          line-height: 1.4;
-          border-radius: 8px;
-          padding: 10px 12px;
-          margin-bottom: 16px;
-        }
-        .sci-notice .sci-notice-icon {
-          flex-shrink: 0;
-          font-size: 14px;
-          line-height: 1.4;
-        }
-        .sci-field {
-          min-width: 0;
-        }
-        .sci-field.full {
-          grid-column: 1 / -1;
-        }
-        .sci-field label {
-          display: flex;
-          align-items: center;
-          gap: 4px;
-          font-size: 11px;
-          font-weight: 700;
-          color: #38486c;
-          margin-bottom: 4px;
-        }
-        .sci-field .sci-required {
-          color: #c62828;
-        }
-        .sci-field .sci-hint {
-          font-weight: 500;
-          color: #9aa4b8;
-          text-transform: none;
-          font-size: 10.5px;
-        }
-        .sci-field input,
-        .sci-field textarea {
-          width: 100%;
-          padding: 8px 11px;
-          border: 1px solid #d8dde8;
-          border-radius: 6px;
-          font-size: 13px;
-          font-family: inherit;
-          color: #38486c;
-          outline: none;
-          transition: border-color 0.15s, box-shadow 0.15s;
-        }
-        .sci-field input:focus,
-        .sci-field textarea:focus {
-          border-color: #38486c;
-          box-shadow: 0 0 0 3px rgba(56,72,108,0.08);
-        }
-        .sci-field textarea {
-          resize: none;
-          min-height: 38px;
-          line-height: 1.5;
-          overflow: hidden;
-        }
-        .sci-field.sci-invalid input,
-        .sci-field.sci-invalid textarea {
-          border-color: #c62828;
-          box-shadow: 0 0 0 3px rgba(198,40,40,0.08);
-        }
-        .sci-select-group {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 8px;
-        }
-        .sci-pill {
-          padding: 7px 14px;
-          border-radius: 999px;
-          border: 1.5px solid #d8dde8;
-          background: #fff;
-          color: #38486c;
-          font-size: 12.5px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: all 0.15s ease;
-          font-family: inherit;
-        }
-        .sci-pill:hover { border-color: #91d8f7; background: #f4f9fd; }
-        .sci-pill.selected {
-          background: #38486c;
-          border-color: #38486c;
-          color: #fff;
-        }
-        .sci-field.sci-invalid .sci-select-group {
-          outline: 2px solid rgba(198,40,40,0.3);
-          outline-offset: 3px;
-          border-radius: 999px;
-        }
-        .sci-access-rows {
-          display: flex;
-          flex-direction: column;
-          gap: 6px;
-          margin-bottom: 8px;
-        }
-        .sci-access-row {
-          display: flex;
-          gap: 6px;
-          align-items: center;
-        }
-        .sci-access-type {
-          flex: 0 0 138px;
-          padding: 7px 8px;
-          border: 1px solid #d8dde8;
-          border-radius: 6px;
-          font-size: 12px;
-          font-family: inherit;
-          color: #38486c;
-          background: #fff;
-          outline: none;
-        }
-        .sci-access-value {
-          flex: 1;
-          padding: 7px 10px;
-          border: 1px solid #d8dde8;
-          border-radius: 6px;
-          font-size: 13px;
-          font-family: inherit;
-          color: #38486c;
-          outline: none;
-          min-width: 0;
-        }
-        .sci-access-value:focus, .sci-access-type:focus {
-          border-color: #38486c;
-          box-shadow: 0 0 0 3px rgba(56,72,108,0.08);
-        }
-        .sci-access-remove {
-          flex-shrink: 0;
-          width: 28px;
-          height: 28px;
-          border-radius: 6px;
-          border: 1px solid #d8dde8;
-          background: #f4f6f9;
-          color: #c62828;
-          font-size: 15px;
-          line-height: 1;
-          cursor: pointer;
-        }
-        .sci-access-remove:hover { background: #fde8e8; }
-        .sci-access-remove:disabled {
-          color: #c3cad9;
-          cursor: not-allowed;
-          background: #f4f6f9;
-        }
-        .sci-access-remove:disabled:hover { background: #f4f6f9; }
-        .sci-add-access {
-          padding: 6px 12px;
-          border-radius: 6px;
-          border: 1px dashed #91d8f7;
-          background: rgba(145,216,247,0.12);
-          color: #38486c;
-          font-size: 12px;
-          font-weight: 700;
-          cursor: pointer;
-          font-family: inherit;
-        }
-        .sci-add-access:hover { background: rgba(145,216,247,0.22); }
-        .sci-footer {
-          padding: 12px 20px;
-          border-top: 1px solid #e8ecf2;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 10px;
-          background: #fafbfc;
-          flex-shrink: 0;
-        }
-        .sci-footer-hint {
-          font-size: 11px;
-          color: #9aa4b8;
-        }
-        .sci-footer-hint kbd {
-          background: #eef1f6;
-          border: 1px solid #d8dde8;
-          border-radius: 3px;
-          padding: 1px 5px;
-          font-family: inherit;
-          font-size: 10.5px;
-        }
-        .sci-footer-actions {
-          display: flex;
-          gap: 10px;
-        }
-        .sci-btn {
-          padding: 8px 18px;
-          border-radius: 6px;
-          font-size: 13px;
-          font-weight: 600;
-          cursor: pointer;
-          border: none;
-          transition: all 0.15s;
-          font-family: inherit;
-        }
-        .sci-btn-secondary {
-          background: #f4f6f9;
-          color: #6b7a99;
-          border: 1px solid #d8dde8;
-        }
-        .sci-btn-secondary:hover { background: #e8ecf2; }
-        .sci-btn-primary {
-          background: #38486c;
-          color: #fff;
-        }
-        .sci-btn-primary:hover { background: #2a3652; }
-      </style>
-      <div class="sci-modal">
-        <div class="sci-header">
-          <div class="sci-header-text">
-            <h3>${escapeHtml(snippet.name)}</h3>
-            <p>Preencha os campos e envie</p>
+      <style>${STYLES}</style>
+      <div class="overlay" part="overlay">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="title">
+          <div class="header">
+            <div class="header-text">
+              <h2 id="title">${escapeHtml(snippet.name)}</h2>
+              <p>Preencha os campos abaixo. O texto será inserido onde você digitou o atalho.</p>
+            </div>
+            <span class="trigger">${escapeHtml(snippet.trigger)}</span>
+            <button class="icon-btn" id="close" type="button" aria-label="Fechar">${ICONS.close}</button>
           </div>
-          <span class="sci-trigger">${escapeHtml(snippet.trigger)}</span>
-        </div>
-        <div class="sci-body">
-          <div id="sciSections"></div>
-        </div>
-        <div class="sci-footer">
-          <span class="sci-footer-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> insere rápido</span>
-          <div class="sci-footer-actions">
-            <button class="sci-btn sci-btn-secondary" id="sciCancel">Cancelar</button>
-            <button class="sci-btn sci-btn-primary" id="sciInsert">✓ Inserir no Ticket</button>
+          <div class="progress" id="progressBar" hidden><span></span></div>
+          <div class="body">
+            <div id="form"></div>
+            <pre class="preview" id="preview" hidden></pre>
+          </div>
+          <div class="footer">
+            <span class="footer-info" id="footerInfo"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> para inserir · <kbd>Esc</kbd> para fechar</span>
+            <div class="actions" id="mainActions">
+              <button class="btn btn-secondary" id="togglePreview" type="button">${ICONS.eye}<span>Pré-visualizar</span></button>
+              <button class="btn btn-primary" id="insert" type="button">Inserir texto</button>
+            </div>
+            <div class="actions" id="discardActions" hidden>
+              <button class="btn btn-secondary" id="keepEditing" type="button">Continuar editando</button>
+              <button class="btn btn-danger" id="discard" type="button">Descartar</button>
+            </div>
           </div>
         </div>
       </div>
     `;
 
-    // Registro de controladores por campo (label -> { getValue, focus, wrapper })
-    const fieldControllers = {};
+    const $ = (id) => shadow.getElementById(id);
+    const form = $('form');
+    const controllers = {};
 
-    // Renderiza os campos agrupados por seção
-    const sectionsContainer = shadow.getElementById('sciSections');
-
-    // Aviso fixo de evidências: a seção "## Evidências" do template é só texto
-    // estático (não vira campo), então sem isso ela nunca apareceria no modal.
     if (hasEvidenceSection(snippet.replace)) {
       const notice = document.createElement('div');
-      notice.className = 'sci-notice';
-      notice.innerHTML = `
-        <span class="sci-notice-icon">⚠️</span>
-        <span>Obrigatório anexar evidências (print e/ou vídeo) ao card.</span>
-      `;
-      sectionsContainer.appendChild(notice);
+      notice.className = 'notice';
+      notice.innerHTML = `${ICONS.info}<span>Lembre-se de anexar ao card os prints e/ou o vídeo que comprovam o cenário descrito.</span>`;
+      form.appendChild(notice);
     }
 
     sections.forEach(section => {
       const sectionEl = document.createElement('div');
-      sectionEl.className = 'sci-section';
-
+      sectionEl.className = 'section';
       if (section.key) {
         const title = document.createElement('p');
-        title.className = 'sci-section-title';
+        title.className = 'section-title';
         title.textContent = section.key;
         sectionEl.appendChild(title);
       }
-
       const grid = document.createElement('div');
-      grid.className = 'sci-section-grid';
+      grid.className = 'grid';
 
       section.fields.forEach(field => {
         const wrapper = document.createElement('div');
         const isBlock = field.type === 'block';
-        const isFull = isBlock || field.type === 'access' || field.type === 'select';
-        wrapper.className = 'sci-field' + (isFull ? ' full' : '');
+        const full = isBlock || field.type === 'access' || field.type === 'select' || isLongLabel(field.label);
+        wrapper.className = 'field' + (full ? ' full' : '');
 
-        // Blocos (passos/bullets) sem rótulo próprio herdam o título da seção
-        // (ex: "## COMO REPRODUZIR" -> label "COMO REPRODUZIR"). Isso repetia o
-        // mesmo texto duas vezes no modal: uma no título da seção, outra no
-        // rótulo do campo. Aqui trocamos por um rótulo curto e genérico só na
-        // exibição — a chave interna (field.label) continua igual, então
-        // validação e valores preenchidos não são afetados.
-        const isRedundantBlockLabel = isBlock && field.label && field.section &&
+        const redundant = isBlock && field.section &&
           field.label.trim().toLowerCase() === field.section.trim().toLowerCase();
-        const displayLabel = isRedundantBlockLabel
-          ? (field.bulletStyle === 'numbered' ? 'Passos' : 'Itens')
-          : field.label;
+        const displayLabel = redundant ? (field.bulletStyle === 'numbered' ? 'Passos' : 'Itens') : field.label;
 
         const label = document.createElement('label');
-        label.innerHTML = `${escapeHtml(displayLabel)}${field.required ? ' <span class="sci-required">*</span>' : ''}${isBlock ? ' <span class="sci-hint">(um por linha)</span>' : ''}`;
+        label.innerHTML = `${escapeHtml(displayLabel)}${field.required ? '<span class="req">*</span>' : ''}` +
+          (isBlock ? '<span class="hint">um item por linha</span>' : '') +
+          (field.type === 'access' ? '<span class="hint">apenas os preenchidos entram no texto</span>' : '');
         wrapper.appendChild(label);
 
-        if (field.type === 'select') {
-          // ═══════════════════════════════════════════════════
-          // CAMPO DE SELEÇÃO ÚNICA (pills) — ex: Ambiente, Dependência
-          // ═══════════════════════════════════════════════════
-          const group = document.createElement('div');
-          group.className = 'sci-select-group';
-          let selected = field.currentValue || '';
-          const buttons = [];
+        const clearInvalid = () => { wrapper.classList.remove('invalid'); updateProgress(); };
 
-          field.options.forEach(opt => {
+        if (field.type === 'select') {
+          const group = document.createElement('div');
+          group.className = 'pills';
+          group.setAttribute('role', 'radiogroup');
+          let selected = field.currentValue || '';
+          const buttons = field.options.map(opt => {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'sci-pill';
+            btn.className = 'pill' + (opt === selected ? ' selected' : '');
             btn.textContent = opt;
-            if (opt === selected) btn.classList.add('selected');
+            btn.setAttribute('role', 'radio');
             btn.addEventListener('click', () => {
-              selected = opt;
-              buttons.forEach(b => b.classList.toggle('selected', b === btn));
-              wrapper.classList.remove('sci-invalid');
+              selected = selected === opt && !field.required ? '' : opt;
+              buttons.forEach(b => b.classList.toggle('selected', b.textContent === selected));
+              clearInvalid();
             });
-            buttons.push(btn);
             group.appendChild(btn);
+            return btn;
           });
-
           wrapper.appendChild(group);
-          fieldControllers[field.label] = {
-            getValue: () => selected,
-            focus: () => buttons[0] && buttons[0].focus(),
-            wrapper
-          };
+          controllers[field.label] = { getValue: () => selected, focus: () => buttons[0]?.focus(), wrapper };
         } else if (field.type === 'access') {
-          // ═══════════════════════════════════════════════════
-          // CAMPO DE ACESSOS DINÂMICO — só entra no ticket o que for preenchido
-          // Sempre nasce com 1 linha visível (nunca em branco/vazio na tela),
-          // e essa linha não pode ser removida quando é a única restante —
-          // só as extras (adicionadas via "+ Adicionar acesso") podem ser
-          // removidas livremente.
-          // ═══════════════════════════════════════════════════
-          const rowsContainer = document.createElement('div');
-          rowsContainer.className = 'sci-access-rows';
+          const rowsEl = document.createElement('div');
+          rowsEl.className = 'access-rows';
           const rows = [];
+          const refresh = () => rows.forEach(r => { r.remove.disabled = rows.length <= 1; });
 
-          const updateRemoveButtons = () => {
-            rows.forEach(r => {
-              r.removeBtn.disabled = rows.length <= 1;
-            });
-          };
-
-          const addRow = (focusValue) => {
+          const addRow = (focus) => {
             const row = document.createElement('div');
-            row.className = 'sci-access-row';
-
-            const typeSelect = document.createElement('select');
-            typeSelect.className = 'sci-access-type';
-            ACCESS_TYPES.forEach(t => {
-              const opt = document.createElement('option');
-              opt.value = t;
-              opt.textContent = t;
-              typeSelect.appendChild(opt);
+            row.className = 'access-row';
+            const type = document.createElement('select');
+            ACCESS_TYPES.forEach(t => type.add(new Option(t, t)));
+            const next = ACCESS_TYPES.find(t => !rows.some(r => r.type.value === t));
+            if (next) type.value = next;
+            const value = document.createElement('input');
+            value.type = 'text';
+            value.placeholder = 'Usuário de acesso';
+            value.addEventListener('input', clearInvalid);
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'icon-btn';
+            remove.title = 'Remover acesso';
+            remove.innerHTML = ICONS.trash;
+            remove.addEventListener('click', () => {
+              if (rows.length <= 1) return;
+              row.remove();
+              rows.splice(rows.findIndex(r => r.row === row), 1);
+              refresh();
+              updateProgress();
             });
-            const used = rows.map(r => r.typeSelect.value);
-            const next = ACCESS_TYPES.find(t => !used.includes(t));
-            if (next) typeSelect.value = next;
-
-            const valueInput = document.createElement('input');
-            valueInput.type = 'text';
-            valueInput.className = 'sci-access-value';
-            valueInput.placeholder = 'usuário de acesso...';
-
-            const removeBtn = document.createElement('button');
-            removeBtn.type = 'button';
-            removeBtn.className = 'sci-access-remove';
-            removeBtn.innerHTML = '&times;';
-            removeBtn.title = 'Remover acesso';
-            removeBtn.addEventListener('click', () => {
-              if (rows.length <= 1) return; // sempre mantém pelo menos 1 linha
-              rowsContainer.removeChild(row);
-              const idx = rows.findIndex(r => r.row === row);
-              if (idx > -1) rows.splice(idx, 1);
-              updateRemoveButtons();
-            });
-
-            row.appendChild(typeSelect);
-            row.appendChild(valueInput);
-            row.appendChild(removeBtn);
-            rowsContainer.appendChild(row);
-            rows.push({ row, typeSelect, valueInput, removeBtn });
-            updateRemoveButtons();
-
-            if (focusValue) valueInput.focus();
+            row.append(type, value, remove);
+            rowsEl.appendChild(row);
+            rows.push({ row, type, value, remove });
+            refresh();
+            if (focus) value.focus();
           };
 
-          wrapper.appendChild(rowsContainer);
-
-          // Linha inicial: já vem no modal, sem precisar clicar em "+ Adicionar acesso".
+          const add = document.createElement('button');
+          add.type = 'button';
+          add.className = 'link-btn';
+          add.textContent = '+ Adicionar acesso';
+          add.addEventListener('click', () => addRow(true));
+          wrapper.append(rowsEl, add);
           addRow(false);
-
-          const addBtn = document.createElement('button');
-          addBtn.type = 'button';
-          addBtn.className = 'sci-add-access';
-          addBtn.textContent = '+ Adicionar acesso';
-          addBtn.addEventListener('click', () => addRow(true));
-          wrapper.appendChild(addBtn);
-
-          fieldControllers[field.label] = {
-            getValue: () => rows.map(r => ({ type: r.typeSelect.value, value: r.valueInput.value })),
-            focus: () => rows[0] ? rows[0].valueInput.focus() : addBtn.focus(),
+          controllers[field.label] = {
+            getValue: () => rows.map(r => ({ type: r.type.value, value: r.value.value })),
+            focus: () => rows[0]?.value.focus(),
             wrapper
           };
         } else {
-          // ═══════════════════════════════════════════════════
-          // CAMPO DE TEXTO (linha única ou bloco de itens)
-          // ═══════════════════════════════════════════════════
           const useTextarea = isBlock || isLongLabel(field.label);
           const input = document.createElement(useTextarea ? 'textarea' : 'input');
           if (!useTextarea) input.type = 'text';
-          input.placeholder = field.placeholder;
-
+          input.placeholder = field.placeholder || '';
           if (useTextarea) {
             input.rows = isBlock ? 3 : 2;
             input.addEventListener('input', () => autoGrow(input));
           }
-          input.addEventListener('input', () => wrapper.classList.remove('sci-invalid'));
-
+          input.addEventListener('input', clearInvalid);
           wrapper.appendChild(input);
-          fieldControllers[field.label] = {
-            getValue: () => input.value,
-            focus: () => input.focus(),
-            wrapper
-          };
+          controllers[field.label] = { getValue: () => input.value, focus: () => input.focus(), wrapper };
         }
 
+        if (field.required) {
+          const err = document.createElement('div');
+          err.className = 'error';
+          err.textContent = field.type === 'access' ? 'Informe pelo menos um acesso.' :
+            field.type === 'select' ? 'Selecione uma opção.' : 'Campo obrigatório.';
+          wrapper.appendChild(err);
+        }
         grid.appendChild(wrapper);
       });
 
       sectionEl.appendChild(grid);
-      sectionsContainer.appendChild(sectionEl);
+      form.appendChild(sectionEl);
     });
 
-    // Cancelar
-    shadow.getElementById('sciCancel').addEventListener('click', closeAssistant);
+    const collectValues = () => {
+      const values = {};
+      Object.entries(controllers).forEach(([label, c]) => { values[label] = c.getValue(); });
+      return values;
+    };
+    const isFilled = (field, val) => field.type === 'access'
+      ? Array.isArray(val) && val.some(e => e.value && e.value.trim())
+      : String(val || '').trim().length > 0;
 
-    // Inserir (com validação leve de campos obrigatórios)
+    const required = fields.filter(f => f.required && controllers[f.label]);
+    const progressBar = $('progressBar');
+    progressBar.hidden = required.length === 0;
+    function updateProgress() {
+      if (!required.length) return;
+      const values = collectValues();
+      const done = required.filter(f => isFilled(f, values[f.label])).length;
+      progressBar.firstElementChild.style.width = `${Math.round((done / required.length) * 100)}%`;
+    }
+
+    const isDirty = () => {
+      const values = collectValues();
+      return fields.some(f => f.type !== 'select' && isFilled(f, values[f.label]));
+    };
+
+    const buildText = () => SCIUtils.parseTemplate(
+      SCIUtils.applyFieldValues(baseTemplate, fields, collectValues()), userInfo || {}
+    );
+
+    const footerInfo = $('footerInfo');
+    const defaultInfo = footerInfo.innerHTML;
+    const setInfo = (html, isError) => {
+      footerInfo.innerHTML = html;
+      footerInfo.classList.toggle('error', !!isError);
+    };
+
+    const showDiscardPrompt = (show) => {
+      $('mainActions').hidden = show;
+      $('discardActions').hidden = !show;
+      setInfo(show ? 'Descartar o que foi preenchido?' : defaultInfo, false);
+      if (show) $('keepEditing').focus();
+    };
+
+    const requestClose = () => {
+      if (!$('discardActions').hidden) return closeAssistant();
+      if (isDirty()) return showDiscardPrompt(true);
+      closeAssistant();
+    };
+
     const doInsert = () => {
-      const currentValues = {};
-      Object.entries(fieldControllers).forEach(([label, ctrl]) => {
-        currentValues[label] = ctrl.getValue();
-      });
-
+      const values = collectValues();
       let firstInvalid = null;
-      fields.forEach(field => {
-        if (!field.required) return;
-        const ctrl = fieldControllers[field.label];
-        if (!ctrl) return;
-
-        const val = currentValues[field.label];
-        const filled = field.type === 'access'
-          ? Array.isArray(val) && val.some(e => e.value && e.value.trim())
-          : String(val || '').trim().length > 0;
-
-        ctrl.wrapper.classList.toggle('sci-invalid', !filled);
-        if (!filled && !firstInvalid) firstInvalid = ctrl;
+      required.forEach(field => {
+        const ctrl = controllers[field.label];
+        const ok = isFilled(field, values[field.label]);
+        ctrl.wrapper.classList.toggle('invalid', !ok);
+        if (!ok && !firstInvalid) firstInvalid = ctrl;
       });
-
       if (firstInvalid) {
+        if (!$('preview').hidden) togglePreview();
+        setInfo('Preencha os campos obrigatórios destacados.', true);
         firstInvalid.focus();
         return;
       }
 
-      const filledTemplate = SCIUtils.applyFieldValues(baseTemplate, fields, currentValues);
-      const finalText = SCIUtils.parseTemplate(filledTemplate, userInfo || { name: '', role: '' });
-
-      if (originalTarget.type === 'input') {
-        insertTextInInput(originalTarget.element, finalText);
-      } else {
-        insertTextInRichEditor(originalTarget.element, finalText);
-      }
-
-      // Sem isso, snippets interativos (todos, atualmente) nunca apareciam
-      // em usageStats — só o fluxo direto (sem modal) registrava uso.
-      try {
-        chrome.runtime.sendMessage({ action: 'logUsage', trigger: snippet.trigger });
-      } catch (e) {}
-
+      const text = buildText();
+      if (target.type === 'input') insertTextInInput(target.element, text);
+      else insertTextInRichEditor(target.element, text, savedRange);
+      try { chrome.runtime.sendMessage({ action: 'logUsage', trigger: snippet.trigger }); } catch (e) { /* extensão recarregada */ }
       closeAssistant();
     };
-    shadow.getElementById('sciInsert').addEventListener('click', doInsert);
 
-    // Atalhos de teclado: ESC fecha, Ctrl+Enter (ou Cmd+Enter) insere rápido.
-    // Registrado no HOST (não em document) de propósito — ver bloco de isolamento
-    // de teclado abaixo para o motivo.
-    const keyHandler = (e) => {
-      if (e.key === 'Escape') {
-        closeAssistant();
-      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        doInsert();
-      }
+    const togglePreview = () => {
+      const preview = $('preview');
+      const showing = preview.hidden;
+      if (showing) preview.textContent = buildText();
+      preview.hidden = !showing;
+      form.hidden = showing;
+      $('togglePreview').innerHTML = showing
+        ? `${ICONS.edit}<span>Voltar à edição</span>`
+        : `${ICONS.eye}<span>Pré-visualizar</span>`;
     };
-    host.addEventListener('keydown', keyHandler);
 
-    // ISOLAMENTO DE TECLADO/FOCO: sites como o Kanboard têm atalhos globais
-    // de uma letra (ex: "r") escutados em document/body. Por causa do "event
-    // retargeting" do Shadow DOM, e.target chega até esses listeners como o
-    // <div> host do modal (não o input real focado), então a página acha que
-    // o foco não está em campo de texto e dispara o atalho. Paramos a
-    // propagação aqui no host (fase de bubble) antes que o evento suba.
-    const isolateFromPage = (e) => e.stopPropagation();
-    ['keydown', 'keyup', 'keypress', 'input', 'beforeinput'].forEach(type => {
-      host.addEventListener(type, isolateFromPage);
+    $('close').addEventListener('click', requestClose);
+    $('insert').addEventListener('click', doInsert);
+    $('togglePreview').addEventListener('click', togglePreview);
+    $('keepEditing').addEventListener('click', () => showDiscardPrompt(false));
+    $('discard').addEventListener('click', closeAssistant);
+
+    const overlay = shadow.querySelector('.overlay');
+    overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) requestClose(); });
+
+    host.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); requestClose(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doInsert(); }
     });
 
-    // Fecha clicando no backdrop. Usa e.composedPath()[0] em vez de e.target,
-    // pois cliques dentro do Shadow DOM sofrem "event retargeting" (target
-    // sempre aparece como o host para listeners fora da shadow root).
-    host.addEventListener('click', (e) => {
-      if (e.composedPath()[0] === host) closeAssistant();
-    });
-
-    // Também isola cliques do modal (evita que a página reaja a cliques
-    // "atrás" do modal, ex: fechar menus, desmarcar seleções do Kanboard).
-    ['click', 'mousedown', 'mouseup'].forEach(type => {
-      host.addEventListener(type, isolateFromPage);
-    });
+    // Impede que atalhos de teclado e cliques da página reajam ao formulário.
+    const stop = (e) => e.stopPropagation();
+    ['keydown', 'keyup', 'keypress', 'input', 'beforeinput', 'click', 'mousedown', 'mouseup']
+      .forEach(type => host.addEventListener(type, stop));
 
     document.body.appendChild(host);
-    activeModal = host;
-
-    // Ajusta a altura de todas as textareas ao conteúdo/placeholder já no primeiro
-    // render — sem isso, o texto (ou o placeholder de várias linhas, como em
-    // "Como Reproduzir") ficava cortado até o usuário digitar algo.
+    activeHost = host;
     shadow.querySelectorAll('textarea').forEach(autoGrow);
-
-    // Foco no primeiro campo
-    setTimeout(() => {
-      const firstFocusable = sectionsContainer.querySelector('input, textarea, button');
-      if (firstFocusable) firstFocusable.focus();
-    }, 60);
+    updateProgress();
+    setTimeout(() => form.querySelector('input, textarea, button')?.focus(), 50);
   }
 
-  /**
-   * Fecha e remove o modal.
-   */
   function closeAssistant() {
-    if (!activeModal) return;
-    // Todos os listeners do modal (teclado, isolamento, clique) foram
-    // registrados diretamente no host, então activeModal.remove() já é
-    // suficiente para limpá-los — não há nada solto em document/body.
-    activeModal.remove();
-    activeModal = null;
-    originalTarget = null;
+    if (!activeHost) return;
+    activeHost.remove();
+    activeHost = null;
   }
 
-  // Expõe globalmente para o content.js chamar
   window.SCIAssistant = { open: openAssistant, close: closeAssistant };
 })();

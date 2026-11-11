@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configurações · SCI Kanboard Tools</title>
+  <link rel="icon" href="../icons/icon32.png">
+  <link rel="stylesheet" href="../lib/vendor/sweetalert2.min.css">
+  <link rel="stylesheet" href="../lib/ui.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <img src="../icons/sci-logo.png" alt="" class="logo">
+      <div>
+        <h1>SCI Kanboard Tools</h1>
+        <p>Configurações</p>
+      </div>
+      <span class="version" id="version"></span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="nav" aria-label="Seções">
+      <a href="#perfil">Perfil</a>
+      <a href="#kanboard">Conta do Kanboard</a>
+      <a href="#cronometro">Cronômetro</a>
+      <a href="#solicitacao">Nova Solicitação SCI</a>
+      <a href="#modelos">Modelos de texto</a>
+      <a href="#diagnostico">Diagnóstico</a>
+    </nav>
+
+    <main class="content">
+      <!-- Perfil -->
+      <section class="card" id="perfil">
+        <div class="card-head">
+          <h2>Perfil</h2>
+          <p>Usado na assinatura dos modelos de texto.</p>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label for="userName">Nome</label>
+            <input id="userName" class="input" type="text" placeholder="Ex.: João Silva" autocomplete="name">
+          </div>
+          <div class="field">
+            <label for="userRole">Cargo</label>
+            <input id="userRole" class="input" type="text" placeholder="Ex.: Analista de Testes" autocomplete="organization-title">
+          </div>
+          <div class="field">
+            <label for="userSector">Setor</label>
+            <select id="userSector" class="input">
+              <option value="">Selecione</option>
+              <option value="RH Net Social">RH Net Social</option>
+              <option value="SCI WEB">SCI WEB</option>
+            </select>
+          </div>
+        </div>
+        <div class="preview">
+          <span class="preview-label">Assinatura</span>
+          <pre id="signaturePreview"></pre>
+        </div>
+      </section>
+
+      <!-- Kanboard -->
+      <section class="card" id="kanboard">
+        <div class="card-head">
+          <h2>Conta do Kanboard</h2>
+          <p>Necessária para acompanhar o cronômetro dos seus cards. Os dados ficam salvos apenas neste navegador.</p>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label for="kbUser">Usuário</label>
+            <input id="kbUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário de login no Kanboard">
+          </div>
+          <div class="field">
+            <label for="kbToken">Token da API</label>
+            <input id="kbToken" class="input" type="password" autocomplete="off" placeholder="Cole o token aqui">
+          </div>
+        </div>
+        <p class="help">Para gerar o token, no Kanboard abra <b>Meu perfil › API</b> e clique em <b>Gerar um novo token</b>.</p>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="testKb">Testar conexão</button>
+          <span class="connection" id="kbStatus"></span>
+        </div>
+      </section>
+
+      <!-- Cronômetro -->
+      <section class="card" id="cronometro">
+        <div class="card-head with-switch">
+          <div>
+            <h2>Cronômetro</h2>
+            <p>Avisa quando um card seu está em andamento sem cronômetro, ou pausado com cronômetro rodando. Fora do expediente, pausa seus requisitos.</p>
+          </div>
+          <label class="switch" title="Ativar acompanhamento">
+            <input type="checkbox" id="monitorEnabled"><span class="track"></span>
+          </label>
+        </div>
+
+        <div id="monitorOptions">
+          <h3>Expediente</h3>
+          <div class="schedule">
+            <p class="help">Fora destes horários (intervalo, fim do dia e dias não marcados), seus cronômetros são pausados.</p>
+            <div class="schedule-row">
+              <span class="label">Manhã</span>
+              <input id="s1" class="input" type="time"> <span class="help">até</span> <input id="e1" class="input" type="time">
+            </div>
+            <div class="schedule-row">
+              <span class="label">Tarde</span>
+              <input id="s2" class="input" type="time"> <span class="help">até</span> <input id="e2" class="input" type="time">
+            </div>
+            <div class="schedule-row">
+              <span class="label">Dias</span>
+              <div class="days" id="days"></div>
+            </div>
+          </div>
+
+          <h3>Avisos e pausa</h3>
+          <div class="option">
+            <div>
+              <span class="label">Pausar automaticamente fora do expediente</span>
+              <p class="help">No intervalo e no fim do dia, pausa os requisitos que ainda estiverem com o seu cronômetro rodando. Requer o Kanboard aberto (logado) neste navegador.</p>
+            </div>
+            <label class="switch"><input type="checkbox" id="autoPause"><span class="track"></span></label>
+          </div>
+          <div class="option">
+            <div>
+              <span class="label">Repetir o mesmo aviso a cada</span>
+              <p class="help">Evita notificações repetidas sobre o mesmo card.</p>
+            </div>
+            <select id="renotify" class="input input-narrow">
+              <option value="15">15 minutos</option>
+              <option value="30">30 minutos</option>
+              <option value="60">1 hora</option>
+              <option value="120">2 horas</option>
+              <option value="240">4 horas</option>
+            </select>
+          </div>
+
+          <details class="advanced">
+            <summary>Opções avançadas</summary>
+            <div class="grid">
+              <div class="field">
+                <label for="sprintIds">Sprints acompanhadas</label>
+                <input id="sprintIds" class="input" type="text" placeholder="Todas as minhas sprints">
+                <span class="help">Números separados por vírgula, como aparecem no endereço do quadro.</span>
+              </div>
+              <div class="field">
+                <label for="myName">Meu nome no Kanboard</label>
+                <input id="myName" class="input" type="text" placeholder="Detectado automaticamente">
+                <span class="help">Preencha só se seus cards não forem reconhecidos.</span>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- Nova Solicitação -->
+      <section class="card" id="solicitacao">
+        <div class="card-head">
+          <h2>Nova Solicitação SCI</h2>
+          <p>Valores preenchidos automaticamente no formulário aberto pelo botão <b>Nova Solicitação SCI</b> do Kanboard.</p>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label for="reqCliente">Cliente ID</label>
+            <input id="reqCliente" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="Não definido">
+          </div>
+          <div class="field">
+            <label for="reqNome">Nome do solicitante</label>
+            <input id="reqNome" class="input" type="text" placeholder="Não definido">
+          </div>
+          <div class="field">
+            <label for="reqEmail">E-mail para retorno</label>
+            <input id="reqEmail" class="input" type="email" placeholder="Não definido">
+          </div>
+        </div>
+      </section>
+
+      <!-- Modelos -->
+      <section class="card" id="modelos">
+        <div class="card-head">
+          <h2>Modelos de texto</h2>
+          <p>A lista é atualizada automaticamente a cada 30 minutos.</p>
+        </div>
+        <div class="row between">
+          <span class="connection" id="syncInfo"></span>
+          <button type="button" class="btn btn-secondary" id="syncNow">Atualizar agora</button>
+        </div>
+        <div class="row between">
+          <span class="help">Os atalhos mais usados aparecem em destaque no menu da extensão.</span>
+          <button type="button" class="btn btn-ghost" id="resetUsage">Zerar estatísticas de uso</button>
+        </div>
+      </section>
+
+      <!-- Diagnóstico -->
+      <section class="card" id="diagnostico">
+        <div class="card-head">
+          <h2>Diagnóstico</h2>
+          <p>Ferramentas para conferir se tudo está funcionando.</p>
+        </div>
+        <div class="row wrap">
+          <button type="button" class="btn btn-secondary" id="checkNow">Verificar cronômetro agora</button>
+          <button type="button" class="btn btn-secondary" id="testNotify">Enviar notificação de teste</button>
+          <button type="button" class="btn btn-ghost" id="clearCache">Limpar dados temporários</button>
+        </div>
+        <details class="advanced">
+          <summary>Detalhes técnicos da última verificação</summary>
+          <pre class="report" id="report">Nenhuma verificação registrada.</pre>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <div class="savebar" id="savebar" hidden>
+    <div class="savebar-inner">
+      <span>Você tem alterações não salvas.</span>
+      <div class="savebar-actions">
+        <button type="button" class="btn btn-ghost" id="discard">Descartar</button>
+        <button type="button" class="btn btn-primary" id="save">Salvar alterações</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../lib/vendor/sweetalert2.min.js"></script>
+  <script src="../lib/utils.js"></script>
+  <script src="../lib/ui.js"></script>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

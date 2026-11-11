@@ -2,99 +2,82 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>kan2sci</title>
+  <title>SCI Kanboard Tools</title>
+  <link rel="stylesheet" href="../lib/ui.css">
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <header class="header">
-    <div class="brand">
-      <span class="brand-name">kan2sci</span>
-      <span class="brand-version">v3.1</span>
+    <img class="logo" src="../icons/sci-logo.png" alt="">
+    <div class="header-text">
+      <h1>SCI Kanboard Tools</h1>
+      <p id="profileLine"></p>
     </div>
-    <div class="sync-indicator" id="syncIndicator" title="Sincroniza&ccedil;&atilde;o autom&aacute;tica em segundo plano">
-      <span class="sync-dot" id="syncDot" aria-hidden="true"></span>
-      <span class="sync-label" id="syncLabel" aria-live="polite">Verificando&hellip;</span>
-    </div>
+    <button type="button" class="icon-btn" id="openOptions" title="Configurações" aria-label="Configurações"></button>
   </header>
 
-  <main class="main">
-    <!-- Perfil do Usuario -->
-    <section class="section profile-section" id="profileSection">
-      <div class="section-header">
-        <h2 class="section-title">Perfil do Usu&aacute;rio</h2>
+  <div class="quick">
+    <button type="button" class="btn btn-primary btn-block" id="newRequest"></button>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button type="button" class="tab" role="tab" id="tab-snippets" aria-controls="panel-snippets" aria-selected="true">Modelos de texto</button>
+    <button type="button" class="tab" role="tab" id="tab-monitor" aria-controls="panel-monitor" aria-selected="false">
+      Cronômetro <span class="tab-dot" id="monitorDot" hidden></span>
+    </button>
+  </nav>
+
+  <!-- Modelos -->
+  <section class="panel" id="panel-snippets" role="tabpanel" aria-labelledby="tab-snippets">
+    <div class="panel-body" id="snippetsBody">
+      <div class="search">
+        <span class="search-icon" id="searchIcon"></span>
+        <input type="search" id="search" class="input" placeholder="Buscar modelo ou atalho" autocomplete="off" aria-label="Buscar modelos">
       </div>
+      <ul class="list" id="snippetList"></ul>
+      <p class="more" id="snippetMore" hidden></p>
+      <div class="empty" id="snippetEmpty" hidden></div>
+      <p class="tip">Digite o atalho em um campo de texto ou use o botão direito do mouse. Clique em um modelo para copiar o atalho.</p>
+    </div>
+    <footer class="panel-footer">
+      <span class="status" id="syncStatus"><span class="dot"></span><span id="syncText">Verificando…</span></span>
+      <button type="button" class="btn btn-ghost btn-sm" id="syncNow"></button>
+    </footer>
+  </section>
 
-      <div class="profile-body">
-        <!-- Estado recolhido: perfil ja preenchido -->
-        <div class="profile-summary" id="profileSummary" hidden>
-          <div class="profile-summary-info">
-            <span class="profile-avatar" aria-hidden="true">
-              <img src="../icons/sci-logo.png" alt="" id="profileAvatarImg">
-            </span>
-            <div class="profile-summary-text">
-              <span class="profile-summary-name" id="profileSummaryName"></span>
-              <span class="profile-summary-role" id="profileSummaryRole"></span>
-            </div>
-          </div>
-          <button type="button" class="profile-edit-btn" id="profileEditBtn">Editar</button>
-        </div>
-
-        <!-- Estado expandido: formulario, visivel quando o perfil ainda nao foi preenchido ou esta em edicao -->
-        <div class="profile-form" id="profileForm">
-          <div class="profile-form-fields">
-            <div class="form-group form-group-name">
-              <label for="userName">Nome</label>
-              <input type="text" id="userName" class="form-input" placeholder="Ex: Jo&atilde;o Silva" autocomplete="off">
-            </div>
-            <div class="form-group form-group-sector">
-              <label for="userSector">Setor</label>
-              <select id="userSector" class="form-input">
-                <option value="">Selecione...</option>
-                <option value="RH Net Social">RH Net Social</option>
-                <option value="SCI WEB">SCI WEB</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="userRole">Cargo</label>
-              <input type="text" id="userRole" class="form-input" placeholder="Ex: Analista" autocomplete="off">
-            </div>
-          </div>
-          <div class="profile-form-actions">
-            <button id="saveProfileBtn" class="btn btn-primary">Salvar Perfil</button>
-            <button type="button" id="cancelProfileBtn" class="btn btn-ghost" hidden>Cancelar</button>
-          </div>
+  <!-- Cronômetro -->
+  <section class="panel" id="panel-monitor" role="tabpanel" aria-labelledby="tab-monitor" hidden>
+    <div class="panel-body" id="monitorBody">
+      <div class="status-card" id="statusCard">
+        <div class="status-icon" id="statusIcon"></div>
+        <div class="status-text">
+          <strong id="statusTitle">Carregando…</strong>
+          <p id="statusDetail"></p>
         </div>
       </div>
-    </section>
+      <button type="button" class="btn btn-secondary btn-block" id="statusAction" hidden></button>
 
-    <!-- Lista de Snippets -->
-    <section class="section snippets-section">
-      <div class="section-header">
-        <h2 class="section-title">Snippets Disponiveis</h2>
-        <span class="count-badge" id="snippetCount">0</span>
+      <div id="alertsBlock" hidden>
+        <h2 class="block-title">Atenção</h2>
+        <ul class="list alerts" id="alertsList"></ul>
       </div>
-      <div class="top-used" id="topUsedSection" hidden>
-        <span class="top-used-title">Mais usados</span>
-        <div class="top-used-list" id="topUsedList"></div>
-      </div>
-      <div class="search-box">
-        <input type="text" id="snippetSearch" class="form-input search-input" placeholder="Pesquisar por nome ou atalho..." autocomplete="off" aria-label="Pesquisar snippets">
-        <button type="button" class="search-clear" id="searchClear" aria-label="Limpar pesquisa" hidden>&times;</button>
-      </div>
-      <div class="snippet-list" id="snippetContainer">
-        <div class="empty-state" id="emptyState">
-          <p class="empty-text">Nenhum snippet carregado.</p>
-          <p class="empty-sub">A sincronizacao automatica atualiza a lista em segundo plano.</p>
-        </div>
-      </div>
-    </section>
-  </main>
 
-  <footer class="footer">
-    <p>kan2sci &middot; SCI Sistemas Contabeis</p>
-  </footer>
+      <div id="cardsBlock" hidden>
+        <h2 class="block-title">Seus cards em andamento</h2>
+        <ul class="list" id="cardsList"></ul>
+        <p class="more" id="cardsMore" hidden></p>
+      </div>
+    </div>
+    <footer class="panel-footer">
+      <span class="status" id="checkedAt"></span>
+      <div class="footer-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="snoozeBtn"></button>
+        <button type="button" class="btn btn-secondary btn-sm" id="checkNow"></button>
+      </div>
+    </footer>
+  </section>
 
+  <script src="../lib/ui.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

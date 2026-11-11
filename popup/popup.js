@@ -1,587 +1,345 @@
-/**
- * kan2sci — interface do popup: perfil, listagem e busca de snippets.
- * Lê direto do storage local (sem depender do service worker) e escuta
- * mudanças de storage para refletir sincronizações que terminem com o
- * popup aberto. Não há botão de sincronizar: roda tudo em segundo plano
- * (background.js, via chrome.alarms).
- */
+const { icons, escapeHtml, relativeTime, clockTime, send } = UI;
+const KANBOARD_URL = 'https://kanboard.sci.com.br';
+const $ = (id) => document.getElementById(id);
 
-/**
- * Icones de tipo (SVG inline, sem depender de fonte externa — a extensao
- * roda offline/em ambiente corporativo, entao evitamos CDN de icones).
- * Raio = snippet interativo (abre o modal assistido).
- * Copia = snippet direto (cola o texto assim que o gatilho e digitado).
- */
-const ICON_BOLT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg>';
-const ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+let snippets = [];
+let usage = {};
+let monitorStatus = null;
+let syncInfo = { status: null, lastSync: null };
+let footerMessageTimer = null;
 
-document.addEventListener('DOMContentLoaded', async () => {
-  await initializePopup();
-  setupEventListeners();
-});
+document.addEventListener('DOMContentLoaded', init);
 
-/**
- * Inicializa o estado do popup ao abrir.
- */
-async function initializePopup() {
-  await loadUserProfile();
-  await loadSnippets();
-  loadSyncStatus();
-  loadUsageStats();
-  triggerBackgroundSync();
+async function init() {
+  $('openOptions').innerHTML = icons.settings;
+  $('newRequest').innerHTML = `${icons.plus}<span>Nova Solicitação SCI</span>`;
+  $('searchIcon').innerHTML = icons.search;
+  $('syncNow').innerHTML = `${icons.refresh}<span>Atualizar</span>`;
+  $('checkNow').innerHTML = `${icons.refresh}<span>Verificar</span>`;
+
+  const data = await chrome.storage.local.get([
+    'userInfo', 'teamSnippets', 'usageStats', 'syncStatus', 'lastSync', 'monitorStatus', 'popupTab'
+  ]);
+  renderProfile(data.userInfo);
+  snippets = data.teamSnippets || [];
+  usage = data.usageStats || {};
+  syncInfo = { status: data.syncStatus, lastSync: data.lastSync };
+  monitorStatus = data.monitorStatus || null;
+
+  bindEvents();
+  selectTab(data.popupTab === 'monitor' ? 'monitor' : 'snippets');
+  if (data.popupTab !== 'monitor') $('search').focus();
+  setInterval(() => { renderSync(); renderCheckedAt(); }, 30000);
+}
+
+function bindEvents() {
+  $('openOptions').addEventListener('click', () => openOptions());
+  $('newRequest').addEventListener('click', openNewRequest);
+  $('search').addEventListener('input', renderSnippets);
+  $('search').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('snippetList').querySelector('.snippet')?.click();
+  });
+  $('syncNow').addEventListener('click', syncNow);
+  $('checkNow').addEventListener('click', checkNow);
+  $('snoozeBtn').addEventListener('click', toggleSnooze);
+  $('tab-snippets').addEventListener('click', () => selectTab('snippets'));
+  $('tab-monitor').addEventListener('click', () => selectTab('monitor'));
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.teamSnippets) { snippets = changes.teamSnippets.newValue || []; renderSnippets(); }
+    if (changes.usageStats) usage = changes.usageStats.newValue || {};
+    if (changes.syncStatus || changes.lastSync) {
+      chrome.storage.local.get(['syncStatus', 'lastSync']).then(d => {
+        syncInfo = { status: d.syncStatus, lastSync: d.lastSync };
+        renderSync();
+      });
+    }
+    if (changes.monitorStatus) { monitorStatus = changes.monitorStatus.newValue; renderMonitor(); }
+    if (changes.userInfo) renderProfile(changes.userInfo.newValue);
+  });
+}
+
+function openOptions(section) {
+  chrome.tabs.create({ url: chrome.runtime.getURL(`options/options.html${section ? '#' + section : ''}`) });
+  window.close();
+}
+
+function selectTab(name) {
+  ['snippets', 'monitor'].forEach(t => {
+    $(`tab-${t}`).setAttribute('aria-selected', String(t === name));
+    $(`panel-${t}`).hidden = t !== name;
+  });
+  chrome.storage.local.set({ popupTab: name });
+  if (name === 'snippets') { renderSnippets(); renderSync(); }
+  else renderMonitor();
+  renderMonitorDot();
 }
 
 /**
- * Configura todos os event listeners.
+ * Mostra só os itens que cabem no painel, sem barra de rolagem.
+ * Os excedentes ficam ocultos e são resumidos na linha "more".
  */
-function setupEventListeners() {
-  document.getElementById('saveProfileBtn').addEventListener('click', saveUserProfile);
-  document.getElementById('profileEditBtn').addEventListener('click', () => showProfileForm(true));
-  document.getElementById('cancelProfileBtn').addEventListener('click', cancelProfileEdit);
-  document.getElementById('snippetSearch').addEventListener('input', handleSearch);
-  document.getElementById('searchClear').addEventListener('click', clearSearch);
-}
+function fitList(body, list, more, describe) {
+  const items = [...list.children];
+  items.forEach(li => { li.hidden = false; });
+  more.hidden = true;
+  if (body.scrollHeight <= body.clientHeight) return;
 
-/**
- * Reforça a sincronização periódica (útil se o navegador ficou fechado por
- * muito tempo). Silenciosa: erros são ignorados, o alarme cobre depois.
- */
-function triggerBackgroundSync() {
-  try {
-    chrome.runtime.sendMessage({ action: 'forceSync' }, () => {
-      void chrome.runtime.lastError; // ignora silenciosamente
-    });
-  } catch (err) {
-    // noop — popup continua funcional mesmo sem conseguir falar com o background
+  more.hidden = false;
+  let visible = items.length;
+  while (visible > 1 && body.scrollHeight > body.clientHeight) {
+    items[--visible].hidden = true;
+    more.textContent = describe(items.length - visible);
   }
 }
 
-/**
- * Mantem a lista de snippets e o indicador de sincronizacao em dia caso uma
- * sincronizacao termine enquanto o popup ainda esta aberto.
- */
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local') return;
-
-  if (changes.teamSnippets) {
-    const snippets = changes.teamSnippets.newValue || [];
-    renderSnippetList(snippets);
-    updateCount(snippets.length);
-    reapplySearchFilter();
-  }
-
-  if (changes.syncStatus || changes.lastSync) {
-    chrome.storage.local.get(['syncStatus', 'lastSync']).then((data) => {
-      applySyncStatus(data.syncStatus || null, data.lastSync || null);
-    });
-  }
-
-  if (changes.usageStats) {
-    renderTopUsed(changes.usageStats.newValue || {});
-  }
-});
-
-// ── Mais usados: mostra os 3 triggers mais usados (usageStats,
-// contabilizado pelo background em cada expansão) como chips no topo. ──
-function loadUsageStats() {
-  try {
-    chrome.runtime.sendMessage({ action: 'getUsageStats' }, (res) => {
-      if (chrome.runtime.lastError || !res) return;
-      renderTopUsed(res.stats || {});
-    });
-  } catch (err) {
-    // noop — sem "mais usados" nao compromete o uso normal da lista
-  }
-}
-
-/**
- * Renderiza os chips de "Mais usados". Ignora a chave interna "_lastUsed"
- * e esconde a seção se ainda não houver uso registrado.
- */
-function renderTopUsed(stats) {
-  const section = document.getElementById('topUsedSection');
-  const list = document.getElementById('topUsedList');
-
-  const topTriggers = Object.entries(stats || {})
-    .filter(([key, count]) => key !== '_lastUsed' && count > 0)
-    .filter(([trigger]) => currentSnippets.some(s => s.trigger === trigger))
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map(([trigger]) => trigger);
-
-  if (!topTriggers.length) {
-    section.hidden = true;
+// ── Perfil ───────────────────────────────────────────────────────────────
+function renderProfile(info) {
+  const line = $('profileLine');
+  const name = info?.name?.trim();
+  if (name) {
+    line.textContent = [name, info.role, info.sector].filter(Boolean).join(' · ');
     return;
   }
+  line.innerHTML = '<button type="button" title="Nome, cargo e setor usados na assinatura dos modelos">Configurar meu perfil</button>';
+  line.querySelector('button').addEventListener('click', () => openOptions('perfil'));
+}
+
+// ── Nova Solicitação ─────────────────────────────────────────────────────
+async function openNewRequest() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.url?.startsWith(KANBOARD_URL)) {
+    try {
+      await chrome.tabs.sendMessage(tab.id, { action: 'OPEN_MODAL' });
+      window.close();
+      return;
+    } catch (e) { /* página ainda sem o script: abre uma nova */ }
+  }
+  chrome.tabs.create({ url: `${KANBOARD_URL}/dashboard#skt-nova-solicitacao` });
+  window.close();
+}
+
+// ── Modelos ──────────────────────────────────────────────────────────────
+function renderSnippets() {
+  const list = $('snippetList');
+  const empty = $('snippetEmpty');
+  const more = $('snippetMore');
+  const query = $('search').value.trim().toLowerCase();
+
+  const filtered = snippets
+    .filter(s => !query || (s.name || '').toLowerCase().includes(query) || (s.trigger || '').toLowerCase().includes(query))
+    .sort((a, b) => (usage[b.trigger] || 0) - (usage[a.trigger] || 0));
 
   list.innerHTML = '';
-  topTriggers.forEach(trigger => {
-    const item = currentSnippets.find(s => s.trigger === trigger);
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'top-used-chip';
+  more.hidden = true;
+  if (!filtered.length) {
+    list.hidden = true;
+    empty.hidden = false;
+    empty.innerHTML = snippets.length
+      ? `<strong>Nenhum resultado</strong>Nenhum modelo corresponde a “${escapeHtml(query)}”.`
+      : '<strong>Nenhum modelo carregado</strong>Clique em Atualizar para baixar os modelos.';
+    return;
+  }
+
+  empty.hidden = true;
+  list.hidden = false;
+  filtered.forEach(item => {
+    const guided = item.interactive === true;
+    const li = document.createElement('li');
+    li.className = 'snippet';
+    li.tabIndex = 0;
+    li.title = guided
+      ? `${item.name} · abre um formulário para preencher. Clique para copiar o atalho.`
+      : `${item.name} · insere o texto direto. Clique para copiar o atalho.`;
+    li.innerHTML = `
+      <span class="snippet-icon ${guided ? '' : 'plain'}">${guided ? icons.form : icons.text}</span>
+      <span class="snippet-name">${escapeHtml(item.name || item.trigger)}</span>
+      <span class="snippet-trigger">${escapeHtml(item.trigger)}</span>`;
+    const copy = () => copyTrigger(li, item.trigger);
+    li.addEventListener('click', copy);
+    li.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copy(); }
+    });
+    list.appendChild(li);
+  });
+
+  fitList($('snippetsBody'), list, more,
+    (n) => `Mais ${n} ${n === 1 ? 'modelo' : 'modelos'}. Use a busca para encontrar.`);
+}
+
+async function copyTrigger(li, trigger) {
+  const chip = li.querySelector('.snippet-trigger');
+  const ok = await UI.copyText(trigger);
+  clearTimeout(li._copyTimer);
+  li.classList.toggle('copied', ok);
+  chip.innerHTML = ok ? `${icons.check.replace(/width="\d+" height="\d+"/, 'width="12" height="12"')}Copiado` : 'Erro ao copiar';
+  li._copyTimer = setTimeout(() => {
+    li.classList.remove('copied');
     chip.textContent = trigger;
-    chip.title = item ? `Copiar atalho de "${item.name}"` : 'Copiar atalho';
-    chip.addEventListener('click', () => copyTriggerToClipboard(chip, trigger));
-    list.appendChild(chip);
-  });
-
-  section.hidden = false;
+  }, 1500);
 }
 
-// ── Indicador de sincronização (header): reflete status e último horário
-// da sincronização que roda em segundo plano (chrome.alarms). ──────────
-
-/**
- * Busca o status mais recente salvo pelo background e reflete no header.
- */
-function loadSyncStatus() {
-  try {
-    chrome.runtime.sendMessage({ action: 'getSyncStatus' }, (res) => {
-      if (chrome.runtime.lastError || !res) {
-        applySyncStatus(null, null);
-        return;
-      }
-      applySyncStatus(res.status, res.lastSync);
-    });
-  } catch (err) {
-    applySyncStatus(null, null);
-  }
+function setFooterStatus(el, textEl, cls, text, holdMs) {
+  clearTimeout(footerMessageTimer);
+  el.className = `status ${cls}`;
+  textEl.textContent = text;
+  if (holdMs) footerMessageTimer = setTimeout(renderSync, holdMs);
 }
 
-/**
- * Decide o estado visual (sincronizando / sincronizado / erro) a partir
- * do status salvo e do timestamp da última sincronização.
- */
-function applySyncStatus(status, lastSync) {
-  if (!lastSync && !status) {
-    setSyncIndicator('syncing', 'Sincronizando\u2026');
-    return;
-  }
-
+function renderSync() {
+  const { status, lastSync } = syncInfo;
+  const el = $('syncStatus');
   if (status && status.success === false) {
-    setSyncIndicator('error', 'Falha na sincroniza\u00e7\u00e3o');
-    return;
-  }
-
-  const relative = formatRelativeTime(lastSync);
-  setSyncIndicator('synced', relative ? `Atualizado ${relative}` : 'Sincronizado');
-}
-
-/**
- * Aplica o estado visual (cor do ponto + texto) ao indicador do header.
- */
-function setSyncIndicator(state, label) {
-  const indicator = document.getElementById('syncIndicator');
-  const dot = document.getElementById('syncDot');
-  const labelEl = document.getElementById('syncLabel');
-  if (!indicator || !dot || !labelEl) return;
-
-  dot.classList.remove('is-synced', 'is-syncing', 'is-error');
-  dot.classList.add(`is-${state}`);
-  indicator.classList.toggle('is-error', state === 'error');
-  labelEl.textContent = label;
-  indicator.title = state === 'error'
-    ? 'A extens\u00e3o vai tentar sincronizar novamente automaticamente.'
-    : 'Sincroniza\u00e7\u00e3o autom\u00e1tica em segundo plano';
-}
-
-/**
- * Formata um timestamp ISO como tempo relativo em portugues ("h\u00e1 5 min").
- */
-function formatRelativeTime(isoString) {
-  if (!isoString) return null;
-  const diffMs = Date.now() - new Date(isoString).getTime();
-  if (Number.isNaN(diffMs)) return null;
-
-  const diffSec = Math.round(diffMs / 1000);
-  if (diffSec < 10) return 'agora mesmo';
-  if (diffSec < 60) return `h\u00e1 ${diffSec}s`;
-
-  const diffMin = Math.round(diffSec / 60);
-  if (diffMin < 60) return `h\u00e1 ${diffMin} min`;
-
-  const diffHour = Math.round(diffMin / 60);
-  if (diffHour < 24) return `h\u00e1 ${diffHour}h`;
-
-  const diffDay = Math.round(diffHour / 24);
-  return `h\u00e1 ${diffDay}d`;
-}
-
-// Mantem o texto relativo ("ha 5 min") em dia enquanto a popup fica aberta,
-// sem precisar de nenhum evento externo.
-setInterval(() => {
-  chrome.storage.local.get(['syncStatus', 'lastSync']).then((data) => {
-    applySyncStatus(data.syncStatus || null, data.lastSync || null);
-  });
-}, 30000);
-
-/**
- * Carrega o perfil do usuario e decide o estado inicial da secao:
- * recolhido (resumo) se ja houver nome salvo, expandido (formulario) caso contrario.
- */
-async function loadUserProfile() {
-  try {
-    const info = await fetchAndFillProfile();
-
-    if (info.name && info.name.trim()) {
-      renderProfileSummary(info);
-      setProfileView('summary');
-      // Perfil ja preenchido: o proximo passo mais provavel do usuario e
-      // buscar um snippet, entao o foco vai direto pra busca.
-      document.getElementById('snippetSearch').focus();
-    } else {
-      document.getElementById('cancelProfileBtn').hidden = true;
-      setProfileView('form');
-      // Primeiro uso: sem perfil nao ha nome/cargo pra preencher nos
-      // templates, entao o foco vai pro campo que falta preencher.
-      document.getElementById('userName').focus();
-    }
-  } catch (err) {
-    console.error('[kan2sci] Erro ao carregar perfil:', err);
-    setProfileView('form');
+    setFooterStatus(el, $('syncText'), 'error', status.message || 'Não foi possível atualizar os modelos');
+    el.title = 'Uma nova tentativa será feita automaticamente.';
+  } else if (!lastSync) {
+    setFooterStatus(el, $('syncText'), 'busy', 'Baixando modelos…');
+  } else {
+    setFooterStatus(el, $('syncText'), 'ok', `${snippets.length} modelos · atualizados ${relativeTime(lastSync)}`);
+    el.title = `Última atualização: ${new Date(lastSync).toLocaleString('pt-BR')}`;
   }
 }
 
-/**
- * Preenche o card de resumo com nome e "cargo · setor".
- * O avatar agora e sempre a logo da SCI (fixa no HTML), sem depender do nome.
- */
-function renderProfileSummary(info) {
-  document.getElementById('profileSummaryName').textContent = info.name || '';
-  document.getElementById('profileSummaryRole').textContent =
-    [info.role, info.sector].filter(Boolean).join(' · ');
+async function syncNow() {
+  const btn = $('syncNow');
+  btn.disabled = true;
+  btn.classList.add('spinning');
+  setFooterStatus($('syncStatus'), $('syncText'), 'busy', 'Atualizando modelos…');
+  const res = await send({ action: 'forceSync' });
+  btn.disabled = false;
+  btn.classList.remove('spinning');
+  const d = await chrome.storage.local.get(['syncStatus', 'lastSync']);
+  syncInfo = { status: d.syncStatus, lastSync: d.lastSync };
+  if (res?.success) setFooterStatus($('syncStatus'), $('syncText'), 'ok', 'Modelos atualizados agora', 2500);
+  else renderSync();
 }
 
-const PROFILE_TRANSITION_MS = 140;
+// ── Cronômetro ───────────────────────────────────────────────────────────
+const STATES = {
+  working: { cls: 'working', icon: 'clock', title: 'Em expediente', dot: '' },
+  off: { cls: 'off', icon: 'moon', title: 'Fora do expediente', dot: 'muted' },
+  disabled: { cls: '', icon: 'off', title: 'Acompanhamento desativado', dot: 'muted' },
+  'not-configured': { cls: 'setup', icon: 'key', title: 'Conecte sua conta do Kanboard', dot: 'warning' },
+  error: { cls: 'error', icon: 'alert', title: 'Não foi possível verificar', dot: 'danger' },
+  idle: { cls: '', icon: 'clock', title: 'Aguardando a primeira verificação', dot: 'muted' }
+};
 
-/**
- * Alterna instantaneamente (sem transicao) entre resumo e formulario.
- * Usado apenas no carregamento inicial do popup, para nao "piscar" ao abrir.
- */
-function setProfileView(view) {
-  document.getElementById('profileSummary').hidden = view !== 'summary';
-  document.getElementById('profileForm').hidden = view !== 'form';
+function renderMonitorDot() {
+  const s = monitorStatus || { state: 'idle' };
+  const meta = STATES[s.state] || STATES.idle;
+  const dot = $('monitorDot');
+  dot.hidden = s.state === 'idle';
+  dot.className = `tab-dot ${s.alerts?.length ? 'warning' : meta.dot}`;
 }
 
-/**
- * Faz a troca suave (fade-out do estado atual -> fade-in do novo estado),
- * evitando a transicao seca entre o resumo recolhido e o formulario expandido.
- */
-function crossfadeProfileView(view, onShown) {
-  const summary = document.getElementById('profileSummary');
-  const form = document.getElementById('profileForm');
-  const hideEl = view === 'summary' ? form : summary;
-  const showEl = view === 'summary' ? summary : form;
+function renderMonitor() {
+  renderMonitorDot();
+  if ($('panel-monitor').hidden) return;
 
-  hideEl.classList.add('is-fading');
+  const s = monitorStatus || { state: 'idle', alerts: [], cards: [] };
+  const meta = STATES[s.state] || STATES.idle;
 
-  setTimeout(() => {
-    hideEl.hidden = true;
-    hideEl.classList.remove('is-fading');
+  $('statusCard').className = `status-card ${meta.cls}`;
+  $('statusIcon').innerHTML = icons[meta.icon].replace(/width="\d+" height="\d+"/, 'width="20" height="20"');
+  $('statusTitle').textContent = meta.title;
 
-    showEl.hidden = false;
-    showEl.classList.add('is-fading');
-    void showEl.offsetWidth; // forca reflow para a transicao de entrada funcionar
-    showEl.classList.remove('is-fading');
+  const details = {
+    disabled: 'Ative nas Configurações para receber avisos.',
+    'not-configured': 'Informe usuário e token da API para acompanhar seus cards.',
+    error: s.error || 'Erro inesperado.',
+    idle: 'A verificação acontece a cada minuto.'
+  };
+  $('statusDetail').textContent = ['working', 'off'].includes(s.state)
+    ? (s.schedule?.reason || '')
+    : details[s.state] || '';
 
-    if (onShown) onShown();
-  }, PROFILE_TRANSITION_MS);
+  const action = $('statusAction');
+  action.hidden = !['disabled', 'not-configured', 'error'].includes(s.state);
+  action.textContent = s.state === 'not-configured' ? 'Conectar ao Kanboard' : 'Abrir configurações';
+  action.onclick = () => openOptions(s.state === 'disabled' ? 'cronometro' : 'kanboard');
+
+  const active = ['working', 'off'].includes(s.state);
+  const alerts = active ? (s.alerts || []) : [];
+  $('alertsBlock').hidden = alerts.length === 0;
+  const shown = alerts.slice(0, 1);
+  $('alertsList').innerHTML = shown.map(a => `
+    <li class="alert ${a.ref ? 'link' : ''}" data-ref="${escapeHtml(a.ref || '')}">
+      ${icons.alert}
+      <div><strong>${escapeHtml(a.title || 'Atenção')}${alerts.length > 1 ? ` (+${alerts.length - 1})` : ''}</strong><p>${escapeHtml(a.message)}</p></div>
+    </li>`).join('');
+  $('alertsList').querySelectorAll('.alert.link').forEach(el => el.addEventListener('click', () => openCard(el.dataset.ref)));
+
+  const cards = s.cards || [];
+  $('cardsBlock').hidden = !active;
+  const list = $('cardsList');
+  list.innerHTML = cards.length
+    ? cards.map(c => `
+      <li class="card ${c.running ? 'running' : ''}" data-ref="${escapeHtml(c.ref)}" title="Abrir no Kanboard">
+        <span class="card-state">${c.running ? icons.play : icons.pause}</span>
+        <span class="card-body">
+          <span class="card-title">#${escapeHtml(c.taskId)} ${escapeHtml(c.title)}</span>
+          <span class="card-meta">${escapeHtml(c.column)} · ${c.running ? `rodando${c.subtask ? ' em ' + escapeHtml(c.subtask) : ''}` : 'parado'}</span>
+        </span>
+        ${icons.external}
+      </li>`).join('')
+    : '<li class="card-empty">Nenhum card seu em andamento ou pausado.</li>';
+  list.querySelectorAll('.card').forEach(el => el.addEventListener('click', () => openCard(el.dataset.ref)));
+  if (active && cards.length) {
+    fitList($('monitorBody'), list, $('cardsMore'),
+      (n) => `Mais ${n} ${n === 1 ? 'card' : 'cards'} no Kanboard.`);
+  } else {
+    $('cardsMore').hidden = true;
+  }
+
+  renderSnooze(s);
+  renderCheckedAt();
 }
 
-/**
- * Exibe o resumo recolhido do perfil e esconde o formulario, com transicao suave.
- */
-function showProfileSummary() {
-  crossfadeProfileView('summary');
+function renderSnooze(s) {
+  const btn = $('snoozeBtn');
+  const active = (s?.snoozedUntil || 0) > Date.now();
+  btn.hidden = !['working', 'off'].includes(s?.state);
+  btn.innerHTML = active ? `${icons.bell}<span>Reativar</span>` : `${icons.bellOff}<span>Silenciar 1 h</span>`;
+  btn.title = active
+    ? `Avisos silenciados até ${clockTime(s.snoozedUntil)}. Clique para reativar.`
+    : 'Silencia os avisos por 1 hora. A pausa automática fora do expediente continua ativa.';
 }
 
-/**
- * Exibe o formulario de edicao do perfil, com transicao suave.
- * @param {boolean} isEditingExisting - se true, mostra o botao "Cancelar" (ha um resumo para voltar).
- */
-function showProfileForm(isEditingExisting) {
-  document.getElementById('cancelProfileBtn').hidden = !isEditingExisting;
-  crossfadeProfileView('form', () => document.getElementById('userName').focus());
-}
-
-/**
- * Busca os dados de perfil no storage e preenche os campos do formulario.
- */
-async function fetchAndFillProfile() {
-  const data = await chrome.storage.local.get('userInfo');
-  const info = data.userInfo || { name: '', role: '', sector: '' };
-
-  document.getElementById('userName').value = info.name || '';
-  document.getElementById('userRole').value = info.role || '';
-  document.getElementById('userSector').value = info.sector || '';
-
-  return info;
-}
-
-/**
- * Cancela a edicao, descarta alteracoes nao salvas e volta para o resumo (ou formulario vazio).
- */
-async function cancelProfileEdit() {
-  try {
-    const info = await fetchAndFillProfile();
-    if (info.name && info.name.trim()) {
-      renderProfileSummary(info);
-      showProfileSummary();
-    } else {
-      showProfileForm(false);
-    }
-  } catch (err) {
-    console.error('[kan2sci] Erro ao cancelar edicao:', err);
+function renderCheckedAt() {
+  const el = $('checkedAt');
+  const s = monitorStatus;
+  if ((s?.snoozedUntil || 0) > Date.now()) {
+    el.className = 'status';
+    el.innerHTML = `<span>Avisos silenciados até ${clockTime(s.snoozedUntil)}</span>`;
+  } else {
+    el.className = 'status';
+    el.innerHTML = s?.at ? `<span>Verificado ${relativeTime(s.at)}</span>` : '';
   }
 }
 
-/**
- * Salva o perfil do usuario.
- */
-async function saveUserProfile() {
-  const btn = document.getElementById('saveProfileBtn');
-  const originalText = btn.textContent;
-
-  try {
-    const name = document.getElementById('userName').value.trim();
-    const role = document.getElementById('userRole').value.trim();
-    const sector = document.getElementById('userSector').value.trim();
-
-    btn.textContent = 'Salvando...';
-    btn.disabled = true;
-
-    await chrome.storage.local.set({ userInfo: { name, role, sector } });
-
-    btn.textContent = 'Perfil Salvo';
-    btn.classList.add('is-success');
-
-    if (name) {
-      renderProfileSummary({ name, role, sector });
-      showProfileSummary();
-    }
-
-    setTimeout(() => {
-      btn.textContent = originalText;
-      btn.classList.remove('is-success');
-      btn.disabled = false;
-    }, 500);
-  } catch (err) {
-    console.error('[kan2sci] Erro ao salvar perfil:', err);
-    btn.textContent = 'Erro ao Salvar';
-    btn.classList.add('is-error');
-    setTimeout(() => {
-      btn.textContent = originalText;
-      btn.classList.remove('is-error');
-      btn.disabled = false;
-    }, 1200);
-  }
+async function toggleSnooze() {
+  const active = (monitorStatus?.snoozedUntil || 0) > Date.now();
+  const until = await send({ action: 'monitor:snooze', minutes: active ? 0 : 60 });
+  if (monitorStatus) monitorStatus.snoozedUntil = until || 0;
+  renderSnooze(monitorStatus);
+  renderCheckedAt();
 }
 
-let currentSnippets = [];
-
-/**
- * Carrega e renderiza a lista de snippets diretamente do storage.
- */
-async function loadSnippets() {
-  try {
-    const data = await chrome.storage.local.get('teamSnippets');
-    const snippets = data.teamSnippets || [];
-    renderSnippetList(snippets);
-    updateCount(snippets.length);
-  } catch (err) {
-    console.error('[kan2sci] Erro ao carregar snippets:', err);
-    showEmptyState('Erro ao carregar snippets', 'A sincronizacao automatica tenta novamente em breve.');
-    updateCount(0);
-  }
+async function checkNow() {
+  const btn = $('checkNow');
+  btn.disabled = true;
+  btn.classList.add('spinning');
+  $('checkedAt').innerHTML = '<span>Verificando…</span>';
+  const status = await send({ action: 'monitor:check' });
+  btn.disabled = false;
+  btn.classList.remove('spinning');
+  if (status) monitorStatus = status;
+  renderMonitor();
 }
 
-/**
- * Renderiza a lista de snippets. Cada item é clicável por inteiro (não só
- * o chip do atalho) e navegável por teclado.
- */
-function renderSnippetList(snippets) {
-  currentSnippets = snippets || [];
-  const container = document.getElementById('snippetContainer');
-
-  if (!currentSnippets.length) {
-    showEmptyState('Nenhum snippet carregado', 'A sincronizacao automatica atualiza a lista em segundo plano.');
-    return;
-  }
-
-  container.innerHTML = '';
-
-  currentSnippets.forEach(item => {
-    const div = document.createElement('div');
-    div.className = 'snippet-item';
-    div.setAttribute('role', 'button');
-    div.setAttribute('tabindex', '0');
-    div.setAttribute('aria-label', `Copiar atalho ${item.trigger} de ${item.name || 'snippet'}`);
-    div.title = 'Clique para copiar o atalho';
-
-    const isInteractive = item.interactive === true;
-    const iconClass = isInteractive ? 'is-interactive' : 'is-direct';
-    const iconSvg = isInteractive ? ICON_BOLT : ICON_COPY;
-    const iconTitle = isInteractive ? 'Abre formulario assistido' : 'Cola direto no campo';
-
-    div.innerHTML = `
-      <span class="snippet-icon ${iconClass}" title="${iconTitle}" aria-hidden="true">${iconSvg}</span>
-      <span class="snippet-name">${escapeHtml(item.name || 'Sem nome')}</span>
-      <span class="snippet-trigger">${escapeHtml(item.trigger)}</span>
-    `;
-
-    const triggerEl = div.querySelector('.snippet-trigger');
-    const activate = () => copyTriggerToClipboard(triggerEl, item.trigger);
-
-    div.addEventListener('click', activate);
-    div.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        activate();
-      }
-    });
-
-    container.appendChild(div);
-  });
-}
-
-/**
- * Copia o texto para a area de transferencia, com fallback para navegadores/contextos
- * sem suporte a navigator.clipboard, e da feedback visual no elemento clicado.
- */
-async function copyText(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch (e) { /* cai no fallback abaixo */ }
-  }
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.focus();
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
-
-async function copyTriggerToClipboard(el, trigger) {
-  const originalText = el.textContent;
-  const ok = await copyText(trigger);
-
-  el.textContent = ok ? 'Copiado!' : 'Erro ao copiar';
-  el.classList.toggle('copied', ok);
-
-  setTimeout(() => {
-    el.textContent = originalText;
-    el.classList.remove('copied');
-  }, 1200);
-}
-
-/**
- * Filtra snippets com base na busca. Diferencia explicitamente "nenhum
- * snippet carregado ainda" de "a busca nao encontrou nada" — sem isso,
- * uma pesquisa sem resultado deixava a lista simplesmente em branco,
- * como se fosse um erro.
- */
-function handleSearch(e) {
-  const query = e.target.value.toLowerCase().trim();
-  document.getElementById('searchClear').hidden = query === '';
-
-  if (!currentSnippets.length) return; // nada carregado ainda, nao ha o que filtrar
-
-  const items = document.querySelectorAll('.snippet-item');
-  let visibleCount = 0;
-
-  items.forEach(item => {
-    const name = item.querySelector('.snippet-name').textContent.toLowerCase();
-    const trigger = item.querySelector('.snippet-trigger').textContent.toLowerCase();
-    const match = name.includes(query) || trigger.includes(query);
-    item.style.display = match ? 'flex' : 'none';
-    if (match) visibleCount++;
-  });
-
-  toggleNoResultsMessage(visibleCount === 0 && query !== '');
-}
-
-/**
- * Reaplica o filtro de busca atual depois que a lista e re-renderizada
- * (ex: uma sincronizacao em segundo plano trouxe snippets novos enquanto
- * o popup estava aberto e o usuario ja tinha algo digitado na busca).
- */
-function reapplySearchFilter() {
-  const searchInput = document.getElementById('snippetSearch');
-  if (searchInput.value.trim() !== '') {
-    handleSearch({ target: searchInput });
-  }
-}
-
-/**
- * Limpa a busca e devolve o foco ao campo, pronto pra proxima digitacao.
- */
-function clearSearch() {
-  const searchInput = document.getElementById('snippetSearch');
-  searchInput.value = '';
-  handleSearch({ target: searchInput });
-  searchInput.focus();
-}
-
-/**
- * Mostra ou esconde a mensagem de "nenhum resultado encontrado" dentro
- * da lista, sem apagar os itens (eles continuam no DOM, so ocultos).
- */
-function toggleNoResultsMessage(show) {
-  const container = document.getElementById('snippetContainer');
-  let noResultsEl = document.getElementById('noResultsState');
-
-  if (!show) {
-    if (noResultsEl) noResultsEl.hidden = true;
-    return;
-  }
-
-  if (!noResultsEl) {
-    noResultsEl = document.createElement('div');
-    noResultsEl.id = 'noResultsState';
-    noResultsEl.className = 'empty-state';
-    noResultsEl.innerHTML = `
-      <p class="empty-text">Nenhum resultado encontrado</p>
-      <p class="empty-sub">Tente outro termo de busca.</p>
-    `;
-    container.appendChild(noResultsEl);
-  }
-  noResultsEl.hidden = false;
-}
-
-/**
- * Exibe estado vazio na lista.
- */
-function showEmptyState(title, subtitle) {
-  const container = document.getElementById('snippetContainer');
-  container.innerHTML = `
-    <div class="empty-state">
-      <p class="empty-text">${escapeHtml(title)}</p>
-      <p class="empty-sub">${escapeHtml(subtitle)}</p>
-    </div>
-  `;
-}
-
-/**
- * Atualiza o contador de snippets.
- */
-function updateCount(count) {
-  document.getElementById('snippetCount').textContent = count;
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
+function openCard(ref) {
+  const [sprint, task] = String(ref).split('/');
+  chrome.tabs.create({ url: task ? `${KANBOARD_URL}/sprint/${sprint}/solicitacao/${task}` : `${KANBOARD_URL}/dashboard` });
+  window.close();
 }
