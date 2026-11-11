@@ -5,6 +5,10 @@
 (function () {
   'use strict';
 
+  if (window.SCIAssistant) return;
+
+  const Message = globalThis.SKTMessage;
+
   const HOST_ID = 'skt-assistant';
   const ACCESS_TYPES = ['Administrador', 'Cliente', 'Usuário adicional', 'Colaborador'];
   const LONG_LABEL_KEYS = ['comportamento', 'descri', 'motivo', 'dúvida', 'duvida', 'observa', 'testar',
@@ -409,7 +413,7 @@
       const text = buildText();
       if (target.type === 'input') insertTextInInput(target.element, text);
       else insertTextInRichEditor(target.element, text, savedRange);
-      try { chrome.runtime.sendMessage({ action: 'logUsage', trigger: snippet.trigger }); } catch (e) { /* extensão recarregada */ }
+      try { chrome.runtime.sendMessage({ action: Message.snippetsLog, trigger: snippet.trigger }); } catch (e) { /* extensão recarregada */ }
       closeAssistant();
     };
 

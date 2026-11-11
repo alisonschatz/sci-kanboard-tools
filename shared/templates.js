@@ -1,5 +1,6 @@
 /**
- * Funções compartilhadas entre service worker, content scripts e páginas da extensão.
+ * Preenchimento dos modelos. Script clássico: o content script do Chrome não
+ * aceita módulo, então a página de opções e o manifest carregam este arquivo e usam `SCIUtils`.
  */
 
 const SCIUtils = {

@@ -5,6 +5,8 @@
 (function () {
   'use strict';
 
+  const Message = globalThis.SKTMessage;
+
   const MAX_LOOKBACK = 60;
 
   // Janelas da própria extensão (Shadow DOM) não devem disparar expansão.
@@ -154,7 +156,7 @@
 
       if (success) {
         try {
-          chrome.runtime.sendMessage({ action: 'logUsage', trigger: triggerForLog });
+          chrome.runtime.sendMessage({ action: Message.snippetsLog, trigger: triggerForLog });
         } catch (e) {}
       }
 
@@ -194,9 +196,8 @@
       if (item.trigger && textBeforeCursor.endsWith(item.trigger)) {
         const processedText = SCIUtils.parseTemplate(item.replace, userInfoCache);
 
-        if (item.interactive === true && window.SCIAssistant) {
-          removeTrigger(target, item.trigger);
-          window.SCIAssistant.open(item, target, userInfoCache);
+        if (item.interactive === true) {
+          void openInteractive(item, target, item.trigger);
           return;
         }
         expandSnippet(target, item.trigger, processedText);
@@ -218,8 +219,8 @@
 
     if (!target) return;
 
-    if (item.interactive === true && window.SCIAssistant) {
-      window.SCIAssistant.open(item, target, userInfoCache);
+    if (item.interactive === true) {
+      void openInteractive(item, target, '');
       return;
     }
 
@@ -228,10 +229,24 @@
   }
 
   chrome.runtime.onMessage.addListener((message) => {
-    if (message.action === 'insertContextMenuSnippet') {
+    if (message.action === Message.snippetsInsert) {
       insertSnippetFromContextMenu(message.trigger);
     }
   });
 
   document.addEventListener('input', handleInput, true);
+
+  async function openInteractive(item, target, shortcut) {
+    if (!window.SCIAssistant) {
+      let response = null;
+      try {
+        response = await chrome.runtime.sendMessage({ action: Message.snippetsPrepareAssistant });
+      } catch (e) {
+        return;
+      }
+      if (!response?.ok || !window.SCIAssistant) return;
+    }
+    if (shortcut) removeTrigger(target, shortcut);
+    window.SCIAssistant.open(item, target, userInfoCache);
+  }
 })();

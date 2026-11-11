@@ -5,6 +5,8 @@
 (function () {
   'use strict';
 
+  const Message = globalThis.SKTMessage;
+
   const TIPOS_SOLICITACAO = [
     'Adaptativa', 'Ajuste', 'Inovação', 'Erro de versão',
     'Erro de versão especial', 'Incremental', 'TA - Erro Fábrica', 'TA - Manutenção'
@@ -56,7 +58,7 @@
   }
 
   chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
-    if (request?.action === 'OPEN_MODAL') {
+    if (request?.action === Message.requestOpen) {
       openModal();
       sendResponse({ opened: true });
     }
@@ -309,7 +311,7 @@
 
     let response;
     try {
-      response = await chrome.runtime.sendMessage({ action: 'PROCESS_FULL_REQUEST', payload });
+      response = await chrome.runtime.sendMessage({ action: Message.requestSubmit, payload });
     } catch (e) {
       await Dialog.fire({
         icon: 'error',

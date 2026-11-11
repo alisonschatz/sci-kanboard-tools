@@ -1,5 +1,5 @@
 /** Leitor do arquivo de modelos (snippets.yml), sem dependências externas. */
-const SCIYamlParser = {
+export const SCIYamlParser = {
   /**
    * Extrai blocos de snippet a partir do texto YAML bruto.
    * Suporta delimitadores com e sem aspas.
@@ -182,6 +182,3 @@ const SCIYamlParser = {
     };
   }
 };
-
-globalThis.SCIYamlParser = SCIYamlParser;
-if (typeof module !== 'undefined' && module.exports) module.exports = SCIYamlParser;

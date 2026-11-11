@@ -1,12 +1,15 @@
 // Sincronização dos modelos de texto e menu de contexto.
 
-import "../lib/yaml-parser.js";
+import "../shared/messages.js";
+import { SCIYamlParser } from "../shared/yaml-parser.js";
+
+const Message = globalThis.SKTMessage;
 
 const IS_DEV = !("update_url" in chrome.runtime.getManifest());
 
 const SOURCE_URL = IS_DEV
-  ? chrome.runtime.getURL("data/snippets.yml")
-  : "https://raw.githubusercontent.com/alisonschatz/kan2sci/main/data/snippets.yml";
+  ? chrome.runtime.getURL("assets/data/snippets.yml")
+  : "https://raw.githubusercontent.com/alisonschatz/sci-kanboard-tools/main/assets/data/snippets.yml";
 
 const ALARM = "snippetsSync";
 const SYNC_INTERVAL_MINUTES = 30;
@@ -35,7 +38,7 @@ async function fetchWithRetry(url) {
 export async function syncSnippets() {
   const timestamp = new Date().toISOString();
   try {
-    const snippets = globalThis.SCIYamlParser.parse(await fetchWithRetry(SOURCE_URL));
+    const snippets = SCIYamlParser.parse(await fetchWithRetry(SOURCE_URL));
     if (!Array.isArray(snippets) || snippets.length === 0) {
       throw new Error("Nenhum modelo encontrado no arquivo.");
     }
@@ -104,7 +107,7 @@ export function registerSnippets() {
     if (!trigger || trigger === "__empty__") return;
     chrome.tabs.sendMessage(
       tab.id,
-      { action: "insertContextMenuSnippet", trigger },
+      { action: Message.snippetsInsert, trigger },
       { frameId: info.frameId },
       () => void chrome.runtime.lastError,
     );
@@ -114,12 +117,27 @@ export function registerSnippets() {
     if (alarm.name === ALARM) syncSnippets();
   });
 
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message?.action === "forceSync") {
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message?.action === Message.snippetsPrepareAssistant) {
+      const tabId = sender.tab?.id;
+      if (tabId == null) {
+        sendResponse({ ok: false });
+        return false;
+      }
+      chrome.scripting.executeScript({
+        target: { tabId, frameIds: [sender.frameId] },
+        files: ["content/snippets-assistant.js"],
+      }).then(
+        () => sendResponse({ ok: true }),
+        () => sendResponse({ ok: false }),
+      );
+      return true;
+    }
+    if (message?.action === Message.snippetsSync) {
       syncSnippets().then((r) => sendResponse({ status: r.success ? "success" : "error", ...r }));
       return true;
     }
-    if (message?.action === "logUsage") {
+    if (message?.action === Message.snippetsLog) {
       chrome.storage.local.get("usageStats").then(({ usageStats = {} }) => {
         usageStats[message.trigger] = (usageStats[message.trigger] || 0) + 1;
         usageStats._lastUsed = new Date().toISOString();

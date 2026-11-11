@@ -1,4 +1,7 @@
-import { DEFAULTS, SETTINGS_KEY, normalizeSettings } from '../service/monitor/config.js';
+import "../shared/messages.js";
+import { DEFAULTS, SETTINGS_KEY, normalizeSettings } from '../shared/settings.js';
+
+const Message = globalThis.SKTMessage;
 
 const { Dialog, Toast, escapeHtml, relativeTime, send } = UI;
 const $ = (id) => document.getElementById(id);
@@ -237,7 +240,7 @@ async function testConnection() {
   const btn = $('testKb');
   btn.disabled = true;
   setConnection('', 'Testando conexão…');
-  const r = await send({ action: 'monitor:test', creds: { user, token } });
+  const r = await send({ action: Message.monitorTest, creds: { user, token } });
   btn.disabled = false;
   if (r?.ok) {
     setConnection('ok', `Conectado como ${r.name} (${r.username})`);
@@ -268,7 +271,7 @@ async function syncNow() {
   const btn = $('syncNow');
   btn.disabled = true;
   btn.textContent = 'Atualizando…';
-  const r = await send({ action: 'forceSync' });
+  const r = await send({ action: Message.snippetsSync });
   btn.disabled = false;
   btn.textContent = 'Atualizar agora';
   renderSync();
@@ -293,7 +296,7 @@ async function resetUsage() {
 
 // ── Diagnóstico ──────────────────────────────────────────────────────────
 async function renderReport() {
-  const report = await send({ action: 'monitor:report' });
+  const report = await send({ action: Message.monitorReport });
   $('report').textContent = report ? JSON.stringify(report, null, 2) : 'Nenhuma verificação registrada.';
 }
 
@@ -301,7 +304,7 @@ async function checkNow() {
   const btn = $('checkNow');
   btn.disabled = true;
   btn.textContent = 'Verificando…';
-  const status = await send({ action: 'monitor:check' });
+  const status = await send({ action: Message.monitorCheck });
   btn.disabled = false;
   btn.textContent = 'Verificar cronômetro agora';
   renderReport();
@@ -320,7 +323,7 @@ async function checkNow() {
 }
 
 function testNotify() {
-  send({ action: 'monitor:testNotify' });
+  send({ action: Message.monitorTestNotify });
   Toast.fire({
     icon: 'info',
     title: 'Notificação enviada',
@@ -339,6 +342,6 @@ async function clearCache() {
     cancelButtonText: 'Cancelar'
   });
   if (!r.isConfirmed) return;
-  await send({ action: 'monitor:reset' });
+  await send({ action: Message.monitorReset });
   Toast.fire({ icon: 'success', title: 'Dados temporários apagados' });
 }

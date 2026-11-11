@@ -1,4 +1,7 @@
+import "../shared/messages.js";
+
 const { icons, escapeHtml, relativeTime, clockTime, send } = UI;
+const Message = globalThis.SKTMessage;
 const KANBOARD_URL = 'https://kanboard.sci.com.br';
 const $ = (id) => document.getElementById(id);
 
@@ -111,7 +114,7 @@ async function openNewRequest() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab?.url?.startsWith(KANBOARD_URL)) {
     try {
-      await chrome.tabs.sendMessage(tab.id, { action: 'OPEN_MODAL' });
+      await chrome.tabs.sendMessage(tab.id, { action: Message.requestOpen });
       window.close();
       return;
     } catch (e) { /* página ainda sem o script: abre uma nova */ }
@@ -206,7 +209,7 @@ async function syncNow() {
   btn.disabled = true;
   btn.classList.add('spinning');
   setFooterStatus($('syncStatus'), $('syncText'), 'busy', 'Atualizando modelos…');
-  const res = await send({ action: 'forceSync' });
+  const res = await send({ action: Message.snippetsSync });
   btn.disabled = false;
   btn.classList.remove('spinning');
   const d = await chrome.storage.local.get(['syncStatus', 'lastSync']);
@@ -320,7 +323,7 @@ function renderCheckedAt() {
 
 async function toggleSnooze() {
   const active = (monitorStatus?.snoozedUntil || 0) > Date.now();
-  const until = await send({ action: 'monitor:snooze', minutes: active ? 0 : 60 });
+  const until = await send({ action: Message.monitorSnooze, minutes: active ? 0 : 60 });
   if (monitorStatus) monitorStatus.snoozedUntil = until || 0;
   renderSnooze(monitorStatus);
   renderCheckedAt();
@@ -331,7 +334,7 @@ async function checkNow() {
   btn.disabled = true;
   btn.classList.add('spinning');
   $('checkedAt').innerHTML = '<span>Verificando…</span>';
-  const status = await send({ action: 'monitor:check' });
+  const status = await send({ action: Message.monitorCheck });
   btn.disabled = false;
   btn.classList.remove('spinning');
   if (status) monitorStatus = status;

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SCI Kanboard Tools</title>
-<link rel="icon" type="image/png" href="icons/icon48.png">
+<link rel="icon" type="image/png" href="../assets/icons/icon48.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
   :root {
@@ -224,7 +224,7 @@
 
   <div class="card">
     <div class="intro">
-      <img src="icons/sci-logo.png" alt="" class="intro-logo">
+      <img src="../assets/icons/sci-logo.png" alt="" class="intro-logo">
       <h1>SCI Kanboard Tools</h1>
       <p>Modelos de texto para cards, abertura de Solicita&ccedil;&otilde;es SCI pelo Kanboard e acompanhamento do cron&ocirc;metro dos seus requisitos.</p>
     </div>
@@ -344,29 +344,30 @@
         // Arquivos de texto (JS, HTML, JSON, CSS)
         const textFiles = [
           'manifest.json', 'background.js',
+          'shared/messages.js', 'shared/settings.js', 'shared/templates.js', 'shared/yaml-parser.js',
+          'shared/ui.js', 'shared/ui.css',
+          'shared/vendor/sweetalert2.min.js', 'shared/vendor/sweetalert2.min.css',
+          'shared/vendor/sweetalert2.LICENSE.txt',
           'service/snippets.js', 'service/request.js',
           'service/monitor/index.js', 'service/monitor/api.js', 'service/monitor/cache.js',
           'service/monitor/config.js', 'service/monitor/kanboard.js', 'service/monitor/logic.js',
-          'content/content.js', 'content/content-assistant.js',
-          'content/kanboard-request.js', 'content/kanboard-request.css',
+          'content/snippets.js', 'content/snippets-assistant.js',
+          'content/request.js', 'content/request.css',
           'popup/popup.html', 'popup/popup.js', 'popup/popup.css',
           'options/options.html', 'options/options.js', 'options/options.css',
-          'lib/utils.js', 'lib/yaml-parser.js', 'lib/ui.js', 'lib/ui.css',
-          'lib/vendor/sweetalert2.min.js', 'lib/vendor/sweetalert2.min.css',
-          'lib/vendor/sweetalert2.LICENSE.txt',
-          'data/snippets.yml'
+          'assets/data/snippets.yml'
         ];
 
         const binaryFiles = [
-          'icons/icon16.png', 'icons/icon32.png', 'icons/icon48.png',
-          'icons/icon128.png', 'icons/sci-logo.png'
+          'assets/icons/icon16.png', 'assets/icons/icon32.png', 'assets/icons/icon48.png',
+          'assets/icons/icon128.png', 'assets/icons/sci-logo.png'
         ];
 
         const missing = [];
 
         for (const path of textFiles) {
           try {
-            const res = await fetch(path);
+            const res = await fetch('../' + path);
             if (res.ok) zip.file(path, await res.text());
             else missing.push(path);
           } catch (e) { missing.push(path); }
@@ -374,7 +375,7 @@
 
         for (const path of binaryFiles) {
           try {
-            const res = await fetch(path);
+            const res = await fetch('../' + path);
             if (res.ok) zip.file(path, await res.blob());
             else missing.push(path);
           } catch (e) { missing.push(path); }

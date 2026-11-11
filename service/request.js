@@ -1,5 +1,9 @@
 // Abertura de Solicitação SCI: preenche o formulário da Intranet em uma aba de segundo plano.
 
+import "../shared/messages.js";
+
+const Message = globalThis.SKTMessage;
+
 const KANBOARD_REQUEST_FORM_URL = 'https://www.s1991.com.br/solicitacaoInternoForm.php?sistemaId=43';
 const KR_NAV_TIMEOUT_MS = 20000;
 const KR_POLL_INTERVAL_MS = 300;
@@ -8,7 +12,7 @@ const KR_LOGIN_POLL_INTERVAL_MS = 1000;
 
 export function registerRequestAutomation() {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request?.action === 'PROCESS_FULL_REQUEST') {
+  if (request?.action === Message.requestSubmit) {
     runKanboardRequestAutomation(request.payload)
       .then(result => sendResponse({ success: true, ...result }))
       .catch(error => sendResponse({

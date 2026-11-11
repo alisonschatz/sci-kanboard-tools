@@ -1,0 +1,22 @@
+/**
+ * Nomes das mensagens entre popup, opções, content scripts e service worker.
+ *
+ * Sem `export`: o content script do Chrome não aceita módulo. O manifest
+ * carrega este arquivo como script clássico. O service worker e as páginas
+ * importam o mesmo arquivo e leem `SKTMessage`.
+ */
+globalThis.SKTMessage = {
+  optionsOpen: "options:open",
+  snippetsSync: "snippets:sync",
+  snippetsLog: "snippets:log",
+  snippetsInsert: "snippets:insert",
+  snippetsPrepareAssistant: "snippets:prepare-assistant",
+  requestSubmit: "request:submit",
+  requestOpen: "request:open",
+  monitorCheck: "monitor:check",
+  monitorTest: "monitor:test",
+  monitorReset: "monitor:reset",
+  monitorSnooze: "monitor:snooze",
+  monitorReport: "monitor:report",
+  monitorTestNotify: "monitor:testNotify",
+};

@@ -1,14 +1,17 @@
 // Monitor de cronômetro: confere periodicamente se os seus cards no Kanboard estão
 // com o cronômetro coerente com a coluna e com o expediente configurado.
 
+import "../../shared/messages.js";
 import { KANBOARD_URL, SETTINGS_KEY, getSettings } from "./config.js";
 import { TTL, clearCache, isFresh, loadCache, saveCache } from "./cache.js";
 import { getCreds, rpc, rpcOne } from "./api.js";
 import { boardCandidates, loadCardEntries } from "./kanboard.js";
 import { evaluate, isLoginPage, isMe, isWorkTime, parseConfirmForm, parseSubtasks } from "./logic.js";
 
+const Message = globalThis.SKTMessage;
+
 const ALARM = "monitorTick";
-const ICON = chrome.runtime.getURL("icons/icon128.png");
+const ICON = chrome.runtime.getURL("assets/icons/icon128.png");
 const PAUSE_COMMENT = "pausa";
 const SNOOZE_MINUTES = 60;
 
@@ -444,16 +447,16 @@ export function registerMonitor() {
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     switch (msg?.action) {
-      case "monitor:check":
+      case Message.monitorCheck:
         check({ force: true }).then(sendResponse);
         return true;
-      case "monitor:test":
+      case Message.monitorTest:
         testConnection(msg.creds).then(sendResponse);
         return true;
-      case "monitor:reset":
+      case Message.monitorReset:
         resetMonitor().then(() => sendResponse(true));
         return true;
-      case "monitor:snooze":
+      case Message.monitorSnooze:
         snooze(msg.minutes).then(async (until) => {
           const { [STATUS_KEY]: st } = await chrome.storage.local.get(STATUS_KEY);
           if (st) {
@@ -463,10 +466,10 @@ export function registerMonitor() {
           sendResponse(until);
         });
         return true;
-      case "monitor:report":
+      case Message.monitorReport:
         chrome.storage.local.get(REPORT_KEY).then((d) => sendResponse(d[REPORT_KEY] ?? null));
         return true;
-      case "monitor:testNotify":
+      case Message.monitorTestNotify:
         notify(
           "test",
           "As notificações estão funcionando",

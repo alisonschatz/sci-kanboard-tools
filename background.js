@@ -5,9 +5,12 @@
  *  - Monitor de cronômetro: avisos e pausa fora do expediente
  */
 
+import "./shared/messages.js";
 import { registerSnippets, syncSnippets, refreshContextMenus, scheduleSnippetSync } from "./service/snippets.js";
 import { registerRequestAutomation } from "./service/request.js";
 import { registerMonitor, schedule as scheduleMonitor, check } from "./service/monitor/index.js";
+
+const Message = globalThis.SKTMessage;
 
 registerSnippets();
 registerRequestAutomation();
@@ -29,7 +32,7 @@ chrome.runtime.onInstalled.addListener((details) => {
 chrome.runtime.onStartup.addListener(() => boot());
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.action === "openOptions") {
+  if (message?.action === Message.optionsOpen) {
     chrome.runtime.openOptionsPage();
     sendResponse(true);
   }
