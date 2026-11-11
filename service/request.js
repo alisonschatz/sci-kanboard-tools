@@ -4,7 +4,14 @@ import "../shared/messages.js";
 
 const Message = globalThis.SKTMessage;
 
-const KANBOARD_REQUEST_FORM_URL = 'https://www.s1991.com.br/solicitacaoInternoForm.php?sistemaId=43';
+const FORM_PAGE = 'https://www.s1991.com.br/solicitacaoInternoForm.php';
+const SISTEMAS = new Set(['43', '216']);
+
+function formUrl(sistemaId) {
+  const id = String(sistemaId || '');
+  if (!SISTEMAS.has(id)) throw new Error('Selecione o backlog da solicitação.');
+  return `${FORM_PAGE}?sistemaId=${id}`;
+}
 const KR_NAV_TIMEOUT_MS = 20000;
 const KR_POLL_INTERVAL_MS = 300;
 const KR_LOGIN_WAIT_TIMEOUT_MS = 5 * 60 * 1000;
@@ -29,13 +36,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 }
 
 async function runKanboardRequestAutomation(payload) {
-  const tab = await chrome.tabs.create({ url: KANBOARD_REQUEST_FORM_URL, active: false });
+  const url = formUrl(payload?.sistemaId);
+  const tab = await chrome.tabs.create({ url, active: false });
   const tabId = tab.id;
 
   try {
     // ─── ETAPA 1: criar a solicitação ───────────────────────────────
     await krWaitForComplete(tabId);
-    await krEnsureOnFormPage(tabId);
+    await krEnsureOnFormPage(tabId, url);
 
     const fillResult = await krExecInTab(tabId, krFillStep1Form, [payload]);
     if (!fillResult.ok) throw krTaggedError(fillResult.error, tabId);
@@ -154,12 +162,12 @@ function krSleep(ms) {
  * Garante que a aba está no formulário. Se a sessão da Intranet expirou, mostra
  * a tela de login ao usuário e aguarda o acesso manual (há reCAPTCHA).
  */
-async function krEnsureOnFormPage(tabId) {
+async function krEnsureOnFormPage(tabId, url) {
   let status = await krExecInTab(tabId, krCheckPageStatus, []);
   if (status.formReady) return;
 
   if (!status.looksLikeLogin) {
-    await chrome.tabs.update(tabId, { url: KANBOARD_REQUEST_FORM_URL });
+    await chrome.tabs.update(tabId, { url });
     await krWaitForComplete(tabId);
     status = await krExecInTab(tabId, krCheckPageStatus, []);
     if (status.formReady) return;
@@ -184,7 +192,7 @@ async function krEnsureOnFormPage(tabId) {
 
     if (!s.looksLikeLogin && !reNavigated) {
       reNavigated = true;
-      await chrome.tabs.update(tabId, { url: KANBOARD_REQUEST_FORM_URL });
+      await chrome.tabs.update(tabId, { url });
       await krWaitForComplete(tabId);
     }
   }

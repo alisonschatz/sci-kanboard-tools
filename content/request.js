@@ -26,6 +26,11 @@
 
   const MAX_TITULO = 150;
   const DEFAULTS_KEY = 'kanboardRequestDefaults';
+  const BACKLOGS = [
+    { id: '43', name: 'RHNet' },
+    { id: '216', name: 'SCI Web' }
+  ];
+  const DEFAULT_SISTEMA_ID = '43';
   const FAB_ID = 'skt-request-fab';
   const HOST_ID = 'skt-request-host';
   const OPEN_HASH = '#skt-nova-solicitacao';
@@ -93,23 +98,28 @@
     ['keydown', 'keyup', 'keypress', 'input', 'beforeinput'].forEach(t => host.addEventListener(t, stop));
 
     const $ = (id) => shadow.getElementById(id);
-    fillSelect($('tipoSolicitacao'), TIPOS_SOLICITACAO);
-    fillSelect($('classificacao'), CLASSIFICACOES);
-    fillSelect($('criticidade'), CRITICIDADES);
-    fillSelect($('statusForm'), STATUS_OPCOES);
+    mountChoice(shadow, 'sistemaId', BACKLOGS.map(b => ({ value: b.id, label: b.name })));
+    mountChoice(shadow, 'tipoSolicitacao', TIPOS_SOLICITACAO);
+    mountChoice(shadow, 'classificacao', CLASSIFICACOES);
+    mountChoice(shadow, 'criticidade', CRITICIDADES);
+    mountChoice(shadow, 'statusForm', STATUS_OPCOES);
+    $('sistemaId').value = DEFAULT_SISTEMA_ID;
 
     const locks = {};
     LOCKABLE.forEach(key => { locks[key] = createLockable(shadow, key); });
 
-    getDefaults().then(defaults => {
-      LOCKABLE.forEach(key => { if (defaults[key]) locks[key].lock(defaults[key]); });
-      focusFirst(shadow);
-    });
-
     if (draft) {
-      ['tipoSolicitacao', 'titulo', 'descricao', 'classificacao', 'criticidade', 'statusForm']
+      ['sistemaId', 'tipoSolicitacao', 'titulo', 'descricao', 'classificacao', 'criticidade', 'statusForm']
         .forEach(id => { if (draft[id]) $(id).value = draft[id]; });
     }
+
+    getDefaults().then(defaults => {
+      LOCKABLE.forEach(key => { if (defaults[key]) locks[key].lock(defaults[key]); });
+      if (!draft?.sistemaId && BACKLOGS.some(b => b.id === String(defaults.sistemaId))) {
+        $('sistemaId').value = String(defaults.sistemaId);
+      }
+      focusFirst(shadow);
+    });
 
     const counter = $('tituloCount');
     const updateCounter = () => {
@@ -120,7 +130,7 @@
     $('titulo').addEventListener('input', updateCounter);
     updateCounter();
 
-    shadow.querySelectorAll('input, select, textarea').forEach(el => {
+    shadow.querySelectorAll('input, textarea').forEach(el => {
       const clear = () => el.closest('.field')?.classList.remove('invalid');
       el.addEventListener('input', clear);
       el.addEventListener('change', clear);
@@ -146,9 +156,53 @@
     (el || shadow.getElementById('titulo')).focus();
   }
 
-  function fillSelect(select, options) {
-    options.forEach(o => select.add(new Option(o, o)));
+  function mountChoice(shadow, id, options) {
+    const group = shadow.getElementById(id);
+    const buttons = [];
+    let current = '';
+
+    const paint = () => {
+      buttons.forEach(({ btn, value }) => {
+        const on = value === current;
+        btn.classList.toggle('selected', on);
+        btn.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+    };
+
+    options.forEach(opt => {
+      const value = typeof opt === 'string' ? opt : opt.value;
+      const label = typeof opt === 'string' ? opt : opt.label;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pill';
+      btn.textContent = label;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', 'false');
+      btn.addEventListener('click', () => {
+        current = value;
+        paint();
+        group.closest('.field')?.classList.remove('invalid');
+      });
+      group.appendChild(btn);
+      buttons.push({ btn, value });
+    });
+
+    Object.defineProperty(group, 'value', {
+      configurable: true,
+      get: () => current,
+      set(v) {
+        const next = v == null ? '' : String(v);
+        current = buttons.some(b => b.value === next) ? next : '';
+        paint();
+      }
+    });
+
+    group.focus = () => {
+      (buttons.find(b => b.value === current) || buttons[0])?.btn.focus();
+    };
   }
+
+  const backlogName = (id) => BACKLOGS.find(b => b.id === String(id))?.name || '';
 
   function createLockable(shadow, key) {
     const input = shadow.getElementById(key);
@@ -192,12 +246,14 @@
     descricao: (v) => !v ? 'Descreva a solicitação.' : '',
     classificacao: (v) => !v ? 'Selecione a classificação.' : '',
     criticidade: (v) => !v ? 'Selecione a criticidade.' : '',
-    statusForm: (v) => !v ? 'Selecione o status.' : ''
+    statusForm: (v) => !v ? 'Selecione o status.' : '',
+    sistemaId: (v) => backlogName(v) ? '' : 'Selecione o backlog.'
   };
 
   function readForm(shadow) {
     const v = (id) => shadow.getElementById(id).value.trim();
     return {
+      sistemaId: v('sistemaId'),
       clienteId: v('clienteId'),
       nomeSolicitante: v('nomeSolicitante'),
       tipoSolicitacao: v('tipoSolicitacao'),
@@ -242,6 +298,7 @@
   function saveDraft(shadow) {
     const v = (id) => shadow.getElementById(id).value;
     draft = {
+      sistemaId: v('sistemaId'),
       tipoSolicitacao: v('tipoSolicitacao'), titulo: v('titulo'), descricao: v('descricao'),
       classificacao: v('classificacao'), criticidade: v('criticidade'), statusForm: v('statusForm')
     };
@@ -287,6 +344,7 @@
       title: 'Criar esta solicitação?',
       html: `
         <div class="skt-summary">
+          <div><span>Backlog</span><strong>${escapeHtml(backlogName(payload.sistemaId))}</strong></div>
           <div><span>Título</span><strong>${escapeHtml(payload.titulo)}</strong></div>
           <div><span>Cliente</span><strong>${escapeHtml(payload.clienteId)} · ${escapeHtml(payload.nomeSolicitante)}</strong></div>
           <div><span>Tipo</span><strong>${escapeHtml(payload.tipoSolicitacao)}</strong></div>
@@ -299,6 +357,7 @@
       cancelButtonText: 'Revisar'
     });
     if (!confirm.isConfirmed) return;
+    setDefault('sistemaId', payload.sistemaId);
 
     Dialog.fire({
       title: 'Criando solicitação…',
@@ -385,10 +444,10 @@
       <div class="error"></div>
     </div>`;
 
-  const select = (id, label) => `
+  const choice = (id, label) => `
     <div class="field">
-      <label for="${id}">${label} <span class="req">*</span></label>
-      <select id="${id}"><option value="">Selecione</option></select>
+      <label id="${id}Label">${label} <span class="req">*</span></label>
+      <div class="pills" id="${id}" role="radiogroup" aria-labelledby="${id}Label"></div>
       <div class="error"></div>
     </div>`;
 
@@ -403,12 +462,19 @@
           <button type="button" class="icon-btn" id="close" aria-label="Fechar">${ICON_CLOSE}</button>
         </div>
         <form id="form" class="body" novalidate>
+          <p class="section-title">Backlog</p>
+          <div class="choices">
+            ${choice('sistemaId', 'Onde criar')}
+          </div>
+
           <p class="section-title">Solicitante</p>
           <div class="grid">
             ${lockable('clienteId', 'Cliente ID', 'text', 'Ex.: 12345', 'inputmode="numeric" maxlength="6"')}
             ${lockable('nomeSolicitante', 'Nome do solicitante', 'text', 'Nome completo')}
             ${lockable('emailParaRetorno', 'E-mail para retorno', 'email', 'nome@empresa.com.br')}
-            ${select('tipoSolicitacao', 'Tipo de solicitação')}
+          </div>
+          <div class="choices">
+            ${choice('tipoSolicitacao', 'Tipo de solicitação')}
           </div>
           <p class="hint-line">Cliente, solicitante e e-mail ficam salvos para as próximas solicitações.</p>
 
@@ -427,10 +493,10 @@
           </div>
 
           <p class="section-title">Classificação</p>
-          <div class="grid three">
-            ${select('classificacao', 'Classificação')}
-            ${select('criticidade', 'Criticidade')}
-            ${select('statusForm', 'Status')}
+          <div class="choices">
+            ${choice('classificacao', 'Classificação')}
+            ${choice('criticidade', 'Criticidade')}
+            ${choice('statusForm', 'Status')}
           </div>
         </form>
         <div class="footer">
@@ -460,19 +526,26 @@
     .section-title:first-child { margin-top: 0; }
     .hint-line { margin: 8px 0 0; font-size: 11.5px; color: #8a96ad; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
-    .grid.three { grid-template-columns: repeat(3, 1fr); }
+    .choices { display: flex; flex-direction: column; gap: 14px; }
+    .grid + .choices { margin-top: 12px; }
     .field { min-width: 0; }
     .field.full { grid-column: 1 / -1; }
     label { display: flex; align-items: baseline; gap: 4px; font-size: 12.5px; font-weight: 600; color: #2b3a5c; margin-bottom: 5px; }
     .req { color: #c62828; }
     .count { margin-left: auto; font-weight: 400; font-size: 11.5px; color: #8a96ad; }
     .count.near { color: #b45309; }
-    input, select, textarea { width: 100%; padding: 9px 11px; font-size: 13px; color: #1f2a44; background: #fff;
+    input, textarea { width: 100%; padding: 9px 11px; font-size: 13px; color: #1f2a44; background: #fff;
       border: 1px solid #d5dbe6; border-radius: 8px; outline: none; transition: border-color .15s, box-shadow .15s; }
-    select { cursor: pointer; }
     textarea { resize: vertical; line-height: 1.5; min-height: 110px; }
-    input:focus, select:focus, textarea:focus { border-color: #38486c; box-shadow: 0 0 0 3px rgba(56, 72, 108, .12); }
-    .field.invalid input, .field.invalid select, .field.invalid textarea { border-color: #c62828; box-shadow: 0 0 0 3px rgba(198, 40, 40, .1); }
+    input:focus, textarea:focus { border-color: #38486c; box-shadow: 0 0 0 3px rgba(56, 72, 108, .12); }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill { padding: 7px 14px; border-radius: 999px; border: 1px solid #d5dbe6; background: #fff; color: #2b3a5c;
+      font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+    .pill:hover { border-color: #38486c; }
+    .pill.selected { background: #38486c; border-color: #38486c; color: #fff; }
+    .pill:focus-visible { outline: 2px solid #38486c; outline-offset: 2px; }
+    .field.invalid input, .field.invalid textarea { border-color: #c62828; box-shadow: 0 0 0 3px rgba(198, 40, 40, .1); }
+    .field.invalid .pill { border-color: #e7a5a5; }
     .error { display: none; margin-top: 5px; font-size: 11.5px; color: #c62828; }
     .field.invalid .error { display: block; }
     .chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; padding: 6px 6px 6px 11px;
@@ -486,7 +559,7 @@
     .btn-secondary:hover { background: #f1f4f9; }
     .btn-primary { background: #38486c; color: #fff; }
     .btn-primary:hover { background: #2a3652; }
-    @media (max-width: 620px) { .grid, .grid.three { grid-template-columns: 1fr; } }
+    @media (max-width: 620px) { .grid { grid-template-columns: 1fr; } }
   `;
 
   // ── Inicialização ───────────────────────────────────────────────────────
