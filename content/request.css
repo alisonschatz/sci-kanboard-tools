@@ -31,6 +31,28 @@
   outline-offset: 2px;
 }
 
+#skt-request-fab[data-tip]:hover::after,
+#skt-request-fab[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  width: max-content;
+  max-width: 230px;
+  padding: 6px 10px;
+  background: #1f2a44;
+  color: #fff;
+  border-radius: 7px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+  white-space: normal;
+  text-align: center;
+  pointer-events: none;
+}
+
 #skt-request-fab svg {
   flex-shrink: 0;
 }

@@ -17,7 +17,7 @@ let libraryApi = { isDirty: () => false, isEditing: () => false, save() {}, refr
 const INTRANET_KEY = 'intranet';
 
 const FIELDS = ['userName', 'userRole', 'userSector', 'kbUser', 'monitorEnabled',
-  's1', 'e1', 's2', 'e2', 'autoPause', 'renotify', 'sprintIds', 'myName', 'reqCliente', 'reqNome', 'reqEmail',
+  's1', 'e1', 's2', 'e2', 'alertsEnabled', 'autoPause', 'renotify', 'sprintIds', 'myName', 'reqCliente', 'reqNome', 'reqEmail',
   'intranetKeepAlive', 'intranetUser'];
 
 const secrets = {};
@@ -112,10 +112,100 @@ async function init() {
   secrets.kbToken = makeSecretField('kbToken', 'Cole o token aqui');
   secrets.intranetPass = makeSecretField('intranetPass', 'Digite a senha da Intranet');
   await load();
+  try {
+    const cached = (await chrome.storage.local.get(SPRINT_CACHE_KEY))[SPRINT_CACHE_KEY];
+    if (Array.isArray(cached)) sprintCatalog = cached;
+  } catch (e) { /* sem cache: chips mostram só o id até a próxima busca */ }
   libraryApi = await initLibrary({ $, Dialog, Toast, relativeTime: UI.relativeTime, send, Message });
   bindEvents();
   setupNav();
-  renderReport();
+  renderSprintChips();
+  renderChecklist();
+}
+
+// ── Primeiros passos (onboarding) ────────────────────────────────────────
+// Some quando tudo está pronto; reaparece se algo essencial for removido.
+const SETUP_STEPS = [
+  { anchor: 'perfil', title: 'Seu perfil',
+    desc: 'Nome, cargo e setor assinam os modelos de texto.',
+    done: () => $('userName').value.trim().length > 0 },
+  { anchor: 'solicitacao', title: 'Dados da solicitação',
+    desc: 'Cliente, solicitante e e-mail preenchem a Solicitação SCI sozinhos.',
+    done: () => $('reqCliente').value.trim() && $('reqNome').value.trim() && $('reqEmail').value.trim() },
+  { anchor: 'kanboard', title: 'Conta do Kanboard',
+    desc: 'Usuário e token da API permitem acompanhar seus cards.',
+    done: () => !!$('kbUser').value.trim() && !!secrets.kbToken.resolve().value },
+  { anchor: 'cronometro', title: 'Sprints acompanhadas',
+    desc: 'Diga em quais sprints estão os seus cards.',
+    done: () => sprintIdsList().length > 0 },
+];
+
+function renderChecklist() {
+  const pending = SETUP_STEPS.filter((s) => !s.done());
+  $('setup').hidden = pending.length === 0;
+  if (!pending.length) return;
+  $('setupList').innerHTML = SETUP_STEPS.map((s, i) => `
+    <li class="setup-step ${s.done() ? 'done' : ''}">
+      <span class="setup-mark">${s.done() ? '✓' : i + 1}</span>
+      <div class="setup-text">
+        <strong>${s.title}</strong>
+        <span>${s.desc}</span>
+      </div>
+      ${s.done() ? '' : `<button type="button" class="btn btn-ghost btn-sm setup-go" data-anchor="${s.anchor}">Configurar</button>`}
+    </li>`).join('');
+  $('setupList').querySelectorAll('.setup-go').forEach((btn) => btn.addEventListener('click', () => {
+    document.getElementById(btn.dataset.anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+}
+
+// ── Sprints: busca na conta e seleção por lista, sem digitar IDs ─────────
+let sprintCatalog = []; // { id, name } da última busca (ou do cache local)
+const SPRINT_CACHE_KEY = 'sprintCatalogCache';
+
+const sprintIdsList = () => $('sprintIds').value.split(/[\s,;]+/).filter(Boolean);
+
+function setSprintIds(ids) {
+  $('sprintIds').value = [...new Set(ids.filter(Boolean))].join(', ');
+  renderSprintChips();
+  syncSprintListChecks();
+  renderChecklist();
+  updateSavebar();
+}
+
+function renderSprintChips() {
+  const ids = sprintIdsList();
+  const box = $('sprintChips');
+  box.innerHTML = ids.length
+    ? ids.map((id) => {
+        const p = sprintCatalog.find((x) => x.id === id);
+        return `<span class="chip-token" title="${escapeHtml(p ? p.name : `Sprint ${id}`)}">${escapeHtml(p ? `${p.name} (${p.id})` : id)}<button type="button" class="chip-x" data-id="${escapeHtml(id)}" aria-label="Remover sprint">×</button></span>`;
+      }).join('')
+    : '<span class="help">Nenhuma sprint escolhida ainda.</span>';
+  box.querySelectorAll('.chip-x').forEach((btn) => btn.addEventListener('click', () => {
+    setSprintIds(sprintIdsList().filter((id) => id !== btn.dataset.id));
+  }));
+}
+
+function syncSprintListChecks() {
+  const ids = sprintIdsList();
+  document.querySelectorAll('[data-sprint]').forEach((cb) => { cb.checked = ids.includes(cb.dataset.sprint); });
+}
+
+function renderSprintList() {
+  const list = $('sprintList');
+  list.innerHTML = sprintCatalog.map((p) => `
+    <label class="sprint-item">
+      <input type="checkbox" data-sprint="${escapeHtml(p.id)}">
+      <span class="sprint-name">${escapeHtml(p.name)}</span>
+      <span class="sprint-id">${escapeHtml(p.id)}</span>
+    </label>`).join('');
+  list.hidden = sprintCatalog.length === 0;
+  syncSprintListChecks();
+  list.querySelectorAll('[data-sprint]').forEach((cb) => cb.addEventListener('change', () => {
+    const id = cb.dataset.sprint;
+    const cur = sprintIdsList();
+    setSprintIds(cb.checked ? [...cur, id] : cur.filter((x) => x !== id));
+  }));
 }
 
 function buildDays() {
@@ -137,12 +227,13 @@ async function load() {
   $('userRole').value = user.role || '';
   $('userSector').value = user.sector || '';
   $('kbUser').value = creds.user || '';
-  secrets.kbToken.setSaved(creds.token || '');
+  secrets.kbToken.setSaved(await SKTCrypto.decryptText(creds.token || ''));
 
   $('monitorEnabled').checked = settings.enabled;
   [$('s1').value, $('e1').value] = [settings.workIntervals[0].start, settings.workIntervals[0].end];
   [$('s2').value, $('e2').value] = [settings.workIntervals[1].start, settings.workIntervals[1].end];
   document.querySelectorAll('[data-day]').forEach(el => { el.checked = settings.days.includes(Number(el.dataset.day)); });
+  $('alertsEnabled').checked = settings.alertsEnabled;
   $('autoPause').checked = settings.autoPause;
   setRenotify(settings.renotifyEveryMinutes);
   $('sprintIds').value = settings.sprintIds;
@@ -154,10 +245,11 @@ async function load() {
 
   $('intranetKeepAlive').checked = intranet.keepAlive !== false;
   $('intranetUser').value = intranet.user || '';
-  secrets.intranetPass.setSaved(intranet.pass || '');
+  secrets.intranetPass.setSaved(await SKTCrypto.decryptText(intranet.pass || ''));
 
   saved = snapshot();
   updateDependentState();
+  updateAlertsState();
   updateSignature();
   updateSavebar();
   if (secrets.kbToken.hasSaved()) setConnection('ok', 'Token salvo');
@@ -165,11 +257,8 @@ async function load() {
 }
 
 function setRenotify(minutes) {
-  const select = $('renotify');
-  if (![...select.options].some(o => Number(o.value) === minutes)) {
-    select.add(new Option(`${minutes} minutos`, String(minutes)));
-  }
-  select.value = String(minutes);
+  // normalizeSettings já garante um valor presente na lista.
+  $('renotify').value = String(minutes);
 }
 
 function snapshot() {
@@ -193,6 +282,11 @@ function updateDependentState() {
   $('monitorOptions').classList.toggle('disabled-block', !$('monitorEnabled').checked);
 }
 
+/** O intervalo entre avisos só faz sentido com as notificações ligadas. */
+function updateAlertsState() {
+  $('renotifyWrap').classList.toggle('disabled-block', !$('alertsEnabled').checked);
+}
+
 function updateSignature() {
   const text = SCIUtils.parseTemplate('Atenciosamente,\n{{assinatura}}', {
     name: $('userName').value, role: $('userRole').value, sector: $('userSector').value
@@ -211,17 +305,6 @@ function bindEvents() {
   $('testKb').addEventListener('click', testConnection);
   $('testIntranet').addEventListener('click', testIntranet);
   $('loadSprints').addEventListener('click', loadSprints);
-  $('sprintPick').addEventListener('change', () => {
-    const picked = $('sprintPick').value;
-    if (!picked) return;
-    const ids = $('sprintIds').value.split(/[\s,;]+/).filter(Boolean);
-    if (!ids.includes(picked)) ids.push(picked);
-    $('sprintIds').value = ids.join(', ');
-  });
-  $('checkNow').addEventListener('click', checkNow);
-  $('testNotify').addEventListener('click', testNotify);
-  $('clearCache').addEventListener('click', clearCache);
-
   window.addEventListener('beforeunload', (e) => {
     if (isDirty() || libraryApi.isDirty()) e.preventDefault();
   });
@@ -232,9 +315,6 @@ function bindEvents() {
       else if (isDirty()) save();
     }
   });
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.monitorReport) renderReport();
-  });
 }
 
 function onChange(e) {
@@ -244,7 +324,9 @@ function onChange(e) {
     libraryApi.refreshPreview();
   }
   if (e.target.id === 'monitorEnabled') updateDependentState();
+  if (e.target.id === 'alertsEnabled') updateAlertsState();
   if (['kbUser', 'kbToken'].includes(e.target.id)) setConnection('', 'Teste a conexão após alterar os dados');
+  renderChecklist();
   updateSavebar();
 }
 
@@ -297,6 +379,7 @@ async function save() {
       { start: $('s2').value, end: $('e2').value }
     ],
     days,
+    alertsEnabled: $('alertsEnabled').checked,
     autoPause: $('autoPause').checked,
     renotifyEveryMinutes: Number($('renotify').value) || DEFAULTS.renotifyEveryMinutes,
     sprintIds: $('sprintIds').value.trim(),
@@ -317,12 +400,13 @@ async function save() {
     [INTRANET_KEY]: {
       keepAlive: $('intranetKeepAlive').checked,
       user: $('intranetUser').value.trim(),
-      pass: intranetPass
+      pass: await SKTCrypto.encryptText(intranetPass)
     }
   };
   const prevCreds = (await chrome.storage.local.get('kbCreds')).kbCreds;
-  const credsChanged = user !== (prevCreds?.user || '') || token !== (prevCreds?.token || '');
-  if (user && token) local.kbCreds = { user, token };
+  const prevToken = await SKTCrypto.decryptText(prevCreds?.token || '');
+  const credsChanged = user !== (prevCreds?.user || '') || token !== prevToken;
+  if (user && token) local.kbCreds = { user, token: await SKTCrypto.encryptText(token) };
 
   await chrome.storage.local.set(local);
   if (!user || !token) await chrome.storage.local.remove('kbCreds');
@@ -351,14 +435,11 @@ async function loadSprints() {
     Toast.fire({ icon: 'error', title: r?.error || 'Não foi possível listar as sprints.' });
     return;
   }
-  const pick = $('sprintPick');
-  const listed = $('sprintIds').value.split(/[\s,;]+/).filter(Boolean);
-  pick.innerHTML = `<option value="">Escolha a sprint para adicionar</option>${r.projects.map((p) =>
-    `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.id)})</option>`).join('')}`;
-  pick.hidden = false;
-  const known = listed.find((id) => r.projects.some((p) => p.id === id));
-  pick.value = known || '';
-  Toast.fire({ icon: 'success', title: `${r.projects.length} sprints encontradas` });
+  sprintCatalog = r.projects;
+  chrome.storage.local.set({ [SPRINT_CACHE_KEY]: r.projects }).catch(() => {});
+  renderSprintList();
+  renderSprintChips();
+  if (!r.projects.length) Toast.fire({ icon: 'info', title: 'Nenhuma sprint ativa encontrada na sua conta.' });
 }
 
 async function testConnection() {
@@ -406,57 +487,4 @@ async function testIntranet() {
   setIntranetStatus('error', hasCreds
     ? 'Sessão expirada. Na próxima solicitação, a extensão resolve o reCAPTCHA e entra sozinha.'
     : 'Sessão expirada. Na próxima solicitação, a extensão resolve o reCAPTCHA; sem usuário e senha salvos, você confirma o acesso.');
-}
-
-// ── Diagnóstico ──────────────────────────────────────────────────────────
-async function renderReport() {
-  const report = await send({ action: Message.monitorReport });
-  $('report').textContent = report ? JSON.stringify(report, null, 2) : 'Nenhuma verificação registrada.';
-}
-
-async function checkNow() {
-  const btn = $('checkNow');
-  btn.disabled = true;
-  btn.textContent = 'Verificando…';
-  const status = await send({ action: Message.monitorCheck });
-  btn.disabled = false;
-  btn.textContent = 'Verificar acompanhamento';
-  renderReport();
-  if (!status) return;
-  const messages = {
-    working: ['success', 'Verificação concluída', status.alerts?.length
-      ? `${status.alerts.length} ${status.alerts.length === 1 ? 'aviso' : 'avisos'} encontrado(s). Veja os detalhes no menu da extensão.`
-      : 'Está tudo certo com os seus cards.'],
-    off: ['success', 'Verificação concluída', 'Você está fora do expediente.'],
-    disabled: ['info', 'Acompanhamento desativado', 'Ative o acompanhamento e salve para começar.'],
-    'not-configured': ['info', 'Conta do Kanboard não conectada', 'Informe seu usuário e token da API e salve.'],
-    'choose-sprint': ['info', 'Escolha as sprints', 'Informe os números das sprints em acompanhamento e salve. Só elas serão consultadas.'],
-    error: ['error', 'Não foi possível verificar', status.error || 'Erro inesperado.']
-  };
-  const [icon, title, text] = messages[status.state] || messages.error;
-  Dialog.fire({ icon, title, text, confirmButtonText: 'OK' });
-}
-
-function testNotify() {
-  send({ action: Message.monitorTestNotify });
-  Toast.fire({
-    icon: 'info',
-    title: 'Notificação enviada',
-    text: 'Se ela não apareceu, verifique se as notificações do navegador estão permitidas no sistema.',
-    timer: 5000
-  });
-}
-
-async function clearCache() {
-  const r = await Dialog.fire({
-    icon: 'question',
-    title: 'Limpar dados temporários?',
-    text: 'Os dados em cache do Kanboard serão apagados e consultados novamente. Suas configurações não são afetadas.',
-    showCancelButton: true,
-    confirmButtonText: 'Limpar',
-    cancelButtonText: 'Cancelar'
-  });
-  if (!r.isConfirmed) return;
-  await send({ action: Message.monitorReset });
-  Toast.fire({ icon: 'success', title: 'Dados temporários apagados' });
 }

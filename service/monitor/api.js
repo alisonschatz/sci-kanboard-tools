@@ -1,5 +1,6 @@
-// Cliente da API JSON-RPC do Kanboard. O token fica apenas em chrome.storage.local.
+// Cliente da API JSON-RPC do Kanboard. O token fica criptografado em chrome.storage.local.
 
+import "../../shared/crypto.js";
 import { KANBOARD_URL as BASE } from "./config.js";
 
 const CHUNK = 40; // várias chamadas num único envio: cada ida ao Kanboard custa vários segundos
@@ -21,10 +22,22 @@ export async function fetchKanboard(url, options = {}, ms = REQUEST_TIMEOUT_MS) 
   }
 }
 
-/** { user, token } salvos nas Configurações, ou null. */
+/** { user, token } salvos nas Configurações, ou null. O token vem descriptografado. */
 export async function getCreds() {
   const { kbCreds } = await chrome.storage.local.get("kbCreds");
-  return kbCreds?.user && kbCreds?.token ? kbCreds : null;
+  if (!kbCreds?.user || !kbCreds?.token) return null;
+  if (SKTCrypto.isEncrypted(kbCreds.token)) {
+    const token = await SKTCrypto.decryptText(kbCreds.token);
+    return token ? { user: kbCreds.user, token } : null;
+  }
+  // Legado em texto puro: migra para criptografado na primeira leitura.
+  chrome.storage.local.get("kbCreds").then(async (cur) => {
+    if (cur.kbCreds?.token === kbCreds.token) {
+      const token = await SKTCrypto.encryptText(kbCreds.token);
+      await chrome.storage.local.set({ kbCreds: { user: kbCreds.user, token } });
+    }
+  }).catch(() => {});
+  return kbCreds;
 }
 
 /**

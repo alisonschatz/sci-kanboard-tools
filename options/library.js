@@ -268,12 +268,10 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
   function actionsFor(row) {
     if (row.hidden) {
       return [
-        ['show', 'Mostrar', 'btn btn-secondary btn-sm', 'Volta a aparecer nos atalhos e no menu'],
-        ['duplicate', 'Duplicar', 'btn btn-ghost btn-sm', 'Cria um modelo seu a partir deste']
+        ['show', 'Mostrar', 'btn btn-secondary btn-sm', 'Volta a aparecer nos atalhos e no menu']
       ];
     }
     const actions = [['edit', 'Editar', 'btn btn-secondary btn-sm', '']];
-    if (row.kind !== 'orphan') actions.push(['duplicate', 'Duplicar', 'btn btn-ghost btn-sm', 'Cria um modelo seu a partir deste']);
     if (row.kind === 'team' && row.customized) actions.push(['restore', 'Restaurar', 'btn btn-ghost btn-sm', 'Descarta a sua versão e volta ao padrão da equipe']);
     if (row.kind === 'team') actions.push(['hide', 'Ocultar', 'btn btn-ghost btn-sm', 'Some dos atalhos e do menu. Dá para mostrar de novo']);
     if (row.kind === 'mine') actions.push(['delete', 'Excluir', 'btn btn-danger btn-sm', '']);
@@ -296,7 +294,6 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
 
   async function handleAction(action, row) {
     if (action === 'edit') return openEditor(row);
-    if (action === 'duplicate') return openEditor({ kind: 'new', draft: SCILibrary.duplicateDraft(row, SCILibrary.takenTriggers(catalog, library)) });
     if (action === 'hide') return confirmAndSave({
       title: 'Ocultar este modelo?',
       text: 'Ele deixa de aparecer nos atalhos e no menu. Você pode mostrar de novo quando quiser.',

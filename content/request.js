@@ -56,7 +56,8 @@
     const btn = document.createElement('button');
     btn.id = FAB_ID;
     btn.type = 'button';
-    btn.title = 'Abrir uma nova Solicitação SCI na Intranet';
+    btn.setAttribute('data-tip', 'Abrir uma nova Solicitação SCI na Intranet');
+    btn.setAttribute('aria-label', 'Abrir uma nova Solicitação SCI na Intranet');
     btn.innerHTML = `${ICON_PLUS}<span>Nova Solicitação SCI</span>`;
     btn.addEventListener('click', () => openModal());
     document.body.appendChild(btn);
@@ -383,7 +384,7 @@
           <div><span>Classificação</span><strong>${escapeHtml(payload.classificacao)} · ${escapeHtml(payload.criticidade)}</strong></div>
           <div><span>Status</span><strong>${escapeHtml(payload.statusForm)}</strong></div>
         </div>
-        <p class="skt-note">A solicitação será registrada na Intranet em uma aba de segundo plano.</p>`,
+        <p class="skt-note">A solicitação será registrada na Intranet.</p>`,
       showCancelButton: true,
       confirmButtonText: 'Criar solicitação',
       cancelButtonText: 'Revisar'
@@ -393,7 +394,7 @@
 
     Dialog.fire({
       title: 'Criando solicitação…',
-      html: 'Preenchendo o formulário da Intranet. Isso leva alguns segundos.<br>Se a sua sessão tiver expirado, a aba será exibida para você entrar.',
+      html: 'Preenchendo o formulário da Intranet, leva alguns segundos.<br>Se a sessão tiver expirado, uma aba abre para você entrar.',
       allowOutsideClick: false,
       allowEscapeKey: false,
       showConfirmButton: false,
@@ -425,7 +426,7 @@
         await Dialog.fire({
           icon: 'info',
           title,
-          text: 'Conclua a classificação, a criticidade e o status na aba da Intranet que foi aberta.',
+          text: 'Conclua a classificação, a criticidade e o status na aba da Intranet.',
           confirmButtonText: 'Entendi'
         });
         redirectToBacklog(payload.sistemaId);
@@ -467,7 +468,7 @@
     <div class="field">
       <label for="${id}">${label} <span class="req">*</span></label>
       <input id="${id}" type="${type}" placeholder="${placeholder}" autocomplete="off" ${extra}>
-      <div class="chip" id="${id}Chip" hidden title="Valor salvo para as próximas solicitações">
+      <div class="chip" id="${id}Chip" hidden data-tip="Valor salvo para as próximas solicitações">
         <span class="chip-text"></span>
         <button type="button" class="chip-remove" aria-label="Alterar ${label}">Alterar</button>
       </div>
@@ -578,8 +579,14 @@
     .field.invalid .pill { border-color: #e7a5a5; }
     .error { display: none; margin-top: 5px; font-size: 11.5px; color: #c62828; }
     .field.invalid .error { display: block; }
-    .chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; padding: 6px 6px 6px 11px;
+    .chip { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; padding: 6px 6px 6px 11px;
       background: #f3f7fd; border: 1px solid #c9d7ee; border-radius: 8px; }
+    [data-tip]:hover::after, [data-tip]:focus-visible::after {
+      content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+      max-width: 230px; width: max-content; padding: 6px 10px; background: #1f2a44; color: #fff;
+      border-radius: 7px; box-shadow: 0 8px 20px rgba(15, 23, 42, .25); font-size: 12px; font-weight: 400;
+      line-height: 1.4; white-space: normal; text-align: center; pointer-events: none; z-index: 10;
+    }
     .chip-text { font-size: 13px; font-weight: 600; color: #1f2a44; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .chip-remove { flex-shrink: 0; border: 0; background: transparent; color: #38486c; font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
     .chip-remove:hover { background: #e2eaf7; }

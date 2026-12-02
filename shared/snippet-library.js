@@ -169,31 +169,6 @@ const SCILibrary = {
     return slug ? ':' + slug : '';
   },
 
-  suggestTrigger(trigger, taken) {
-    const normalized = this.normalizeTrigger(trigger) || ':modelo';
-    const stem = normalized.replace(/[0-9]+$/, '') || ':modelo';
-    let n = taken.has(normalized) ? 2 : 0;
-    let candidate = n ? stem + n : normalized;
-    while (taken.has(candidate) || candidate.length > 32) {
-      n += 1;
-      const suffix = String(n);
-      candidate = stem.slice(0, Math.max(2, 32 - suffix.length)) + suffix;
-      if (n > 200) break;
-    }
-    return candidate;
-  },
-
-  duplicateDraft(row, taken) {
-    const baseName = row.name || row.trigger || 'Modelo';
-    const name = /\(cópia\)$/.test(baseName) ? baseName : `${baseName} (cópia)`;
-    return {
-      name: name.slice(0, 80),
-      trigger: this.suggestTrigger(row.trigger, taken),
-      replace: row.replace || '',
-      interactive: row.interactive === true
-    };
-  },
-
   /**
    * @returns {{ ok: true, snippet: object } | { ok: false, field: string, error: string }}
    */

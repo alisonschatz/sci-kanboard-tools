@@ -19,10 +19,99 @@
     close: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
     eye: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
     edit: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>',
-    trash: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>'
+    trash: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+    check: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
   };
 
   let activeHost = null;
+
+  // Select compacto customizado (a linha de acesso usa a interface .value).
+  function createMiniSelect(values, onChange) {
+    const box = document.createElement('div');
+    box.className = 'msel';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'msel-btn';
+    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.innerHTML = `<span class="msel-label"></span><span class="msel-caret">${ICONS.chevron}</span>`;
+    const list = document.createElement('ul');
+    list.className = 'msel-list';
+    list.hidden = true;
+    list.setAttribute('role', 'listbox');
+    box.append(btn, list);
+
+    let value = '';
+    const close = (focus = false) => {
+      if (list.hidden) return;
+      box.classList.remove('open');
+      list.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+      if (focus) btn.focus();
+    };
+    const set = (v, fire = true) => {
+      value = v;
+      btn.querySelector('.msel-label').textContent = v;
+      list.querySelectorAll('li').forEach(li => {
+        const selected = li.dataset.value === v;
+        li.classList.toggle('selected', selected);
+        li.setAttribute('aria-selected', selected ? 'true' : 'false');
+      });
+      if (fire && onChange) onChange(v);
+    };
+    values.forEach(v => {
+      const li = document.createElement('li');
+      li.dataset.value = v;
+      li.setAttribute('role', 'option');
+      li.innerHTML = `<span></span>${ICONS.check}`;
+      li.querySelector('span').textContent = v;
+      li.addEventListener('click', () => { set(v); close(true); });
+      list.appendChild(li);
+    });
+
+    const open = () => {
+      const r = btn.getBoundingClientRect();
+      list.style.minWidth = `${r.width}px`;
+      list.hidden = false;
+      box.classList.add('open');
+      btn.setAttribute('aria-expanded', 'true');
+      const lh = list.offsetHeight;
+      let top = r.bottom + 4;
+      if (top + lh > window.innerHeight - 8 && r.top - lh - 4 > 8) top = r.top - lh - 4;
+      list.style.left = `${r.left}px`;
+      list.style.top = `${top}px`;
+      (list.querySelector('.selected') || list.firstElementChild)?.scrollIntoView({ block: 'nearest' });
+    };
+    btn.addEventListener('click', () => (list.hidden ? open() : close()));
+    btn.addEventListener('keydown', (e) => {
+      const i = values.indexOf(value);
+      if (list.hidden && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+        e.preventDefault(); open();
+      } else if (!list.hidden && e.key === 'ArrowDown') {
+        e.preventDefault(); set(values[Math.min(i + 1, values.length - 1)]);
+      } else if (!list.hidden && e.key === 'ArrowUp') {
+        e.preventDefault(); set(values[Math.max(i - 1, 0)]);
+      } else if (!list.hidden && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault(); close(true);
+      } else if (e.key === 'Escape') {
+        close(true);
+      }
+    });
+    box.addEventListener('focusout', (e) => {
+      // Clique em item da lista tem relatedTarget nulo; o próprio clique fecha.
+      if (e.relatedTarget && !box.contains(e.relatedTarget)) close();
+    });
+
+    if (values.length) set(values[0], false);
+    return {
+      el: box,
+      get value() { return value; },
+      set value(v) { if (values.includes(v)) set(v, false); },
+      focus() { btn.focus(); },
+      close
+    };
+  }
 
   function insertTextInInput(element, text) {
     const start = element.selectionStart || 0;
@@ -95,8 +184,14 @@
     .header p { margin: 3px 0 0; font-size: 12.5px; color: #64708a; }
     .trigger { font-family: Consolas, 'SFMono-Regular', monospace; font-size: 12px; font-weight: 600;
       color: #38486c; background: #eef3fb; border: 1px solid #d6e0f0; padding: 3px 8px; border-radius: 6px; }
-    .icon-btn { border: 0; background: transparent; color: #64708a; cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; }
+    .icon-btn { position: relative; border: 0; background: transparent; color: #64708a; cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; }
     .icon-btn:hover { background: #f1f4f9; color: #1f2a44; }
+    [data-tip]:hover::after, [data-tip]:focus-visible::after {
+      content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+      width: max-content; max-width: 200px; padding: 6px 10px; background: #1f2a44; color: #fff; border-radius: 7px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, .25); font-size: 12px; font-weight: 400; line-height: 1.4;
+      white-space: normal; text-align: center; pointer-events: none; z-index: 20;
+    }
     .progress { height: 3px; background: #eef1f6; }
     .progress > span { display: block; height: 100%; width: 0; background: #2e7d32; transition: width .2s ease; }
     .body { padding: 18px 22px; overflow-y: auto; flex: 1; }
@@ -113,11 +208,11 @@
     .req { color: #c62828; }
     .hint { font-weight: 400; font-size: 11.5px; color: #8a96ad; }
     input, textarea, select { font: inherit; }
-    .field input, .field textarea, .access-row select, .access-row input {
+    .field input, .field textarea, .access-row .msel-btn, .access-row input {
       width: 100%; padding: 9px 11px; font-size: 13px; color: #1f2a44; background: #fff;
       border: 1px solid #d5dbe6; border-radius: 8px; outline: none; transition: border-color .15s, box-shadow .15s;
     }
-    .field input:focus, .field textarea:focus, .access-row select:focus, .access-row input:focus {
+    .field input:focus, .field textarea:focus, .access-row .msel-btn:focus, .access-row input:focus {
       border-color: #38486c; box-shadow: 0 0 0 3px rgba(56, 72, 108, .12);
     }
     .field textarea { resize: none; min-height: 40px; line-height: 1.5; overflow: hidden; }
@@ -132,8 +227,27 @@
     .field.invalid .pill { border-color: #e7a5a5; }
     .access-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
     .access-row { display: flex; gap: 8px; align-items: center; }
-    .access-row select { flex: 0 0 160px; cursor: pointer; }
+    .access-row .msel { flex: 0 0 160px; }
     .access-row .icon-btn:disabled { opacity: .35; cursor: not-allowed; background: transparent; }
+    .msel { position: relative; }
+    .msel-btn { display: flex; align-items: center; justify-content: space-between; gap: 6px; cursor: pointer; }
+    .msel-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .msel-caret { display: inline-flex; flex-shrink: 0; color: #7b88a3; transition: transform .15s; }
+    .msel.open .msel-caret { transform: rotate(180deg); }
+    .msel.open .msel-btn { border-color: #38486c; box-shadow: 0 0 0 3px rgba(56, 72, 108, .12); }
+    .msel-list {
+      position: fixed; z-index: 30; margin: 0; padding: 4px; list-style: none;
+      max-height: 180px; overflow-y: auto; background: #fff; border: 1px solid #d5dbe6;
+      border-radius: 8px; box-shadow: 0 4px 16px rgba(15, 23, 42, .12);
+    }
+    .msel-list li {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 9px; border-radius: 6px; font-size: 13px; color: #1f2a44; cursor: pointer;
+    }
+    .msel-list li:hover { background: #f1f4f9; }
+    .msel-list li.selected { color: #38486c; font-weight: 600; }
+    .msel-list li svg { visibility: hidden; flex-shrink: 0; }
+    .msel-list li.selected svg { visibility: visible; }
     .link-btn { border: 0; background: transparent; color: #38486c; font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 4px 2px; }
     .link-btn:hover { text-decoration: underline; }
     .preview { white-space: pre-wrap; margin: 0; font-family: Consolas, 'SFMono-Regular', monospace; font-size: 12.5px; line-height: 1.55;
@@ -153,7 +267,7 @@
     .btn-danger { background: #c62828; color: #fff; }
     .btn-danger:hover { background: #a61f1f; }
     [hidden] { display: none !important; }
-    @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } .access-row select { flex-basis: 120px; } }
+    @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } .access-row .msel { flex-basis: 120px; } }
   `;
 
   function openAssistant(snippet, target, userInfo) {
@@ -183,7 +297,7 @@
           <div class="header">
             <div class="header-text">
               <h2 id="title">${escapeHtml(snippet.name)}</h2>
-              <p>Preencha os campos abaixo. O texto será inserido onde você digitou o atalho.</p>
+              <p>O texto será inserido onde você digitou o atalho.</p>
             </div>
             <span class="trigger">${escapeHtml(snippet.trigger)}</span>
             <button class="icon-btn" id="close" type="button" aria-label="Fechar">${ICONS.close}</button>
@@ -215,7 +329,7 @@
     if (hasEvidenceSection(snippet.replace)) {
       const notice = document.createElement('div');
       notice.className = 'notice';
-      notice.innerHTML = `${ICONS.info}<span>Lembre-se de anexar ao card os prints e/ou o vídeo que comprovam o cenário descrito.</span>`;
+      notice.innerHTML = `${ICONS.info}<span>Anexe ao card os prints ou o vídeo que comprovam o cenário.</span>`;
       form.appendChild(notice);
     }
 
@@ -279,8 +393,7 @@
           const addRow = (focus) => {
             const row = document.createElement('div');
             row.className = 'access-row';
-            const type = document.createElement('select');
-            ACCESS_TYPES.forEach(t => type.add(new Option(t, t)));
+            const type = createMiniSelect(ACCESS_TYPES, clearInvalid);
             const next = ACCESS_TYPES.find(t => !rows.some(r => r.type.value === t));
             if (next) type.value = next;
             const value = document.createElement('input');
@@ -290,7 +403,8 @@
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.className = 'icon-btn';
-            remove.title = 'Remover acesso';
+            remove.setAttribute('data-tip', 'Remover acesso');
+            remove.setAttribute('aria-label', 'Remover acesso');
             remove.innerHTML = ICONS.trash;
             remove.addEventListener('click', () => {
               if (rows.length <= 1) return;
@@ -299,7 +413,7 @@
               refresh();
               updateProgress();
             });
-            row.append(type, value, remove);
+            row.append(type.el, value, remove);
             rowsEl.appendChild(row);
             rows.push({ row, type, value, remove });
             refresh();
@@ -436,6 +550,16 @@
 
     const overlay = shadow.querySelector('.overlay');
     overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) requestClose(); });
+    const closeMsels = (except) => shadow.querySelectorAll('.msel.open').forEach(m => {
+      if (m === except) return;
+      m.classList.remove('open');
+      m.querySelector('.msel-list').hidden = true;
+      m.querySelector('.msel-btn').setAttribute('aria-expanded', 'false');
+    });
+    shadow.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest || !e.target.closest('.msel')) closeMsels();
+    });
+    shadow.querySelector('.body').addEventListener('scroll', () => closeMsels());
 
     host.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); requestClose(); }

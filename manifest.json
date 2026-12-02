@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SCI Kanboard Tools",
   "short_name": "SCI Kanboard",
-  "version": "4.5.0",
+  "version": "4.6.0",
   "description": "Acompanha seus cards no Kanboard, abre Solicitação SCI e insere modelos de texto.",
   "permissions": [
     "storage",

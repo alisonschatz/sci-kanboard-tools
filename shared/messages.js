@@ -19,6 +19,8 @@ globalThis.SKTMessage = {
   monitorReset: "monitor:reset",
   monitorSnooze: "monitor:snooze",
   monitorPause: "monitor:pause",
+  monitorDayPause: "monitor:day-pause",
+  monitorDayResume: "monitor:day-resume",
   monitorReport: "monitor:report",
   monitorTestNotify: "monitor:testNotify",
   captchaFrame: "captcha:frame",

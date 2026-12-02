@@ -29,6 +29,9 @@
       <span class="when" id="checkedAt"></span>
     </div>
     <button type="button" class="btn btn-secondary btn-block" id="statusAction" hidden></button>
+    <div class="daypause-why" id="dayPauseWhy" hidden>
+      <span>Pausar tudo:</span>
+    </div>
 
     <div id="alertsBlock" hidden>
       <h2 class="block-title">Precisa de atenção</h2>
@@ -36,7 +39,7 @@
     </div>
 
     <div id="cardsBlock" hidden>
-      <h2 class="block-title">Em andamento</h2>
+      <h2 class="block-title">Seus cards</h2>
       <ul class="list" id="cardsList"></ul>
     </div>
   </section>
@@ -47,7 +50,7 @@
         <span class="search-icon" id="searchIcon"></span>
         <input type="search" id="search" class="input" placeholder="Buscar modelo ou atalho" autocomplete="off" aria-label="Buscar modelos">
       </div>
-      <p class="tip">Clique para copiar. No card, digite o atalho ou use o botão direito.</p>
+      <p class="tip">Clique para copiar. No Kanboard, digite o atalho ou use o botão direito.</p>
       <ul class="list" id="snippetList"></ul>
       <div class="empty" id="snippetEmpty" hidden></div>
     </div>
@@ -61,7 +64,7 @@
   </section>
 
   <section class="request" id="request" hidden aria-label="Solicitação">
-    <p class="lead">Escolha o projeto. A solicitação abre no backlog correspondente.</p>
+    <p class="lead">Escolha o backlog da solicitação.</p>
     <div class="projects">
       <button type="button" class="project" data-backlog="43">
         <strong>RHNet</strong>

@@ -1,4 +1,6 @@
-// Abertura de Solicitação SCI: preenche o formulário da Intranet em uma aba de segundo plano.
+// Abertura de Solicitação SCI. Com a sessão da Intranet ativa, envia sem abrir
+// aba (GET/POST direto do service worker). A aba só aparece quando a sessão
+// expirou (login com reCAPTCHA) ou quando algo sai do roteiro automático.
 
 import "../shared/messages.js";
 import { getIntranetSettings } from "./intranet.js";
@@ -38,6 +40,184 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 }
 
 async function runKanboardRequestAutomation(payload) {
+  // Tenta sem abrir aba. Só desiste para o fluxo com aba antes de gravar nada.
+  try {
+    const headless = await krTryHeadless(payload);
+    if (headless) return headless;
+  } catch (e) { /* qualquer falha cai no fluxo com aba */ }
+  return runTabbedAutomation(payload);
+}
+
+// ── Envio sem aba (sessão ativa) ─────────────────────────────────────────
+
+/**
+ * Cria a solicitação por GET/POST direto. Retorna null apenas ANTES do primeiro
+ * POST (sessão expirada, formulário mudou): depois de gravar, nunca reenvia —
+ * no máximo abre a aba na página atual para o usuário concluir a etapa 2.
+ */
+async function krTryHeadless(payload) {
+  const url = formUrl(payload?.sistemaId);
+  const getRes = await fetch(url, { credentials: 'include', cache: 'no-store' });
+  const html1 = await getRes.text();
+  if (!getRes.ok || krLooksLikeLogin(getRes.url, html1) || !html1.includes('clienteId')) return null;
+
+  const form1 = krParseFormWith(html1, 'btnSubmit');
+  const names1 = {
+    clienteId: krNameById(html1, 'clienteId'),
+    nomeSolicitante: 'nomeSolicitante',
+    tipoSolicitacao: krNameById(html1, 'tipoSolicitacao'),
+    emailParaRetorno: krNameById(html1, 'emailParaRetorno'),
+    titulo: krNameById(html1, 'titulo'),
+    descricaoSolicitacao: 'descricaoSolicitacao',
+  };
+  if (!form1 || Object.values(names1).some((n) => !n)) return null;
+
+  const body1 = new URLSearchParams(form1.fields);
+  for (const [key, name] of Object.entries(names1)) body1.set(name, String(payload?.[key] ?? ''));
+  const btn1 = krButtonData(html1, 'btnSubmit');
+  if (btn1) body1.set(btn1[0], btn1[1]);
+
+  const post1 = await fetch(krFormAction(form1.action, url), {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body1.toString(),
+  });
+  const html2 = await post1.text();
+  // Sessão caiu antes de gravar, ou o formulário voltou (validação barrou):
+  // o fluxo com aba recomeça e mostra o motivo ao usuário.
+  if (!post1.ok || krLooksLikeLogin(post1.url, html2)) return null;
+  if (html2.includes('btnSubmit') && html2.includes('clienteId')) return null;
+
+  const info = krExtractInfoFrom(post1.url, html2);
+
+  // Etapa 2 (classificação, criticidade e status) na mesma pegada.
+  const hasStep2Data = payload?.classificacao && payload?.criticidade && payload?.statusForm;
+  if (html2.includes('btnConfirmaStatus') && hasStep2Data) {
+    const step2 = krStep2Body(html2, payload);
+    if (step2) {
+      await fetch(krFormAction(step2.action, post1.url), {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: step2.body.toString(),
+      });
+      return { solicitacaoId: info.solicitacaoId, resultUrl: info.url, manualStep2: false };
+    }
+  }
+
+  // A etapa 2 existe mas não deu para concluir sem aba: mostra a página atual.
+  if (html2.includes('btnConfirmaStatus')) {
+    const tab = await chrome.tabs.create({ url: post1.url, active: true });
+    return { solicitacaoId: info.solicitacaoId, resultUrl: info.url, tabId: tab.id, manualStep2: true };
+  }
+  return { solicitacaoId: info.solicitacaoId, resultUrl: info.url, manualStep2: false };
+}
+
+/** Monta o POST da etapa 2. Null se algum select não tem a opção pedida. */
+function krStep2Body(html, payload) {
+  const form = krParseFormWith(html, 'btnConfirmaStatus');
+  if (!form) return null;
+  const wanted = {
+    classificacao: payload.classificacao,
+    criticidade: payload.criticidade,
+    statusForm: payload.statusForm,
+  };
+  const body = new URLSearchParams(form.fields);
+  for (const [id, value] of Object.entries(wanted)) {
+    const name = krNameById(html, id);
+    if (!name) return null;
+    const opts = form.selects[name] ?? [];
+    if (opts.length && !opts.some((o) => o.value === String(value) && !o.disabled)) return null;
+    body.set(name, String(value));
+  }
+  const btn = krButtonData(html, 'btnConfirmaStatus');
+  if (btn) body.set(btn[0], btn[1]);
+  return { action: form.action, body };
+}
+
+// ── Leitura de formulário sem DOM (o service worker não tem DOMParser) ────
+
+function krAttr(tag, name) {
+  return new RegExp(String.raw`(?:^|\s)${name}\s*=\s*"([^"]*)"`, 'i').exec(tag)?.[1]
+      ?? new RegExp(String.raw`(?:^|\s)${name}\s*=\s*'([^']*)'`, 'i').exec(tag)?.[1]
+      ?? '';
+}
+
+function krDecode(s) {
+  return String(s ?? '')
+    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+}
+
+const krText = (html) => krDecode(String(html ?? '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+
+function krLooksLikeLogin(url, html) {
+  return /index\.php/i.test(url) || /\bid=["']login["']/i.test(html) || /\bname=["']pwd["']/i.test(html);
+}
+
+/** name do campo a partir do id (o formulário da Intranet usa id ≠ name em alguns). */
+function krNameById(html, id) {
+  const tag = new RegExp(`<(?:input|select|textarea)\\b(?=[^>]*\\bid=["']${id}["'])[^>]*>`, 'i').exec(html)?.[0];
+  return krAttr(tag ?? '', 'name') || null;
+}
+
+/** name/value do botão de submit, quando ele tem name (o clique envia junto). */
+function krButtonData(html, id) {
+  const tag = new RegExp(`<(?:button|input)\\b(?=[^>]*\\bid=["']${id}["'])[^>]*>`, 'i').exec(html)?.[0] ?? '';
+  const name = krAttr(tag, 'name');
+  return name ? [name, krDecode(krAttr(tag, 'value'))] : null;
+}
+
+const krFormAction = (action, pageUrl) => new URL(action || pageUrl, pageUrl).href;
+
+/** Primeiro <form> que contém o marcador, com inputs, selects e textareas. */
+function krParseFormWith(html, marker) {
+  for (const m of String(html).matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)) {
+    if (!m[0].includes(marker)) continue;
+    const fields = new Map();
+    const selects = {};
+    for (const im of m[2].matchAll(/<input\b[^>]*>/gi)) {
+      const name = krAttr(im[0], 'name');
+      if (!name) continue;
+      const type = (krAttr(im[0], 'type') || 'text').toLowerCase();
+      if (['submit', 'button', 'reset', 'file', 'image'].includes(type)) continue;
+      if (['checkbox', 'radio'].includes(type) && !/\bchecked\b/i.test(im[0])) continue;
+      fields.set(name, krDecode(krAttr(im[0], 'value')));
+    }
+    for (const sm of m[2].matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi)) {
+      const name = krAttr(sm[1], 'name');
+      if (!name) continue;
+      const opts = [...sm[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)].map((o) => ({
+        value: /\bvalue\s*=/i.test(o[1]) ? krDecode(krAttr(o[1], 'value')) : krText(o[2]),
+        disabled: /\bdisabled\b/i.test(o[1]),
+        selected: /\bselected\b/i.test(o[1]),
+      }));
+      selects[name] = opts;
+      const sel = opts.find((o) => o.selected) ?? opts[0];
+      fields.set(name, sel?.value ?? '');
+    }
+    for (const tm of m[2].matchAll(/<textarea\b([^>]*)>([\s\S]*?)<\/textarea>/gi)) {
+      const name = krAttr(tm[1], 'name');
+      if (name) fields.set(name, krText(tm[2]));
+    }
+    return { action: krDecode(krAttr(m[1], 'action')), fields, selects };
+  }
+  return null;
+}
+
+/** Número da solicitação pela URL final ou pelo texto da página de resultado. */
+function krExtractInfoFrom(url, html) {
+  let solicitacaoId = /solicitacaoId=(\d{3,7})/i.exec(url)?.[1] ?? null;
+  if (!solicitacaoId) {
+    solicitacaoId = /solicita[cç][aã]o[^\d]{0,20}(\d{4,7})/i.exec(krText(html))?.[1] ?? null;
+  }
+  return { solicitacaoId, url };
+}
+
+// ── Envio com aba (login, captcha e imprevistos) ─────────────────────────
+
+async function runTabbedAutomation(payload) {
   const url = formUrl(payload?.sistemaId);
   const tab = await chrome.tabs.create({ url, active: false });
   const tabId = tab.id;

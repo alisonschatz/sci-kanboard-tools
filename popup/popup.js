@@ -17,6 +17,11 @@ let view = 'home';
 let profileButton = false;
 let profileLabel = '';
 
+// Motivos oferecidos ao pausar pelo popup. Escolher é opcional ("Só pausar" usa o comentário padrão).
+const PAUSE_REASONS = ['Almoço', 'Reunião', 'Fim do expediente'];
+// Pausa do expediente inteiro: o fim do expediente já pausa sozinho, não é motivo aqui.
+const DAY_PAUSE_REASONS = ['Almoço', 'Reunião'];
+
 document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
@@ -27,6 +32,12 @@ async function init() {
   $('syncNow').title = 'Atualizar padrões da equipe';
   $('syncNow').setAttribute('aria-label', 'Atualizar padrões da equipe');
   $('checkNow').innerHTML = icons.refresh;
+
+  const why = $('dayPauseWhy');
+  why.insertAdjacentHTML('beforeend',
+    DAY_PAUSE_REASONS.map(r => `<button type="button" class="chip" data-reason="${r}">${r}</button>`).join('')
+    + '<button type="button" class="chip chip-strong" data-reason="">Só pausar</button>');
+  why.querySelectorAll('.chip').forEach(chip => chip.addEventListener('click', () => pauseDay(chip.dataset.reason)));
 
   const data = await chrome.storage.local.get([
     'userInfo', 'teamSnippets', 'snippetLibrary', 'usageStats', 'syncStatus', 'lastSync', 'monitorStatus'
@@ -179,8 +190,8 @@ function renderSnippets() {
     li.className = 'snippet';
     li.tabIndex = 0;
     li.title = guided
-      ? `${item.name} · abre um formulário para preencher. Clique para copiar o atalho.`
-      : `${item.name} · insere o texto direto. Clique para copiar o atalho.`;
+      ? 'Abre um formulário para preencher'
+      : 'Insere o texto direto';
     const badge = item.source && item.source !== 'team'
       ? '<span class="mini-tag">meu</span>'
       : item.customized ? '<span class="mini-tag edited">editado</span>' : '';
@@ -248,10 +259,11 @@ async function syncNow() {
 const STATES = {
   working: { cls: 'working', title: 'Em expediente' },
   off: { cls: 'off', title: 'Fora do expediente' },
+  'day-paused': { cls: 'off', title: 'Expediente pausado' },
   disabled: { cls: '', title: 'Acompanhamento desativado' },
   'not-configured': { cls: 'setup', title: 'Conecte o Kanboard' },
   error: { cls: 'error', title: 'Não foi possível verificar' },
-  'choose-sprint': { cls: 'setup', title: 'Escolha a sprint' },
+  'choose-sprint': { cls: 'setup', title: 'Escolha as sprints' },
   idle: { cls: '', title: 'Aguardando a primeira verificação' }
 };
 
@@ -266,19 +278,37 @@ function renderMonitor() {
     disabled: 'Ative nas configurações para receber avisos.',
     'not-configured': 'Informe usuário e token da API para acompanhar seus cards.',
     error: s.error || 'Erro inesperado.',
-    'choose-sprint': 'Informe o número da sprint. O endereço do quadro contém /sprint/10412/.',
+    'choose-sprint': 'Marque as sprints que você acompanha nas configurações.',
     idle: 'A verificação acontece a cada minuto.'
   };
-  $('statusDetail').textContent = ['working', 'off'].includes(s.state)
-    ? (s.schedule?.reason || '')
-    : details[s.state] || '';
+  if (['working', 'off'].includes(s.state)) {
+    $('statusDetail').textContent = s.schedule?.reason || '';
+  } else if (s.state === 'day-paused') {
+    const pause = s.dayPause;
+    const since = pause?.since ? `desde ${clockTime(pause.since)}` : '';
+    $('statusDetail').textContent = pause?.reason ? `${pause.reason} · ${since}` : `Pausado ${since}`;
+  } else {
+    $('statusDetail').textContent = details[s.state] || '';
+  }
 
+  const why = $('dayPauseWhy');
+  why.hidden = true;
   const action = $('statusAction');
-  action.hidden = !['disabled', 'not-configured', 'choose-sprint', 'error'].includes(s.state);
-  action.textContent = s.state === 'not-configured' ? 'Conectar ao Kanboard' : s.state === 'choose-sprint' ? 'Escolher sprint' : 'Abrir configurações';
-  action.onclick = () => openOptions(s.state === 'not-configured' || s.state === 'error' ? 'kanboard' : 'cronometro');
+  if (s.state === 'working') {
+    action.hidden = false;
+    action.textContent = 'Pausar expediente';
+    action.onclick = () => { why.hidden = !why.hidden; };
+  } else if (s.state === 'day-paused') {
+    action.hidden = false;
+    action.textContent = 'Retomar expediente';
+    action.onclick = resumeDay;
+  } else {
+    action.hidden = !['disabled', 'not-configured', 'choose-sprint', 'error'].includes(s.state);
+    action.textContent = s.state === 'not-configured' ? 'Conectar ao Kanboard' : s.state === 'choose-sprint' ? 'Escolher sprints' : 'Abrir configurações';
+    action.onclick = () => openOptions(s.state === 'not-configured' || s.state === 'error' ? 'kanboard' : 'cronometro');
+  }
 
-  const live = ['working', 'off'].includes(s.state);
+  const live = ['working', 'off', 'day-paused'].includes(s.state);
   const alerts = live ? (s.alerts || []) : [];
   $('alertsBlock').hidden = alerts.length === 0;
   $('alertsList').innerHTML = alerts.map(a => `
@@ -293,16 +323,18 @@ function renderMonitor() {
   const list = $('cardsList');
   list.innerHTML = cards.length
     ? cards.map(c => `
-      <li class="card ${c.running ? 'running' : ''}" data-ref="${escapeHtml(c.ref)}" title="Abrir no Kanboard">
-        <span class="card-state">${c.running ? icons.play : icons.pause}</span>
+      <li class="card" data-ref="${escapeHtml(c.ref)}" title="${c.paused ? 'Abrir no Kanboard para retomar' : 'Abrir no Kanboard'}">
         <span class="card-body">
-          <span class="card-title">#${escapeHtml(c.taskId)} ${escapeHtml(c.title)}</span>
-          <span class="card-meta">${escapeHtml(c.column)} · ${c.running ? `contando tempo${c.subtask ? ' em ' + escapeHtml(c.subtask) : ''}` : 'parado'}</span>
+          <span class="card-head">
+            <span class="card-title">#${escapeHtml(c.taskId)} ${escapeHtml(c.title)}</span>
+            ${c.running || c.paused ? `<span class="tag ${c.running ? 'success' : 'warning'}">${c.running ? 'contando' : 'pausado'}</span>` : ''}
+          </span>
+          <span class="card-meta">${escapeHtml(c.column)}${c.subtask ? ' · ' + escapeHtml(c.subtask) : ''}</span>
         </span>
         ${c.running ? `<button type="button" class="icon-btn card-pause" title="Pausar este requisito" aria-label="Pausar requisito">${icons.pause}</button>` : ''}
         ${icons.external}
       </li>`).join('')
-    : '<li class="card-empty">Nenhum card seu em andamento.</li>';
+    : '<li class="card-empty">Nenhum card seu em andamento ou pausado.</li>';
   list.querySelectorAll('.card').forEach(el => el.addEventListener('click', () => openCard(el.dataset.ref)));
   list.querySelectorAll('.card-pause').forEach(btn => btn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -313,17 +345,76 @@ function renderMonitor() {
   renderCheckedAt();
 }
 
-async function pauseFromList(btn) {
+/** Primeiro clique no pause: abre a escolha de motivo. O motivo é opcional. */
+function pauseFromList(btn) {
   const card = btn.closest('.card');
+  const open = card.querySelector('.pause-why');
+  if (open) { open.remove(); return; }
+  const row = document.createElement('div');
+  row.className = 'pause-why';
+  row.innerHTML = `<span>Motivo (opcional):</span>${
+    PAUSE_REASONS.map(r => `<button type="button" class="chip" data-reason="${r}">${r}</button>`).join('')
+  }<button type="button" class="chip chip-strong" data-reason="">Só pausar</button>`;
+  row.addEventListener('click', (e) => e.stopPropagation());
+  row.querySelectorAll('.chip').forEach(chip => chip.addEventListener('click', () => {
+    const reason = chip.dataset.reason;
+    doPause(card, btn, reason ? `pausa: ${reason.toLowerCase()}` : '');
+  }));
+  card.appendChild(row);
+}
+
+async function doPause(card, btn, comment) {
   const meta = card.querySelector('.card-meta');
   const previous = meta.textContent;
+  card.querySelector('.pause-why')?.remove();
   btn.disabled = true;
   meta.textContent = 'Pausando…';
-  const res = await send({ action: Message.monitorPause, ref: card.dataset.ref });
+  const res = await send({ action: Message.monitorPause, ref: card.dataset.ref, comment });
   if (res?.ok) return;
   btn.disabled = false;
   meta.textContent = res?.error || 'Não foi possível pausar.';
   setTimeout(() => { if (card.isConnected) meta.textContent = previous; }, 4000);
+}
+
+/** Mostra um erro no detalhe do status por alguns segundos, sem perder o estado. */
+function flashStatusError(text) {
+  $('statusDetail').textContent = text;
+  setTimeout(renderMonitor, 4000);
+}
+
+/** Pausa o expediente inteiro: para os cards em andamento e silencia os avisos. */
+async function pauseDay(reason) {
+  const action = $('statusAction');
+  $('dayPauseWhy').hidden = true;
+  action.disabled = true;
+  action.textContent = 'Pausando…';
+  const res = await send({ action: Message.monitorDayPause, reason });
+  action.disabled = false;
+  if (res?.ok) {
+    // O service worker publica o estado em seguida; adianta a resposta na tela.
+    if (monitorStatus) {
+      monitorStatus.state = 'day-paused';
+      monitorStatus.dayPause = { reason, since: Date.now() };
+      monitorStatus.alerts = [];
+    }
+    renderMonitor();
+    if (res.failed > 0) flashStatusError(`${res.failed} ${res.failed === 1 ? 'card não pausou' : 'cards não pausaram'}. Pause no Kanboard.`);
+  } else {
+    renderMonitor();
+    flashStatusError(res?.error || 'Não foi possível pausar o expediente.');
+  }
+}
+
+/** Retoma o expediente: os cronômetros em si são retomados no Kanboard. */
+async function resumeDay() {
+  const action = $('statusAction');
+  action.disabled = true;
+  action.textContent = 'Retomando…';
+  const res = await send({ action: Message.monitorDayResume });
+  action.disabled = false;
+  if (res?.ok && res.status) monitorStatus = res.status;
+  renderMonitor();
+  if (!res?.ok) flashStatusError(res?.error || 'Não foi possível retomar.');
 }
 
 function renderSnooze(s) {
@@ -334,7 +425,7 @@ function renderSnooze(s) {
   const label = active ? 'Reativar avisos' : 'Silenciar avisos por 1 hora';
   btn.title = active
     ? `Avisos silenciados até ${clockTime(s.snoozedUntil)}. Clique para reativar.`
-    : 'Silencia os avisos por 1 hora. A pausa automática fora do expediente continua ativa.';
+    : 'Silencia os avisos por 1 hora. A pausa automática continua ativa.';
   btn.setAttribute('aria-label', label);
 }
 
@@ -372,7 +463,7 @@ async function checkNow() {
     monitorStatus = {
       ...(monitorStatus || { alerts: [], cards: [] }),
       state: 'error',
-      error: 'A verificação demorou demais. Se o Kanboard responder, os cards atualizam sozinhos.',
+      error: 'A verificação demorou demais. Os cards atualizam sozinhos quando o Kanboard responder.',
     };
   } else if (status) {
     monitorStatus = status;

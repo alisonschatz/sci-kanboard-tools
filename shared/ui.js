@@ -107,5 +107,295 @@ const UI = (() => {
 
   const send = (message) => chrome.runtime.sendMessage(message).catch(() => null);
 
-  return { Dialog, Toast, icons, escapeHtml, relativeTime, clockTime, copyText, send };
+  // ── Select personalizado ─────────────────────────────────────────────
+  // O <select> original permanece no formulário (valor e evento change),
+  // só fica oculto; a interação acontece no botão + lista customizados.
+  const CSEL_CARET = '<path d="m6 9 6 6 6-6"/>';
+  const CSEL_CHECK = '<path d="M20 6 9 17l-5-5"/>';
+  const selectValueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+
+  function syncCsel(select) {
+    const wrap = select.closest('.csel');
+    if (!wrap) return;
+    const label = wrap.querySelector('.csel-value');
+    const opt = select.selectedOptions[0];
+    label.textContent = opt ? opt.textContent : '';
+    wrap.querySelectorAll('.csel-option').forEach(li => {
+      const selected = li.dataset.value === select.value;
+      li.classList.toggle('selected', selected);
+      li.setAttribute('aria-selected', selected ? 'true' : 'false');
+    });
+  }
+
+  function closeCsel(wrap, focusFace = false) {
+    if (!wrap.classList.contains('open')) return;
+    wrap.classList.remove('open');
+    wrap.querySelector('.csel-list').hidden = true;
+    const face = wrap.querySelector('.csel-face');
+    face.setAttribute('aria-expanded', 'false');
+    if (focusFace) face.focus();
+  }
+
+  function closeAllCsels(except) {
+    document.querySelectorAll('.csel.open').forEach(w => { if (w !== except) closeCsel(w); });
+  }
+
+  function openCsel(wrap) {
+    const select = wrap.querySelector('select');
+    if (select.disabled) return;
+    closeAllCsels(wrap);
+    const face = wrap.querySelector('.csel-face');
+    const list = wrap.querySelector('.csel-list');
+
+    list.innerHTML = '';
+    Array.from(select.options).forEach((opt, i) => {
+      const li = document.createElement('li');
+      li.className = 'csel-option' + (opt.disabled ? ' disabled' : '');
+      li.dataset.value = opt.value;
+      li.dataset.index = i;
+      li.setAttribute('role', 'option');
+      li.innerHTML = `<span class="csel-text"></span><span class="check">${svg(CSEL_CHECK, 14)}</span>`;
+      li.querySelector('.csel-text').textContent = opt.textContent;
+      list.appendChild(li);
+    });
+
+    wrap.classList.add('open');
+    list.hidden = false;
+    face.setAttribute('aria-expanded', 'true');
+
+    // Abre para cima quando não há espaço embaixo (popup é uma janela pequena).
+    const rect = face.getBoundingClientRect();
+    const below = window.innerHeight - rect.bottom;
+    wrap.classList.toggle('up', below < 190 && rect.top > below);
+
+    syncCsel(select);
+    setCselActive(wrap, select.selectedIndex >= 0 ? select.selectedIndex : 0);
+  }
+
+  function setCselActive(wrap, index) {
+    const items = Array.from(wrap.querySelectorAll('.csel-option'));
+    if (!items.length) return;
+    const i = Math.max(0, Math.min(index, items.length - 1));
+    items.forEach(li => li.classList.remove('active'));
+    items[i].classList.add('active');
+    items[i].scrollIntoView({ block: 'nearest' });
+  }
+
+  function pickCsel(wrap, li) {
+    if (!li || li.classList.contains('disabled')) return;
+    const select = wrap.querySelector('select');
+    selectValueDesc.set.call(select, li.dataset.value);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    closeCsel(wrap, true);
+  }
+
+  function enhanceSelect(select) {
+    if (!(select instanceof HTMLSelectElement) || select.multiple || select.dataset.csel) return;
+    select.dataset.csel = '1';
+    select.classList.add('csel-native');
+    select.tabIndex = -1;
+    select.setAttribute('aria-hidden', 'true');
+
+    const wrap = document.createElement('div');
+    wrap.className = 'csel';
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(select);
+
+    const face = document.createElement('button');
+    face.type = 'button';
+    face.className = 'csel-face';
+    face.setAttribute('aria-haspopup', 'listbox');
+    face.setAttribute('aria-expanded', 'false');
+    face.innerHTML = `<span class="csel-value"></span><span class="csel-caret">${svg(CSEL_CARET, 14)}</span>`;
+    const list = document.createElement('ul');
+    list.className = 'csel-list';
+    list.hidden = true;
+    list.setAttribute('role', 'listbox');
+    wrap.append(face, list);
+
+    // Um <label for> aponta para o select oculto; o foco visível vai para o botão.
+    if (select.id) {
+      const label = document.querySelector(`label[for="${select.id}"]`);
+      if (label) label.addEventListener('click', () => face.focus());
+    }
+
+    face.addEventListener('click', () => {
+      if (wrap.classList.contains('open')) closeCsel(wrap);
+      else openCsel(wrap);
+    });
+
+    face.addEventListener('keydown', (e) => {
+      const open = wrap.classList.contains('open');
+      if (!open && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+        e.preventDefault();
+        openCsel(wrap);
+        if (e.key === 'ArrowUp') {
+          const items = wrap.querySelectorAll('.csel-option');
+          setCselActive(wrap, items.length - 1);
+        }
+        return;
+      }
+      if (!open) return;
+      const select = wrap.querySelector('select');
+      const items = Array.from(wrap.querySelectorAll('.csel-option'));
+      const active = items.findIndex(li => li.classList.contains('active'));
+      if (e.key === 'ArrowDown') { e.preventDefault(); setCselActive(wrap, active + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setCselActive(wrap, active - 1); }
+      else if (e.key === 'Home') { e.preventDefault(); setCselActive(wrap, 0); }
+      else if (e.key === 'End') { e.preventDefault(); setCselActive(wrap, items.length - 1); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickCsel(wrap, items[active]); }
+      else if (e.key === 'Escape') { e.preventDefault(); closeCsel(wrap, true); }
+      else if (e.key.length === 1 && /\S/.test(e.key)) {
+        // Digitação localiza a opção, como no select nativo.
+        const now = Date.now();
+        wrap._typed = now - (wrap._typedAt || 0) < 600 ? (wrap._typed || '') + e.key : e.key;
+        wrap._typedAt = now;
+        const hit = Array.from(select.options).findIndex(o =>
+          o.textContent.trim().toLowerCase().startsWith(wrap._typed.toLowerCase()));
+        if (hit >= 0) setCselActive(wrap, hit);
+      }
+    });
+
+    list.addEventListener('pointermove', (e) => {
+      const li = e.target.closest('.csel-option');
+      if (li && !li.classList.contains('active')) setCselActive(wrap, Number(li.dataset.index));
+    });
+    list.addEventListener('click', (e) => {
+      const li = e.target.closest('.csel-option');
+      if (li) pickCsel(wrap, li);
+    });
+
+    // Valor alterado pelo código (load das configurações) reflete no rótulo.
+    Object.defineProperty(select, 'value', {
+      configurable: true,
+      get() { return selectValueDesc.get.call(this); },
+      set(v) { selectValueDesc.set.call(this, v); syncCsel(this); }
+    });
+    select.addEventListener('change', () => syncCsel(select));
+
+    const syncDisabled = () => { face.disabled = select.disabled; };
+    new MutationObserver(syncDisabled).observe(select, { attributes: true, attributeFilter: ['disabled'] });
+    syncDisabled();
+    syncCsel(select);
+  }
+
+  // ── Dica flutuante (tooltip) ─────────────────────────────────────────
+  const Tip = (() => {
+    let bubble = null;
+    let current = null;
+    let timer = 0;
+
+    function adopt(el) {
+      const text = el.getAttribute('title');
+      if (text) {
+        el.setAttribute('data-tip', text);
+        el.removeAttribute('title');
+      }
+      return el.getAttribute('data-tip');
+    }
+
+    function ensure() {
+      if (bubble) return bubble;
+      bubble = document.createElement('div');
+      bubble.className = 'ui-tip';
+      bubble.setAttribute('role', 'tooltip');
+      document.body.appendChild(bubble);
+      return bubble;
+    }
+
+    function show(el) {
+      const text = adopt(el);
+      if (!text || !el.isConnected) return;
+      current = el;
+      const b = ensure();
+      b.textContent = text;
+      b.classList.remove('show');
+      b.style.visibility = 'hidden';
+      b.style.left = '0px';
+      b.style.top = '0px';
+      const r = el.getBoundingClientRect();
+      const bw = b.offsetWidth;
+      const bh = b.offsetHeight;
+      let left = r.left + r.width / 2 - bw / 2;
+      left = Math.max(6, Math.min(left, window.innerWidth - bw - 6));
+      let top = r.bottom + 8;
+      if (top + bh > window.innerHeight - 6 && r.top - bh - 8 > 6) top = r.top - bh - 8;
+      b.style.left = `${left}px`;
+      b.style.top = `${top}px`;
+      b.style.visibility = '';
+      requestAnimationFrame(() => b.classList.add('show'));
+    }
+
+    function hide() {
+      clearTimeout(timer);
+      timer = 0;
+      current = null;
+      if (bubble) bubble.classList.remove('show');
+    }
+
+    function schedule(el) {
+      clearTimeout(timer);
+      timer = setTimeout(() => show(el), 380);
+    }
+
+    function init() {
+      document.addEventListener('mouseover', (e) => {
+        const el = e.target.closest ? e.target.closest('[title], [data-tip]') : null;
+        if (el && el !== current) schedule(el);
+      });
+      document.addEventListener('mouseout', (e) => {
+        const el = e.target.closest ? e.target.closest('[title], [data-tip]') : null;
+        if (el && (!e.relatedTarget || !el.contains(e.relatedTarget))) hide();
+      });
+      document.addEventListener('focusin', (e) => {
+        const el = e.target.closest ? e.target.closest('[title], [data-tip]') : null;
+        if (el) { clearTimeout(timer); show(el); }
+      });
+      document.addEventListener('focusout', hide);
+      document.addEventListener('pointerdown', hide);
+      document.addEventListener('scroll', hide, true);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+      document.documentElement.addEventListener('mouseleave', hide);
+      document.querySelectorAll('[title]').forEach(adopt);
+    }
+
+    return { init, adopt, hide };
+  })();
+
+  // ── Inicialização automática ─────────────────────────────────────────
+  function initEnhancements() {
+    document.querySelectorAll('select').forEach(enhanceSelect);
+    Tip.init();
+
+    new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.type === 'attributes') {
+          if (m.target.hasAttribute && m.target.hasAttribute('title')) Tip.adopt(m.target);
+          continue;
+        }
+        m.addedNodes.forEach((node) => {
+          if (node.nodeType !== 1) return;
+          if (node.matches && node.matches('[title]')) Tip.adopt(node);
+          if (node.querySelectorAll) node.querySelectorAll('[title]').forEach(Tip.adopt);
+          if (node.matches && node.matches('select')) enhanceSelect(node);
+          if (node.querySelectorAll) node.querySelectorAll('select').forEach(enhanceSelect);
+        });
+      }
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['title'] });
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest || !e.target.closest('.csel')) closeAllCsels();
+    }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAllCsels(); });
+    window.addEventListener('resize', () => closeAllCsels());
+    window.addEventListener('blur', () => { closeAllCsels(); Tip.hide(); });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initEnhancements);
+  } else {
+    initEnhancements();
+  }
+
+  return { Dialog, Toast, icons, escapeHtml, relativeTime, clockTime, copyText, send, enhance: enhanceSelect, tip: Tip };
 })();

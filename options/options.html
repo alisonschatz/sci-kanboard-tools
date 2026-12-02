@@ -24,15 +24,22 @@
   <div class="layout">
     <nav class="nav" aria-label="Seções">
       <a href="#perfil">Perfil</a>
+      <a href="#solicitacao">Solicitações SCI</a>
       <a href="#kanboard">Conta do Kanboard</a>
       <a href="#cronometro">Acompanhamento</a>
-      <a href="#solicitacao">Nova Solicitação SCI</a>
-      <a href="#intranet">Intranet</a>
       <a href="#modelos">Modelos de texto</a>
-      <a href="#diagnostico">Diagnóstico</a>
     </nav>
 
     <main class="content">
+      <!-- Primeiros passos: aparece enquanto falta configurar algo essencial -->
+      <section class="card setup-card" id="setup" hidden>
+        <div class="card-head">
+          <h2>Primeiros passos</h2>
+          <p>Conclua os passos abaixo para começar a usar.</p>
+        </div>
+        <ol class="setup-list" id="setupList"></ol>
+      </section>
+
       <!-- Perfil -->
       <section class="card" id="perfil">
         <div class="card-head">
@@ -63,11 +70,59 @@
         </div>
       </section>
 
+      <!-- Solicitações -->
+      <section class="card" id="solicitacao">
+        <div class="card-head">
+          <h2>Solicitações SCI</h2>
+          <p>Crie Solicitações SCI na Intranet direto do Kanboard. Os dados abaixo preenchem o formulário.</p>
+        </div>
+
+        <h3>Dados da solicitação</h3>
+        <div class="grid">
+          <div class="field">
+            <label for="reqCliente">Cliente ID</label>
+            <input id="reqCliente" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="Não definido">
+          </div>
+          <div class="field">
+            <label for="reqNome">Nome do solicitante</label>
+            <input id="reqNome" class="input" type="text" placeholder="Não definido">
+          </div>
+          <div class="field">
+            <label for="reqEmail">E-mail para retorno</label>
+            <input id="reqEmail" class="input" type="email" placeholder="Não definido">
+          </div>
+        </div>
+
+        <h3>Sessão da Intranet</h3>
+        <div class="option">
+          <div>
+            <span class="label">Manter a sessão da Intranet ativa</span>
+            <p class="help">Com a sessão ativa, a solicitação é criada sem abrir abas.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="intranetKeepAlive"><span class="track"></span></label>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label for="intranetUser">Usuário da Intranet <span class="help">(opcional)</span></label>
+            <input id="intranetUser" class="input" type="text" autocomplete="off" placeholder="Não definido">
+          </div>
+          <div class="field">
+            <label for="intranetPass">Senha da Intranet <span class="help">(opcional)</span></label>
+            <input id="intranetPass" class="input" type="password" autocomplete="off" placeholder="Não definida">
+          </div>
+        </div>
+        <p class="help">Com usuário e senha salvos, a extensão entra sozinha quando a sessão expira.</p>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="testIntranet">Testar sessão</button>
+          <span class="connection" id="intranetStatus"></span>
+        </div>
+      </section>
+
       <!-- Kanboard -->
       <section class="card" id="kanboard">
         <div class="card-head">
           <h2>Conta do Kanboard</h2>
-          <p>Necessária para acompanhar seus cards. Os dados ficam salvos apenas neste navegador.</p>
+          <p>Usada para acompanhar seus cards e buscar suas sprints. Fica salva só neste navegador.</p>
         </div>
         <div class="grid">
           <div class="field">
@@ -79,7 +134,7 @@
             <input id="kbToken" class="input" type="password" autocomplete="off" placeholder="Cole o token aqui">
           </div>
         </div>
-        <p class="help">Para gerar o token, no Kanboard abra <b>Meu perfil › API</b> e clique em <b>Gerar um novo token</b>.</p>
+        <p class="help">No Kanboard, gere o token em <b>Meu perfil › API</b>.</p>
         <div class="row">
           <button type="button" class="btn btn-secondary" id="testKb">Testar conexão</button>
           <span class="connection" id="kbStatus"></span>
@@ -91,7 +146,7 @@
         <div class="card-head with-switch">
           <div>
             <h2>Acompanhamento</h2>
-            <p>Avisa quando um card seu está em andamento sem cronômetro, ou pausado com cronômetro rodando. Fora do expediente, pausa seus requisitos.</p>
+            <p>Vigia seus cronômetros e pausa os que ficarem rodando fora do expediente.</p>
           </div>
           <label class="switch" title="Ativar acompanhamento">
             <input type="checkbox" id="monitorEnabled"><span class="track"></span>
@@ -101,7 +156,7 @@
         <div id="monitorOptions">
           <h3>Expediente</h3>
           <div class="schedule">
-            <p class="help">Fora destes horários (intervalo, fim do dia e dias não marcados), seus cronômetros são pausados.</p>
+            <p class="help">Seus horários de trabalho. Fora deles, os cronômetros são pausados.</p>
             <div class="schedule-row">
               <span class="label">Manhã</span>
               <input id="s1" class="input" type="time"> <span class="help">até</span> <input id="e1" class="input" type="time">
@@ -116,37 +171,42 @@
             </div>
           </div>
 
-          <h3>Sprint</h3>
+          <h3>Sprints acompanhadas</h3>
           <div class="field">
-            <label for="sprintIds">Sprints em acompanhamento</label>
-            <input id="sprintIds" class="input" type="text" placeholder="Ex.: 10412, 10413" autocomplete="off">
-            <span class="help">Separe os números por vírgula para acompanhar várias sprints. O número está no endereço do quadro, em /sprint/10412/. Sem sprint, a extensão não chama o Kanboard.</span>
-            <div class="row wrap">
-              <button type="button" class="btn btn-secondary" id="loadSprints">Carregar minhas sprints</button>
-              <select id="sprintPick" class="input" hidden></select>
+            <span class="help">Só os cards das sprints marcadas são acompanhados.</span>
+            <div class="sprint-chips" id="sprintChips"></div>
+            <div class="row">
+              <button type="button" class="btn btn-secondary" id="loadSprints">Buscar minhas sprints</button>
             </div>
+            <div class="sprint-list" id="sprintList" hidden></div>
+            <input type="hidden" id="sprintIds">
           </div>
 
-          <h3>Avisos e pausa</h3>
+          <h3>Avisos e pausa automática</h3>
+          <div class="option">
+            <div>
+              <span class="label">Avisar por notificação</span>
+              <p class="help">Cronômetro parado em card em andamento, card pausado contando tempo ou expediente sem cronômetro.</p>
+              <span class="inline-setting" id="renotifyWrap">Repetir o mesmo aviso a cada
+                <select id="renotify" class="input">
+                  <option value="5">5 minutos</option>
+                  <option value="10">10 minutos</option>
+                  <option value="15">15 minutos</option>
+                  <option value="20">20 minutos</option>
+                  <option value="30">30 minutos</option>
+                  <option value="45">45 minutos</option>
+                  <option value="60">1 hora</option>
+                </select>
+              </span>
+            </div>
+            <label class="switch"><input type="checkbox" id="alertsEnabled"><span class="track"></span></label>
+          </div>
           <div class="option">
             <div>
               <span class="label">Pausar automaticamente fora do expediente</span>
-              <p class="help">No intervalo e no fim do dia, pausa os requisitos seus que ainda estiverem em andamento e grava o comentário “pausa”. Se a API recusar, usa a sessão do Kanboard aberta neste navegador.</p>
+              <p class="help">No intervalo e no fim do dia, pausa seus cronômetros em andamento e grava o comentário “pausa”.</p>
             </div>
             <label class="switch"><input type="checkbox" id="autoPause"><span class="track"></span></label>
-          </div>
-          <div class="option">
-            <div>
-              <span class="label">Repetir o mesmo aviso a cada</span>
-              <p class="help">Evita notificações repetidas sobre o mesmo card.</p>
-            </div>
-            <select id="renotify" class="input input-narrow">
-              <option value="15">15 minutos</option>
-              <option value="30">30 minutos</option>
-              <option value="60">1 hora</option>
-              <option value="120">2 horas</option>
-              <option value="240">4 horas</option>
-            </select>
           </div>
 
           <details class="advanced">
@@ -162,64 +222,12 @@
         </div>
       </section>
 
-      <!-- Nova Solicitação -->
-      <section class="card" id="solicitacao">
-        <div class="card-head">
-          <h2>Nova Solicitação SCI</h2>
-          <p>Valores preenchidos automaticamente no formulário aberto pelo botão <b>Nova Solicitação SCI</b> do Kanboard.</p>
-        </div>
-        <div class="grid">
-          <div class="field">
-            <label for="reqCliente">Cliente ID</label>
-            <input id="reqCliente" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="Não definido">
-          </div>
-          <div class="field">
-            <label for="reqNome">Nome do solicitante</label>
-            <input id="reqNome" class="input" type="text" placeholder="Não definido">
-          </div>
-          <div class="field">
-            <label for="reqEmail">E-mail para retorno</label>
-            <input id="reqEmail" class="input" type="email" placeholder="Não definido">
-          </div>
-        </div>
-      </section>
-
-      <!-- Intranet -->
-      <section class="card" id="intranet">
-        <div class="card-head">
-          <h2>Intranet</h2>
-          <p>Como a extensão reage quando a sessão da Intranet expira durante a criação de uma solicitação.</p>
-        </div>
-        <div class="option">
-          <div>
-            <span class="label">Manter a sessão da Intranet ativa</span>
-            <p class="help">Um acesso discreto a cada 4 minutos evita que a sessão expire e que o login (com reCAPTCHA) apareça durante a criação de solicitações.</p>
-          </div>
-          <label class="switch"><input type="checkbox" id="intranetKeepAlive"><span class="track"></span></label>
-        </div>
-        <div class="grid">
-          <div class="field">
-            <label for="intranetUser">Usuário da Intranet <span class="help">(opcional)</span></label>
-            <input id="intranetUser" class="input" type="text" autocomplete="off" placeholder="Não definido">
-          </div>
-          <div class="field">
-            <label for="intranetPass">Senha da Intranet <span class="help">(opcional)</span></label>
-            <input id="intranetPass" class="input" type="password" autocomplete="off" placeholder="Não definida">
-          </div>
-        </div>
-        <p class="help">Com usuário e senha, a extensão resolve o reCAPTCHA e entra sozinha quando a sessão expira. Sem eles, ela só resolve o reCAPTCHA e você confirma o acesso. <b>A senha fica salva sem criptografia neste navegador</b> — preencha apenas se aceitar isso.</p>
-        <div class="row">
-          <button type="button" class="btn btn-secondary" id="testIntranet">Testar sessão</button>
-          <span class="connection" id="intranetStatus"></span>
-        </div>
-      </section>
-
       <!-- Modelos -->
       <section class="card" id="modelos">
         <div class="card-head library-head">
           <div>
             <h2 id="libraryTitle">Modelos de texto</h2>
-            <p id="libraryLead">Os padrões da equipe continuam no repositório. Edite, oculte ou crie os seus — eles ficam salvos só neste navegador.</p>
+            <p id="libraryLead">Os padrões da equipe vêm do repositório. Suas edições ficam só neste navegador.</p>
           </div>
           <button type="button" class="btn btn-primary" id="newSnippet">Novo modelo</button>
         </div>
@@ -291,7 +299,7 @@
 
 **Acessos para teste!**
 {{acessos}}</pre>
-                    <p>Variáveis como <code>{{assinatura}}</code> são trocadas na hora de inserir, com os dados do seu perfil.</p>
+                    <p>Variáveis como <code>{{assinatura}}</code> usam os dados do seu perfil.</p>
                   </div>
                 </details>
               </div>
@@ -321,23 +329,6 @@
         </div>
       </section>
 
-      <!-- Diagnóstico -->
-      <section class="card" id="diagnostico">
-        <div class="card-head">
-          <h2>Diagnóstico</h2>
-          <p>Ferramentas para conferir se tudo está funcionando.</p>
-        </div>
-        <div class="row wrap">
-          <button type="button" class="btn btn-secondary" id="checkNow">Verificar acompanhamento</button>
-          <button type="button" class="btn btn-secondary" id="testNotify">Enviar notificação de teste</button>
-          <button type="button" class="btn btn-ghost" id="clearCache">Limpar dados temporários</button>
-        </div>
-        <details class="advanced">
-          <summary>Detalhes técnicos da última verificação</summary>
-          <p class="help">O texto abaixo é o resumo da última verificação, não a resposta bruta do Kanboard. <code>sprints</code> lista as sprints lidas. <code>testCards</code> lista os cards da coluna de teste. <code>requirements</code> mostra status, designação e <code>keep</code> de cada requisito lido.</p>
-          <pre class="report" id="report">Nenhuma verificação registrada.</pre>
-        </details>
-      </section>
     </main>
   </div>
 
@@ -352,6 +343,7 @@
   </div>
 
   <script src="../shared/vendor/sweetalert2.min.js"></script>
+  <script src="../shared/crypto.js"></script>
   <script src="../shared/templates.js"></script>
   <script src="../shared/ui.js"></script>
   <script src="../shared/snippet-library.js"></script>

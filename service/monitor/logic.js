@@ -234,7 +234,7 @@ export function evaluate({ cards, myName, workTime, cfg }) {
       key: "nothing-running",
       ref: "",
       title: "Nenhum cronômetro em andamento",
-      message: "Você está em expediente e nenhum requisito seu está contando tempo. Se estiver trabalhando em um card, inicie o cronômetro.",
+      message: "Inicie o cronômetro do card em que está trabalhando.",
     });
   }
 
@@ -262,7 +262,7 @@ export function evaluate({ cards, myName, workTime, cfg }) {
         key: `idle:${card.ref}`,
         ref: card.ref,
         title: "Cronômetro parado",
-        message: `${label} está em ${card.columnName}, mas o seu cronômetro não está rodando.`,
+        message: `${label} está em ${card.columnName} sem cronômetro rodando.`,
       });
     }
     if (card.columnKind === "paused" && openMine.length > 0) {
@@ -270,7 +270,7 @@ export function evaluate({ cards, myName, workTime, cfg }) {
         key: `running-paused:${card.ref}`,
         ref: card.ref,
         title: "Card pausado com cronômetro rodando",
-        message: `${label} está em ${card.columnName}, mas o requisito "${openMine[0].subtaskTitle}" continua contando tempo.`,
+        message: `${label} está em ${card.columnName} e "${openMine[0].subtaskTitle}" continua contando tempo.`,
       });
     }
   }

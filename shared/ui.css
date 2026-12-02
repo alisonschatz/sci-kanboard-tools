@@ -146,6 +146,64 @@ kbd {
 }
 code { font-family: var(--mono); font-size: 12px; }
 
+/* Select personalizado (o <select> original fica oculto como fonte da verdade) */
+.csel { position: relative; display: block; width: 100%; }
+.csel-native {
+  position: absolute !important; width: 1px !important; height: 1px !important;
+  margin: -1px !important; padding: 0 !important; border: 0 !important;
+  opacity: 0 !important; pointer-events: none !important; overflow: hidden;
+}
+.csel-face {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 8px 11px;
+  font-size: 13px; line-height: 1.5; text-align: left;
+  color: var(--text); background: var(--surface);
+  border: 1px solid var(--border-strong); border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), background 0.15s var(--ease);
+}
+.csel-face:hover:not(:disabled) { background: var(--surface-alt); }
+.csel-face:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.csel-face:disabled { opacity: 0.55; cursor: not-allowed; }
+.csel.open .csel-face { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(56, 72, 108, 0.12); }
+.csel-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.csel-caret { display: inline-flex; flex-shrink: 0; color: var(--text-3); transition: transform 0.15s var(--ease); }
+.csel.open .csel-caret { transform: rotate(180deg); }
+.csel-list {
+  position: absolute; z-index: 60; top: calc(100% + 5px); left: 0;
+  width: max-content; min-width: 100%; max-width: 260px;
+  max-height: 234px; overflow-y: auto; margin: 0; padding: 4px; list-style: none;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  animation: cselIn 0.12s var(--ease);
+}
+.csel.up .csel-list { top: auto; bottom: calc(100% + 5px); }
+.csel-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 9px; border-radius: var(--radius-sm);
+  font-size: 13px; color: var(--text); cursor: pointer;
+}
+.csel-option:hover, .csel-option.active { background: #f1f4f9; }
+.csel-option.selected { color: var(--primary); font-weight: 600; }
+.csel-option.disabled { opacity: 0.45; cursor: not-allowed; }
+.csel-option .csel-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.csel-option .check { flex-shrink: 0; visibility: hidden; color: var(--primary); }
+.csel-option.selected .check { visibility: visible; }
+@keyframes cselIn { from { opacity: 0; transform: translateY(-3px); } }
+
+/* Dica flutuante (substitui o tooltip nativo do atributo title) */
+.ui-tip {
+  position: fixed; z-index: 100000;
+  max-width: 230px; padding: 6px 10px;
+  background: var(--text); color: #fff;
+  border-radius: 7px; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+  font-size: 12px; line-height: 1.4;
+  pointer-events: none;
+  opacity: 0; transform: translateY(2px);
+  transition: opacity 0.12s var(--ease), transform 0.12s var(--ease);
+}
+.ui-tip.show { opacity: 1; transform: none; }
+
 /* SweetAlert2 */
 .swal2-popup { font-family: var(--font) !important; border-radius: 14px !important; color: var(--text) !important; }
 .swal2-title { color: var(--text) !important; font-size: 1.2em !important; }
