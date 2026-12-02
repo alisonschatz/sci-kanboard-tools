@@ -17,10 +17,16 @@ let view = 'home';
 let profileButton = false;
 let profileLabel = '';
 
-// Motivos oferecidos ao pausar pelo popup. Escolher é opcional ("Só pausar" usa o comentário padrão).
-const PAUSE_REASONS = ['Almoço', 'Reunião', 'Fim do expediente'];
-// Pausa do expediente inteiro: o fim do expediente já pausa sozinho, não é motivo aqui.
-const DAY_PAUSE_REASONS = ['Almoço', 'Reunião'];
+// Motivos da pausa, os mesmos para um requisito e para o expediente. Escolher é
+// obrigatório; "Pausar" é o genérico e grava o comentário padrão, sem motivo.
+const PAUSE_REASONS = ['Almoço', 'Reunião', 'Intervalo', 'Fim do expediente', 'Pausar'];
+
+/** HTML dos chips de motivo, compartilhado pela pausa do card e pela do expediente. */
+function pauseReasonChips() {
+  return PAUSE_REASONS.map((r) => r === 'Pausar'
+    ? `<button type="button" class="chip chip-strong" data-reason="">${r}</button>`
+    : `<button type="button" class="chip" data-reason="${r}">${r}</button>`).join('');
+}
 
 document.addEventListener('DOMContentLoaded', init);
 
@@ -34,9 +40,7 @@ async function init() {
   $('checkNow').innerHTML = icons.refresh;
 
   const why = $('dayPauseWhy');
-  why.insertAdjacentHTML('beforeend',
-    DAY_PAUSE_REASONS.map(r => `<button type="button" class="chip" data-reason="${r}">${r}</button>`).join('')
-    + '<button type="button" class="chip chip-strong" data-reason="">Só pausar</button>');
+  why.insertAdjacentHTML('beforeend', pauseReasonChips());
   why.querySelectorAll('.chip').forEach(chip => chip.addEventListener('click', () => pauseDay(chip.dataset.reason)));
 
   const data = await chrome.storage.local.get([
@@ -345,16 +349,14 @@ function renderMonitor() {
   renderCheckedAt();
 }
 
-/** Primeiro clique no pause: abre a escolha de motivo. O motivo é opcional. */
+/** Primeiro clique no pause: abre a escolha de motivo, que é obrigatória. */
 function pauseFromList(btn) {
   const card = btn.closest('.card');
   const open = card.querySelector('.pause-why');
   if (open) { open.remove(); return; }
   const row = document.createElement('div');
   row.className = 'pause-why';
-  row.innerHTML = `<span>Motivo (opcional):</span>${
-    PAUSE_REASONS.map(r => `<button type="button" class="chip" data-reason="${r}">${r}</button>`).join('')
-  }<button type="button" class="chip chip-strong" data-reason="">Só pausar</button>`;
+  row.innerHTML = `<span>Motivo:</span>${pauseReasonChips()}`;
   row.addEventListener('click', (e) => e.stopPropagation());
   row.querySelectorAll('.chip').forEach(chip => chip.addEventListener('click', () => {
     const reason = chip.dataset.reason;
