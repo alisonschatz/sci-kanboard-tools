@@ -24,17 +24,24 @@ jobs:
       - name: Baixar o repositório
         uses: actions/checkout@v4
 
+      - name: Preparar o Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Gerar o pacote da extensão (Chrome, Edge e Firefox)
+        run: node scripts/build.mjs --universal
+
       - name: Montar a página inicial
         run: |
-          mkdir -p _site
-          cp manifest.json background.js _site/
-          cp -r shared service content popup options assets _site/
+          mkdir -p _site/assets/icons
           cp site/index.html site/privacy.html _site/
+          cp assets/icons/sci-logo.png assets/icons/icon32.png _site/assets/icons/
+          cp dist/sci-kanboard-tools-*.zip _site/sci-kanboard-tools.zip
           sed -i \
             -e 's|href="../assets/|href="assets/|g' \
             -e 's|src="../assets/|src="assets/|g' \
-            -e "s|fetch('../'|fetch('|g" \
-            _site/index.html
+            _site/index.html _site/privacy.html
 
       - name: Configurar o Pages
         uses: actions/configure-pages@v5

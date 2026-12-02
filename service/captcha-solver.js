@@ -7,6 +7,7 @@
 // content script content/recaptcha-solver.js.
 
 import "../shared/messages.js";
+import "../shared/platform.js";
 
 const Message = globalThis.SKTMessage;
 
@@ -88,7 +89,12 @@ function scheduleOffscreenClose() {
   chrome.alarms.create(ASR_CLOSE_ALARM, { delayInMinutes: 2 });
 }
 
+// A transcrição usa o documento offscreen, que só o Chrome tem. Sem ele (Firefox),
+// o login da Intranet segue o fluxo manual: a pessoa confirma o acesso na aba.
+const supported = () => globalThis.SKTPlatform.features.offscreen;
+
 export function registerCaptchaSolver() {
+  if (!supported()) return;
   chrome.alarms.onAlarm.addListener((a) => {
     if (a.name === ASR_CLOSE_ALARM) {
       chrome.offscreen.closeDocument().catch(() => { });
@@ -135,6 +141,7 @@ async function fetchAudio(href) {
  *   { solved: false, reason: 'no-captcha' | 'blocked' | 'asr-unavailable' | ... }
  */
 export async function solveRecaptchaV2(tabId, { attempts = 3 } = {}) {
+  if (!supported()) return { solved: false, reason: "unsupported" };
   const finish = (result) => {
     scheduleOffscreenClose();
     return result;

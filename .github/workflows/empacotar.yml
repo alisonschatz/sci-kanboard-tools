@@ -1,0 +1,42 @@
+name: Empacotar para a Chrome Web Store
+
+# Gera o .zip para enviar à Chrome Web Store.
+# Rode manualmente ou crie uma tag de versão (ex.: v4.7.0).
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v4
+
+      - name: Preparar o Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Conferir a versão da tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(node -p "require('./manifest.json').version")"
+          if [ "$tag" != "$version" ]; then
+            echo "A tag v$tag não bate com a versão $version do manifest.json." >&2
+            exit 1
+          fi
+
+      - name: Gerar o pacote
+        run: node scripts/build.mjs
+
+      - name: Guardar os pacotes
+        uses: actions/upload-artifact@v4
+        with:
+          name: chrome-web-store-${{ github.ref_name }}
+          path: dist/*.zip

@@ -2,6 +2,7 @@
 // com o cronômetro coerente com a coluna e com o expediente configurado.
 
 import "../../shared/messages.js";
+import "../../shared/platform.js";
 import { KANBOARD_URL, SETTINGS_KEY, getSettings } from "./config.js";
 import { TTL, clearCache, isFresh, loadCache, saveCache } from "./cache.js";
 import { fetchKanboard, getCreds, rpcOne } from "./api.js";
@@ -81,7 +82,7 @@ async function addMyPaused(items) {
 }
 
 function notify(id, title, message, ref, { snoozable = true } = {}) {
-  chrome.notifications.create(id, {
+  chrome.notifications.create(id, globalThis.SKTPlatform.notificationOptions({
     type: "basic",
     iconUrl: ICON,
     title,
@@ -90,7 +91,7 @@ function notify(id, title, message, ref, { snoozable = true } = {}) {
     requireInteraction: true,
     contextMessage: ref ? "Clique para abrir o card" : "SCI Kanboard Tools",
     buttons: snoozable ? [{ title: `Silenciar avisos por ${SNOOZE_MINUTES} min` }] : undefined,
-  });
+  }));
   chrome.storage.session.set({ [`notif:${id}`]: ref ?? "" });
 }
 

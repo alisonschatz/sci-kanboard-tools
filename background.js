@@ -6,6 +6,7 @@
  */
 
 import "./shared/messages.js";
+import "./shared/platform.js";
 import { registerSnippets, syncSnippets, refreshContextMenus, scheduleSnippetSync } from "./service/snippets.js";
 import { registerRequestAutomation } from "./service/request.js";
 import { registerMonitor, schedule as scheduleMonitor, check } from "./service/monitor/index.js";

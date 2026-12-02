@@ -226,15 +226,15 @@ export function evaluate({ cards, myName, workTime, cfg }) {
   const alerts = [];
   const toPause = [];
 
-  // Em expediente sem nenhum cronômetro meu: um único aviso geral.
+  // Em expediente sem nenhum card meu em andamento (cronômetro aberto): um único aviso geral.
   const openEntries = (card) => card.entries.filter((e) => !e.end && (e.mine || isMe(e.user, myName)));
   const nothingRunning = !cards.some((c) => openEntries(c).length > 0);
   if (workTime && nothingRunning) {
     alerts.push({
       key: "nothing-running",
       ref: "",
-      title: "Nenhum cronômetro em andamento",
-      message: "Inicie o cronômetro do card em que está trabalhando.",
+      title: "Nenhum card em andamento",
+      message: "Você está no expediente e nenhum card seu está em andamento no Kanboard.",
     });
   }
 

@@ -20,17 +20,34 @@
   </header>
 
   <section class="home" id="home" aria-label="Trabalho">
-    <div class="status-line" id="statusCard">
-      <span class="live" aria-hidden="true"></span>
-      <div class="status-text">
-        <strong id="statusTitle">Carregando…</strong>
-        <p id="statusDetail"></p>
+    <div class="status-card" id="statusCard">
+      <div class="status-line">
+        <span class="live" aria-hidden="true"></span>
+        <div class="status-text" role="status" aria-live="polite">
+          <strong id="statusTitle">Carregando…</strong>
+          <p id="statusDetail"></p>
+        </div>
+        <button type="button" class="when-btn" id="checkNow" title="Verificar agora" aria-label="Verificar agora">
+          <span id="checkedAt"></span>
+          <span class="when-icon" id="checkIcon"></span>
+        </button>
       </div>
-      <span class="when" id="checkedAt"></span>
+      <p class="status-note" id="statusNote" hidden></p>
+      <div class="status-actions" id="statusActions" hidden></div>
+      <div class="reason-picker" id="dayPauseWhy" hidden>
+        <span class="reason-label">Motivo da pausa</span>
+        <div class="chips" id="dayPauseChips"></div>
+      </div>
     </div>
-    <button type="button" class="btn btn-secondary btn-block" id="statusAction" hidden></button>
-    <div class="daypause-why" id="dayPauseWhy" hidden>
-      <span>Pausar tudo:</span>
+
+    <div class="welcome" id="welcome" hidden>
+      <p class="welcome-title">Depois de conectar, a extensão:</p>
+      <ul>
+        <li>avisa quando um cronômetro fica parado num card em andamento;</li>
+        <li>pausa seus cronômetros no intervalo e no fim do expediente;</li>
+        <li>mostra aqui os seus cards em andamento e pausados.</li>
+      </ul>
+      <p class="welcome-foot">Solicitações e modelos de texto já funcionam sem conectar.</p>
     </div>
 
     <div id="alertsBlock" hidden>
@@ -39,7 +56,7 @@
     </div>
 
     <div id="cardsBlock" hidden>
-      <h2 class="block-title">Seus cards</h2>
+      <h2 class="block-title">Seus cards <span class="block-count" id="cardsCount"></span></h2>
       <ul class="list" id="cardsList"></ul>
     </div>
   </section>
@@ -48,9 +65,9 @@
     <div class="models-body" id="snippetsBody">
       <div class="search">
         <span class="search-icon" id="searchIcon"></span>
-        <input type="search" id="search" class="input" placeholder="Buscar modelo ou atalho" autocomplete="off" aria-label="Buscar modelos">
+        <input type="search" id="search" class="input" placeholder="Buscar por nome ou atalho" autocomplete="off" aria-label="Buscar modelos">
       </div>
-      <p class="tip">Clique para copiar. No Kanboard, digite o atalho ou use o botão direito.</p>
+      <p class="tip">Clique para copiar o atalho. No Kanboard, digite o atalho no texto ou use o botão direito › Modelos.</p>
       <ul class="list" id="snippetList"></ul>
       <div class="empty" id="snippetEmpty" hidden></div>
     </div>
@@ -63,27 +80,33 @@
     </footer>
   </section>
 
-  <section class="request" id="request" hidden aria-label="Solicitação">
-    <p class="lead">Escolha o backlog da solicitação.</p>
-    <div class="projects">
-      <button type="button" class="project" data-backlog="43">
-        <strong>RHNet</strong>
-        <span>Backlog do RHNet</span>
+  <section class="request" id="request" hidden aria-label="Nova solicitação">
+    <p class="lead">O formulário abre no Kanboard, já no backlog escolhido. Ao enviar, a solicitação é registrada na Intranet.</p>
+    <div class="projects" role="list">
+      <button type="button" class="project" data-backlog="43" role="listitem">
+        <span class="project-text">
+          <strong>RHNet <span class="tag info project-last" hidden>Último usado</span></strong>
+          <span>Backlog do RHNet</span>
+        </span>
+        <span class="project-go" aria-hidden="true"></span>
       </button>
-      <button type="button" class="project" data-backlog="216">
-        <strong>SCI Web</strong>
-        <span>Backlog do SCI Web</span>
+      <button type="button" class="project" data-backlog="216" role="listitem">
+        <span class="project-text">
+          <strong>SCI Web <span class="tag info project-last" hidden>Último usado</span></strong>
+          <span>Backlog do SCI Web</span>
+        </span>
+        <span class="project-go" aria-hidden="true"></span>
       </button>
     </div>
+    <p class="request-hint" id="requestHint" hidden></p>
   </section>
 
   <footer class="dock" id="dock">
-    <button type="button" class="btn btn-primary" id="newRequest" title="Abrir uma nova Solicitação SCI na Intranet">Nova solicitação</button>
-    <button type="button" class="btn btn-secondary" id="openModels">Modelos</button>
-    <button type="button" class="btn btn-ghost btn-sm dock-quiet" id="snoozeBtn" hidden></button>
-    <button type="button" class="icon-btn" id="checkNow" title="Verificar agora" aria-label="Verificar agora"></button>
+    <button type="button" class="btn btn-primary" id="newRequest" title="Criar uma Solicitação SCI pelo Kanboard">Nova solicitação</button>
+    <button type="button" class="btn btn-secondary" id="openModels" title="Copiar o atalho de um modelo de texto">Modelos</button>
   </footer>
 
+  <script src="../shared/platform.js"></script>
   <script src="../shared/ui.js"></script>
   <script src="../shared/templates.js"></script>
   <script src="../shared/snippet-library.js"></script>

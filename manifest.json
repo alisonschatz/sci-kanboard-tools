@@ -4,12 +4,12 @@
   "short_name": "SCI Kanboard",
   "version": "4.6.0",
   "description": "Acompanha seus cards no Kanboard, abre Solicitação SCI e insere modelos de texto.",
+  "minimum_chrome_version": "116",
   "permissions": [
     "storage",
     "alarms",
     "contextMenus",
     "scripting",
-    "tabs",
     "notifications",
     "offscreen",
     "webNavigation"
@@ -22,11 +22,16 @@
   ],
   "background": {
     "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ],
     "type": "module"
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
+      "matches": [
+        "<all_urls>"
+      ],
       "js": [
         "shared/messages.js",
         "shared/templates.js",
@@ -37,7 +42,9 @@
       "all_frames": false
     },
     {
-      "matches": ["https://kanboard.sci.com.br/*"],
+      "matches": [
+        "https://kanboard.sci.com.br/*"
+      ],
       "js": [
         "shared/messages.js",
         "shared/vendor/sweetalert2.min.js",
@@ -83,5 +90,11 @@
     "32": "assets/icons/icon32.png",
     "48": "assets/icons/icon48.png",
     "128": "assets/icons/icon128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "kanboard-tools@sci.com.br",
+      "strict_min_version": "128.0"
+    }
   }
 }

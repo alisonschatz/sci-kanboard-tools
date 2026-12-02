@@ -31,11 +31,22 @@
     </nav>
 
     <main class="content">
+      <!-- Acesso aos sites: o Firefox deixa a pessoa negar ou revogar -->
+      <section class="card perm-card" id="permCard" hidden>
+        <div class="card-head with-switch">
+          <div>
+            <h2>Acesso aos sites desativado</h2>
+            <p>Sem esse acesso, a extensão não lê seus cards no Kanboard, não cria solicitações na Intranet e os atalhos de modelo não funcionam nas páginas.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="grantAccess">Permitir acesso</button>
+        </div>
+      </section>
+
       <!-- Primeiros passos: aparece enquanto falta configurar algo essencial -->
       <section class="card setup-card" id="setup" hidden>
         <div class="card-head">
           <h2>Primeiros passos</h2>
-          <p>Conclua os passos abaixo para começar a usar.</p>
+          <p id="setupLead">Faltam alguns dados para a extensão funcionar por completo.</p>
         </div>
         <ol class="setup-list" id="setupList"></ol>
       </section>
@@ -44,7 +55,7 @@
       <section class="card" id="perfil">
         <div class="card-head">
           <h2>Perfil</h2>
-          <p>Usado na assinatura dos modelos de texto.</p>
+          <p>Seu nome, cargo e setor entram na assinatura dos modelos de texto.</p>
         </div>
         <div class="grid">
           <div class="field">
@@ -74,22 +85,22 @@
       <section class="card" id="solicitacao">
         <div class="card-head">
           <h2>Solicitações SCI</h2>
-          <p>Crie Solicitações SCI na Intranet direto do Kanboard. Os dados abaixo preenchem o formulário.</p>
+          <p>Crie Solicitações SCI na Intranet sem sair do Kanboard. Estes dados já vêm preenchidos no formulário, e você pode trocar na hora.</p>
         </div>
 
         <h3>Dados da solicitação</h3>
         <div class="grid">
           <div class="field">
             <label for="reqCliente">Cliente ID</label>
-            <input id="reqCliente" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="Não definido">
+            <input id="reqCliente" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="Ex.: 12345">
           </div>
           <div class="field">
             <label for="reqNome">Nome do solicitante</label>
-            <input id="reqNome" class="input" type="text" placeholder="Não definido">
+            <input id="reqNome" class="input" type="text" placeholder="Nome completo">
           </div>
           <div class="field">
             <label for="reqEmail">E-mail para retorno</label>
-            <input id="reqEmail" class="input" type="email" placeholder="Não definido">
+            <input id="reqEmail" class="input" type="email" placeholder="nome@empresa.com.br">
           </div>
         </div>
 
@@ -97,21 +108,21 @@
         <div class="option">
           <div>
             <span class="label">Manter a sessão da Intranet ativa</span>
-            <p class="help">Com a sessão ativa, a solicitação é criada sem abrir abas.</p>
+            <p class="help">A solicitação é criada em segundo plano, sem abrir abas da Intranet.</p>
           </div>
           <label class="switch"><input type="checkbox" id="intranetKeepAlive"><span class="track"></span></label>
         </div>
         <div class="grid">
           <div class="field">
             <label for="intranetUser">Usuário da Intranet <span class="help">(opcional)</span></label>
-            <input id="intranetUser" class="input" type="text" autocomplete="off" placeholder="Não definido">
+            <input id="intranetUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário da Intranet">
           </div>
           <div class="field">
             <label for="intranetPass">Senha da Intranet <span class="help">(opcional)</span></label>
             <input id="intranetPass" class="input" type="password" autocomplete="off" placeholder="Não definida">
           </div>
         </div>
-        <p class="help">Com usuário e senha salvos, a extensão entra sozinha quando a sessão expira.</p>
+        <p class="help">Com usuário e senha salvos, a extensão entra sozinha quando a sessão expira. A senha fica criptografada neste navegador.</p>
         <div class="row">
           <button type="button" class="btn btn-secondary" id="testIntranet">Testar sessão</button>
           <span class="connection" id="intranetStatus"></span>
@@ -134,7 +145,7 @@
             <input id="kbToken" class="input" type="password" autocomplete="off" placeholder="Cole o token aqui">
           </div>
         </div>
-        <p class="help">No Kanboard, gere o token em <b>Meu perfil › API</b>.</p>
+        <p class="help">No Kanboard, gere o token em <b>Meu perfil › API</b>. <a href="https://kanboard.sci.com.br" target="_blank" rel="noopener">Abrir o Kanboard</a></p>
         <div class="row">
           <button type="button" class="btn btn-secondary" id="testKb">Testar conexão</button>
           <span class="connection" id="kbStatus"></span>
@@ -146,9 +157,9 @@
         <div class="card-head with-switch">
           <div>
             <h2>Acompanhamento</h2>
-            <p>Vigia seus cronômetros e pausa os que ficarem rodando fora do expediente.</p>
+            <p>Avisa quando um cronômetro fica parado e pausa os que ficam rodando fora do expediente.</p>
           </div>
-          <label class="switch" title="Ativar acompanhamento">
+          <label class="switch" title="Ligar ou desligar o acompanhamento">
             <input type="checkbox" id="monitorEnabled"><span class="track"></span>
           </label>
         </div>
@@ -177,6 +188,7 @@
             <div class="sprint-chips" id="sprintChips"></div>
             <div class="row">
               <button type="button" class="btn btn-secondary" id="loadSprints">Buscar minhas sprints</button>
+              <span class="help" id="loadSprintsHint" hidden>Conecte a conta do Kanboard para buscar as sprints.</span>
             </div>
             <div class="sprint-list" id="sprintList" hidden></div>
             <input type="hidden" id="sprintIds">
@@ -343,6 +355,7 @@
   </div>
 
   <script src="../shared/vendor/sweetalert2.min.js"></script>
+  <script src="../shared/platform.js"></script>
   <script src="../shared/crypto.js"></script>
   <script src="../shared/templates.js"></script>
   <script src="../shared/ui.js"></script>

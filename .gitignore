@@ -1,3 +1,7 @@
 # Testes temporários (modelo Vosk extraído, scripts E2E)
 .tmp-e2e/
 .tmp-*.mjs
+
+# Pacotes gerados por scripts/build.mjs
+dist/
+node_modules/

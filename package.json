@@ -1,0 +1,12 @@
+{
+  "name": "sci-kanboard-tools",
+  "private": true,
+  "description": "Extensão do Kanboard da SCI para Chrome e Edge, compatível com o Firefox.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

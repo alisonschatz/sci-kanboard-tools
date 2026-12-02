@@ -488,14 +488,14 @@
         <div class="header">
           <div>
             <h2 id="title">Nova Solicitação SCI</h2>
-            <p>Os dados serão registrados na Intranet da SCI.</p>
+            <p>Ao criar, a solicitação é registrada na Intranet da SCI.</p>
           </div>
           <button type="button" class="icon-btn" id="close" aria-label="Fechar">${ICON_CLOSE}</button>
         </div>
         <form id="form" class="body" novalidate>
-          <p class="section-title">Backlog</p>
+          <p class="section-title">Destino</p>
           <div class="choices">
-            ${choice('sistemaId', 'Onde criar')}
+            ${choice('sistemaId', 'Backlog')}
           </div>
 
           <p class="section-title">Solicitante</p>
@@ -504,13 +504,13 @@
             ${lockable('nomeSolicitante', 'Nome do solicitante', 'text', 'Nome completo')}
             ${lockable('emailParaRetorno', 'E-mail para retorno', 'email', 'nome@empresa.com.br')}
           </div>
-          <div class="choices">
-            ${choice('tipoSolicitacao', 'Tipo de solicitação')}
-          </div>
           <p class="hint-line">Cliente, solicitante e e-mail ficam salvos para as próximas solicitações.</p>
 
           <p class="section-title">Solicitação</p>
-          <div class="grid">
+          <div class="choices">
+            ${choice('tipoSolicitacao', 'Tipo')}
+          </div>
+          <div class="grid grid-gap">
             <div class="field full">
               <label for="titulo">Título <span class="req">*</span><span class="count" id="tituloCount"></span></label>
               <input id="titulo" type="text" maxlength="${MAX_TITULO}" placeholder="Resumo objetivo da solicitação" autocomplete="off">
@@ -557,6 +557,7 @@
     .section-title:first-child { margin-top: 0; }
     .hint-line { margin: 8px 0 0; font-size: 11.5px; color: #8a96ad; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+    .grid-gap { margin-top: 14px; }
     .choices { display: flex; flex-direction: column; gap: 14px; }
     .grid + .choices { margin-top: 12px; }
     .field { min-width: 0; }

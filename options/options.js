@@ -119,8 +119,25 @@ async function init() {
   libraryApi = await initLibrary({ $, Dialog, Toast, relativeTime: UI.relativeTime, send, Message });
   bindEvents();
   setupNav();
+  renderPermissions();
   renderSprintChips();
   renderChecklist();
+}
+
+// ── Acesso aos sites ─────────────────────────────────────────────────────
+// No Chrome é concedido na instalação. No Firefox a pessoa pode negar ou
+// revogar em about:addons, então a página mostra o pedido quando falta.
+async function renderPermissions() {
+  const missing = await SKTPlatform.missingOrigins();
+  $('permCard').hidden = missing.length === 0;
+}
+
+function grantAccess() {
+  // Sem await antes do pedido: o navegador só aceita dentro do clique.
+  SKTPlatform.requestOrigins().then((granted) => {
+    renderPermissions();
+    if (granted) Toast.fire({ icon: 'success', title: 'Acesso aos sites permitido' });
+  }).catch(() => Toast.fire({ icon: 'error', title: 'O navegador não liberou o acesso aos sites.' }));
 }
 
 // ── Primeiros passos (onboarding) ────────────────────────────────────────
@@ -142,8 +159,17 @@ const SETUP_STEPS = [
 
 function renderChecklist() {
   const pending = SETUP_STEPS.filter((s) => !s.done());
+  document.querySelectorAll('.nav a').forEach((a) => {
+    const step = SETUP_STEPS.find((s) => `#${s.anchor}` === a.getAttribute('href'));
+    a.classList.toggle('pending', !!step && !step.done());
+  });
+  const hasAccount = !!$('kbUser').value.trim() && !!secrets.kbToken.resolve().value;
+  $('loadSprints').disabled = !hasAccount;
+  $('loadSprintsHint').hidden = hasAccount;
   $('setup').hidden = pending.length === 0;
   if (!pending.length) return;
+  const done = SETUP_STEPS.length - pending.length;
+  $('setupLead').textContent = `${done} de ${SETUP_STEPS.length} concluídos. Os dados ficam salvos só neste navegador.`;
   $('setupList').innerHTML = SETUP_STEPS.map((s, i) => `
     <li class="setup-step ${s.done() ? 'done' : ''}">
       <span class="setup-mark">${s.done() ? '✓' : i + 1}</span>
@@ -151,10 +177,12 @@ function renderChecklist() {
         <strong>${s.title}</strong>
         <span>${s.desc}</span>
       </div>
-      ${s.done() ? '' : `<button type="button" class="btn btn-ghost btn-sm setup-go" data-anchor="${s.anchor}">Configurar</button>`}
+      ${s.done() ? '<span class="tag success">Pronto</span>' : `<button type="button" class="btn btn-secondary btn-sm setup-go" data-anchor="${s.anchor}">Preencher</button>`}
     </li>`).join('');
   $('setupList').querySelectorAll('.setup-go').forEach((btn) => btn.addEventListener('click', () => {
-    document.getElementById(btn.dataset.anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const section = document.getElementById(btn.dataset.anchor);
+    section?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => section?.querySelector('input:not([type=hidden]):not([type=checkbox]), select, button')?.focus({ preventScroll: true }), 400);
   }));
 }
 
@@ -254,6 +282,7 @@ async function load() {
   updateSavebar();
   if (secrets.kbToken.hasSaved()) setConnection('ok', 'Token salvo');
   else setConnection('', 'Nenhuma conta conectada');
+  renderChecklist();
 }
 
 function setRenotify(minutes) {
@@ -305,6 +334,9 @@ function bindEvents() {
   $('testKb').addEventListener('click', testConnection);
   $('testIntranet').addEventListener('click', testIntranet);
   $('loadSprints').addEventListener('click', loadSprints);
+  $('grantAccess').addEventListener('click', grantAccess);
+  chrome.permissions?.onRemoved?.addListener(renderPermissions);
+  chrome.permissions?.onAdded?.addListener(renderPermissions);
   window.addEventListener('beforeunload', (e) => {
     if (isDirty() || libraryApi.isDirty()) e.preventDefault();
   });
@@ -325,7 +357,7 @@ function onChange(e) {
   }
   if (e.target.id === 'monitorEnabled') updateDependentState();
   if (e.target.id === 'alertsEnabled') updateAlertsState();
-  if (['kbUser', 'kbToken'].includes(e.target.id)) setConnection('', 'Teste a conexão após alterar os dados');
+  if (['kbUser', 'kbToken'].includes(e.target.id)) setConnection('', 'Salve e teste a conexão para confirmar.');
   renderChecklist();
   updateSavebar();
 }
@@ -429,8 +461,10 @@ function setConnection(kind, text) {
 async function loadSprints() {
   const btn = $('loadSprints');
   btn.disabled = true;
+  btn.textContent = 'Buscando…';
   const r = await send({ action: Message.monitorProjects });
   btn.disabled = false;
+  btn.textContent = 'Buscar minhas sprints';
   if (!r?.ok) {
     Toast.fire({ icon: 'error', title: r?.error || 'Não foi possível listar as sprints.' });
     return;
@@ -440,13 +474,14 @@ async function loadSprints() {
   renderSprintList();
   renderSprintChips();
   if (!r.projects.length) Toast.fire({ icon: 'info', title: 'Nenhuma sprint ativa encontrada na sua conta.' });
+  else Toast.fire({ icon: 'success', title: `${r.projects.length} ${r.projects.length === 1 ? 'sprint encontrada' : 'sprints encontradas'}. Marque as que você acompanha.` });
 }
 
 async function testConnection() {
   const user = $('kbUser').value.trim();
   const token = secrets.kbToken.resolve().value;
   if (!user || !token) {
-    setConnection('error', 'Informe o usuário e o token da API.');
+    setConnection('error', 'Preencha o usuário e o token da API para testar.');
     return;
   }
   const btn = $('testKb');
@@ -484,6 +519,10 @@ async function testIntranet() {
     return;
   }
   const hasCreds = $('intranetUser').value.trim() && secrets.intranetPass.resolve().value;
+  if (!SKTPlatform.features.offscreen) {
+    setIntranetStatus('error', 'Sessão expirada. Na próxima solicitação, a aba da Intranet abre para você entrar.');
+    return;
+  }
   setIntranetStatus('error', hasCreds
     ? 'Sessão expirada. Na próxima solicitação, a extensão resolve o reCAPTCHA e entra sozinha.'
     : 'Sessão expirada. Na próxima solicitação, a extensão resolve o reCAPTCHA; sem usuário e senha salvos, você confirma o acesso.');
