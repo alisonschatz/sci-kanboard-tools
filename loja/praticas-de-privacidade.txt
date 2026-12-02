@@ -1,0 +1,39 @@
+PRÁTICAS DE PRIVACIDADE — CHROME WEB STORE
+Cole cada bloco no campo de mesmo nome.
+
+=== Descrição do único propósito ===
+SCI Kanboard Tools é uma ferramenta interna da equipe SCI com um único propósito: apoiar o trabalho no Kanboard da empresa (kanboard.sci.com.br). Para isso, ela insere modelos de texto padronizados em campos de texto a partir de atalhos (ex.: ":abrir", ":aprovar"), acompanha o cronômetro dos cards da pessoa, com avisos e pausa fora do expediente, e cria a Solicitação SCI na Intranet da empresa (www.s1991.com.br) a partir de um formulário no próprio Kanboard.
+
+=== Justificativa de storage ===
+Guarda no navegador da pessoa (chrome.storage): perfil (nome, cargo e setor usados na assinatura dos modelos); configurações do expediente e das sprints acompanhadas; modelos da equipe sincronizados e os modelos editados ou criados pela pessoa; contagem de uso dos modelos; dados fixos da Solicitação SCI (cliente, solicitante, e-mail); e o usuário e token da API do Kanboard e o usuário e senha da Intranet, com token e senha criptografados. Nada disso é enviado ao desenvolvedor ou a terceiros.
+
+=== Justificativa de alarms ===
+Agenda tarefas em segundo plano: verificar os cronômetros dos cards no Kanboard (a cada minuto, só com o acompanhamento ligado), atualizar os modelos da equipe (a cada 30 minutos), manter a sessão da Intranet ativa (a cada 4 minutos, se a pessoa ligar essa opção) e fechar o documento offscreen depois de usado.
+
+=== Justificativa de contextMenus ===
+Mostra o menu "SCI Kanboard Tools" no botão direito dos campos de texto, com a lista de modelos, para inserir um modelo sem digitar o atalho.
+
+=== Justificativa de scripting ===
+Injeta scripts da própria extensão em dois momentos acionados pela pessoa: (1) ao usar um modelo interativo, abre na página o formulário que monta o texto do modelo; (2) ao criar uma Solicitação SCI, preenche o formulário de login e o formulário de solicitação da Intranet da empresa (www.s1991.com.br), na aba aberta pela extensão.
+
+=== Justificativa de notifications ===
+Avisa a pessoa sobre o cronômetro dos seus cards no Kanboard: quando um card está em andamento sem cronômetro rodando ou quando um card pausado continua contando tempo. Ao clicar na notificação, o card abre no Kanboard. As notificações só são exibidas com o acompanhamento ligado e podem ser silenciadas pelo menu da extensão.
+
+=== Justificativa de offscreen ===
+Ao criar uma Solicitação SCI, a extensão entra na Intranet da empresa. Quando a sessão expira, a tela de login exibe uma verificação de acesso por áudio. O documento offscreen transcreve esse áudio localmente, com um modelo de reconhecimento de voz incluído no pacote, executado em um worker. Nenhum áudio ou texto é enviado a servidores externos. O documento é fechado logo após o uso.
+
+=== Justificativa de webNavigation ===
+Usada apenas na aba da Intranet da empresa, durante o login automático da Solicitação SCI: localiza os quadros (iframes) da verificação de acesso na página de login para que a extensão interaja com eles. A extensão não lê nem registra o histórico de navegação.
+
+=== Justificativa de Permissão do host ===
+- Todos os sites (<all_urls>): os atalhos e o menu de modelos funcionam em qualquer campo de texto onde a pessoa escreve cards, comentários e respostas. O script só observa os campos de texto em que a pessoa digita um atalho; não lê nem envia o conteúdo das páginas.
+- kanboard.sci.com.br: ler os cards e o cronômetro da pessoa pela API do Kanboard, pausar cronômetros e mostrar o formulário de Solicitação SCI no quadro.
+- www.s1991.com.br: Intranet da empresa, onde a Solicitação SCI é registrada e a sessão é mantida.
+- raw.githubusercontent.com: baixar o arquivo de modelos da equipe (snippets.yml), que contém só texto.
+- www.google.com/recaptcha e www.recaptcha.net: verificação de acesso exibida na tela de login da Intranet.
+
+=== Uso de dados (caixas de seleção) ===
+Marcar:
+- Informações de autenticação: token do Kanboard e senha da Intranet, guardados criptografados no navegador e usados só para acessar esses sistemas.
+- Informações de identificação pessoal: nome e e-mail enviados na Solicitação SCI para a Intranet da empresa.
+Marcar as três declarações: não vende dados a terceiros; não usa dados para fins não relacionados ao propósito; não usa dados para avaliar crédito ou conceder empréstimos.
