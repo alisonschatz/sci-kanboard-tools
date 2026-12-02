@@ -4,16 +4,26 @@
 import "../../shared/messages.js";
 import { KANBOARD_URL, SETTINGS_KEY, getSettings } from "./config.js";
 import { TTL, clearCache, isFresh, loadCache, saveCache } from "./cache.js";
-import { fetchKanboard, getCreds, rpc, rpcOne } from "./api.js";
-import { boardCandidates, loadCardEntries } from "./kanboard.js";
-import { evaluate, isLoginPage, isMe, isWorkTime, parseConfirmForm, parseSubtasks } from "./logic.js";
+import { fetchKanboard, getCreds, rpcOne } from "./api.js";
+import {
+  PAUSE_COMMENT,
+  loadCardEntries,
+  readAccount,
+  notePause,
+  openTimerIds,
+  readBoard,
+  selectedSprint,
+  stopSubtaskTimers,
+} from "./kanboard.js";
+import { evaluate, isLoginPage, isMe, isWorkTime, parseConfirmForm, parseSubtasks, samePerson } from "./logic.js";
 
 const Message = globalThis.SKTMessage;
 
 const ALARM = "monitorTick";
 const ICON = chrome.runtime.getURL("assets/icons/icon128.png");
-const PAUSE_COMMENT = "pausa";
 const SNOOZE_MINUTES = 60;
+
+let inflight = null;
 
 export const STATUS_KEY = "monitorStatus";
 const REPORT_KEY = "monitorReport";
@@ -85,39 +95,6 @@ async function publish(status, report) {
   await setBadge(status);
 }
 
-// ── Kanboard (sessão do navegador, usada só para pausar) ────────────────────
-
-async function getHtml(path) {
-  const res = await fetchKanboard(`${KANBOARD_URL}${path}`, { credentials: "include" });
-  const html = await res.text();
-  if (isLoginPage(res.url, html)) throw new Error("login");
-  return html;
-}
-
-async function pauseSubtask(href, result) {
-  const modal = await fetchKanboard(`${KANBOARD_URL}${href}`, {
-    credentials: "include",
-    headers: { "X-Requested-With": "XMLHttpRequest" },
-  });
-  const html = await modal.text();
-  const form = parseConfirmForm(html, PAUSE_COMMENT);
-  if (!form) {
-    result.note = "Formulário de confirmação da pausa não encontrado";
-    return false;
-  }
-  const res = await fetchKanboard(new URL(form.action || href, KANBOARD_URL).href, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      "X-Requested-With": "XMLHttpRequest",
-    },
-    body: form.params.toString(),
-  });
-  result.httpStatus = res.status;
-  return res.ok;
-}
-
 const DAY_SHORT = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
 function scheduleText(cfg) {
@@ -131,35 +108,66 @@ function scheduleText(cfg) {
 
 const errorText = (e) => String(e?.message ?? e);
 
+/** Uma leitura lenta não apaga a última lista boa. O popup deixa de piscar o erro a cada minuto. */
+async function keepIfSlow(e, status) {
+  if (!/demorou demais|Failed to fetch|NetworkError/i.test(errorText(e))) return false;
+  const { [STATUS_KEY]: prev } = await chrome.storage.local.get(STATUS_KEY);
+  if (!prev || !["working", "off"].includes(prev.state)) return false;
+  if (Date.now() - (prev.at || 0) > TTL.offHoursIdle) return false;
+  status.state = prev.state;
+  status.cards = prev.cards ?? [];
+  status.alerts = prev.alerts ?? [];
+  status.schedule = prev.schedule;
+  status.workTime = prev.workTime;
+  status.me = prev.me;
+  status.error = "";
+  return true;
+}
+
 async function apiFailure(e, status, cfg) {
+  if (await keepIfSlow(e, status)) return;
   status.state = "error";
   if (e?.message === "token-invalido") {
     status.error = "O Kanboard recusou seu usuário ou token da API. Atualize-os nas Configurações.";
     if (await shouldNotify("token", cfg))
       notify("token", "Acesso ao Kanboard recusado", status.error, "", { snoozable: false });
-  } else if (/Failed to fetch|NetworkError/i.test(errorText(e))) {
-    status.error = "Não foi possível conectar ao Kanboard. Verifique sua conexão ou a VPN.";
+  } else if (/Failed to fetch|NetworkError|demorou demais/i.test(errorText(e))) {
+    status.error = /demorou demais/i.test(errorText(e))
+      ? errorText(e)
+      : "Não foi possível conectar ao Kanboard. Verifique sua conexão ou a VPN.";
   } else {
     status.error = errorText(e);
   }
+  const { [STATUS_KEY]: prev } = await chrome.storage.local.get(STATUS_KEY);
+  if (prev?.cards?.length) status.cards = prev.cards;
 }
 
 /**
  * Executa uma verificação. force = ignora o cache (botão "Verificar agora").
  * Retorna o status publicado para o popup.
  */
-export async function check({ force = false } = {}) {
+export function check({ force = false } = {}) {
+  if (inflight) return inflight;
   const status = { state: "idle", alerts: [], cards: [] };
   const report = { at: new Date().toLocaleString("pt-BR"), force };
-  try {
-    await runCheck(status, report, force);
-  } catch (e) {
-    status.state = "error";
-    status.error = errorText(e);
-    report.error = errorText(e);
-  }
-  await publish(status, report);
-  return status;
+  inflight = (async () => {
+    try {
+      await runCheck(status, report, force);
+    } catch (e) {
+      report.error = errorText(e);
+      if (!(await keepIfSlow(e, status))) {
+        status.state = "error";
+        status.error = errorText(e);
+        const { [STATUS_KEY]: prev } = await chrome.storage.local.get(STATUS_KEY);
+        if (prev?.cards?.length) status.cards = prev.cards;
+      }
+    }
+    await publish(status, report);
+    return status;
+  })().finally(() => {
+    inflight = null;
+  });
+  return inflight;
 }
 
 async function runCheck(status, report, force) {
@@ -176,8 +184,23 @@ async function runCheck(status, report, force) {
   }
 
   const cache = await loadCache();
+  if (cache.scope !== "mine-v9") {
+    cache.boards = {};
+    cache.tracking = {};
+    cache.myOpen = [];
+    cache.spent = {};
+    cache.board = null;
+    cache.scope = "mine-v9";
+  }
   const stats = { hits: 0, fetched: 0 };
   report.cache = stats;
+
+  const sprintId = selectedSprint(cfg.sprintIds);
+  report.sprint = sprintId;
+  if (!sprintId) {
+    status.state = "choose-sprint";
+    return;
+  }
 
   const workTime = isWorkTime(new Date(), cfg);
   status.schedule = { source: "manual", reason: scheduleText(cfg) };
@@ -194,63 +217,53 @@ async function runCheck(status, report, force) {
     return;
   }
 
-  // 1) Usuário e sprints
+  // 1) Usuário. Uma chamada, guardada por um dia.
   let me = cache.me;
-  let sprintIds = cfg.sprintIds.split(/[\s,;]+/).filter((x) => /^\d+$/.test(x));
   try {
-    if (force || !isFresh(me?.at, TTL.me)) {
+    if (!isFresh(me?.at, TTL.me) || me?.v !== 2) {
       const user = await rpcOne(creds, "getMe", {}, stats);
-      me = cache.me = { at: Date.now(), id: String(user.id), name: user.name, username: user.username };
+      me = cache.me = { at: Date.now(), v: 2, ...readAccount(user) };
     } else stats.hits += 1;
-    if (!sprintIds.length) {
-      if (force || !isFresh(cache.sprints?.at, TTL.sprints)) {
-        const projects = await rpcOne(creds, "getMyProjects", {}, stats);
-        cache.sprints = {
-          at: Date.now(),
-          ids: projects.filter((p) => String(p.is_active) === "1").map((p) => String(p.id)),
-        };
-      } else stats.hits += 1;
-      sprintIds = cache.sprints.ids;
-    }
   } catch (e) {
     await apiFailure(e, status, cfg);
     return;
   }
-  const myName = cfg.myName || me.name;
+  const aliases = [cfg.myName, me.name, me.username, me.email, creds.user].filter(Boolean);
+  const myName = aliases[0] || "";
   status.me = myName;
-  report.sprints = sprintIds;
+  report.user = { id: me.id, name: me.name || "", username: me.username || creds.user || "" };
 
-  // 2) Quadros: só guarda cards das colunas acompanhadas
-  report.sprintErrors = {};
+  // 2) O quadro de uma sprint. Descrições não são guardadas.
+  let snapshot;
   try {
-    const stale = sprintIds.filter((sid) => force || !isFresh(cache.boards[sid]?.at, TTL.board));
-    if (stale.length) {
-      const boards = await rpc(
-        creds,
-        stale.map((sid) => ({ method: "getBoard", params: { project_id: Number(sid) } })),
-        stats,
-      );
-      stale.forEach((sid, i) => {
-        if (boards[i].error) report.sprintErrors[sid] = boards[i].error;
-        else cache.boards[sid] = { at: Date.now(), cards: boardCandidates(boards[i].result, cfg) };
-      });
+    const fresh = !force && cache.board?.sprintId === sprintId && isFresh(cache.board?.at, TTL.board);
+    if (fresh) {
+      stats.hits += 1;
+      snapshot = { columns: cache.board.columns, cards: cache.board.cards };
+    } else {
+      const board = await rpcOne(creds, "getBoard", { project_id: Number(sprintId) }, stats);
+      if (!Array.isArray(board)) throw new Error(`O Kanboard não devolveu o quadro da sprint ${sprintId}.`);
+      snapshot = readBoard(board, cfg);
+      cache.board = { at: Date.now(), sprintId, columns: snapshot.columns, cards: snapshot.cards };
     }
-    stats.hits += sprintIds.length - stale.length;
   } catch (e) {
     await apiFailure(e, status, cfg);
     return;
   }
-  for (const sid of Object.keys(cache.boards)) if (!sprintIds.includes(sid)) delete cache.boards[sid];
-  const candidates = sprintIds.flatMap((sid) =>
-    (cache.boards[sid]?.cards ?? []).map((c) => ({ ...c, projectId: sid, ref: `${sid}/${c.taskId}` })),
-  );
+  report.columns = snapshot.columns;
+  report.testCards = snapshot.cards
+    .filter((card) => /teste/i.test(card.columnName ?? ""))
+    .map((card) => ({ taskId: card.taskId, title: card.title, column: card.columnName }));
+  report.columnCards = snapshot.cards.length;
+  const candidates = snapshot.cards.map((c) => ({ ...c, projectId: sprintId, ref: `${sprintId}/${c.taskId}` }));
+  const watched = candidates.filter((card) => card.columnKind === "working" || /teste/i.test(card.columnName ?? ""));
+  report.watched = watched.length;
 
   // 3) Cronômetros dos cards
   const loadEntries = async (list) => {
-    const map = await loadCardEntries({
-      creds, cards: list, me, myName, spentCache: cache.spent, spentTtl: TTL.spent, stats,
-    });
-    for (const c of list) cache.tracking[c.taskId] = { at: Date.now(), entries: map.get(c.taskId) };
+    const map = await loadCardEntries({ creds, cards: list, me, myName, aliases, stats });
+    report.requirements = [...(report.requirements ?? []), ...(map.seen ?? [])];
+    for (const c of list) cache.tracking[c.taskId] = { at: Date.now(), entries: map.get(c.taskId) ?? [] };
   };
   let cards, alerts, toPause;
   try {
@@ -259,28 +272,23 @@ async function runCheck(status, report, force) {
       const ttl = cache.myOpen.includes(c.taskId) ? 0 : TTL.tracking;
       return force || !cached || !isFresh(cached.at, ttl);
     };
-    const stale = candidates.filter(needs);
-    await loadEntries(stale);
-    stats.hits += candidates.length - stale.length;
+    const stale = watched.filter(needs);
+    try {
+      await loadEntries(stale);
+    } catch (e) {
+      report.requirements = [...(report.requirements ?? []), { error: errorText(e) }];
+    }
+    stats.hits += watched.length - stale.length;
     const staleIds = new Set(stale.map((c) => c.taskId));
-    cards = candidates.map((c) => ({
+    cards = watched.map((c) => ({
       ...c,
-      entries: cache.tracking[c.taskId].entries,
+      entries: cache.tracking[c.taskId]?.entries ?? [],
       fromCache: !staleIds.has(c.taskId),
     }));
 
     ({ alerts, toPause } = evaluate({ cards, myName, workTime, cfg }));
-
-    // Antes de avisar ou pausar, confirma com dados atualizados.
-    if ((alerts.length || toPause.length) && cards.some((c) => c.fromCache)) {
-      const cached = cards.filter((c) => c.fromCache);
-      await loadEntries(cached);
-      for (const c of cached) {
-        c.entries = cache.tracking[c.taskId].entries;
-        c.fromCache = false;
-      }
-      ({ alerts, toPause } = evaluate({ cards, myName, workTime, cfg }));
-    }
+    await fillTestPages({ cards, me, myName, aliases, cache, report });
+    ({ alerts, toPause } = evaluate({ cards, myName, workTime, cfg }));
   } catch (e) {
     await apiFailure(e, status, cfg);
     return;
@@ -288,15 +296,14 @@ async function runCheck(status, report, force) {
 
   const ids = new Set(candidates.map((c) => c.taskId));
   for (const id of Object.keys(cache.tracking)) if (!ids.has(id)) delete cache.tracking[id];
-  cache.myOpen = cards.filter((c) => c.entries.some((e) => !e.end && isMe(e.user, myName))).map((c) => c.taskId);
+  cache.myOpen = cards.filter((c) => c.entries.some((e) => !e.end && e.mine)).map((c) => c.taskId);
   cache.lastScan = Date.now();
   await saveCache(cache);
 
   status.alerts = alerts.map(({ key, ref, title, message }) => ({ key, ref, title, message }));
   status.cards = cards
     .map((c) => {
-      const running = c.entries.filter((e) => !e.end && isMe(e.user, myName));
-      const latest = c.entries.reduce((a, b) => (b.start > (a?.start ?? 0) ? b : a), null);
+      const running = c.entries.filter((e) => !e.end && e.mine);
       return {
         ref: c.ref,
         taskId: c.taskId,
@@ -305,11 +312,12 @@ async function runCheck(status, report, force) {
         kind: c.columnKind,
         running: running.length > 0,
         subtask: running[0]?.subtaskTitle ?? "",
-        mine: running.length > 0 || Boolean(latest && isMe(latest.user, myName)),
+        mine: running.length > 0,
       };
     })
     .filter((c) => c.mine);
   report.alerts = status.alerts.map((a) => a.message);
+  report.inProgress = status.cards.length;
   report.toPause = toPause.map((p) => p.title);
 
   const muted = await isSnoozed();
@@ -322,52 +330,296 @@ async function runCheck(status, report, force) {
     return;
   }
 
-  // Fora do expediente: pausa pela interface web (exige a sessão do Kanboard no navegador).
+  await pauseOffHours({ cfg, creds, me, toPause, cache, status, report });
+}
+
+/** A API às vezes não manda o texto "Teste em andamento". A página do card em EM TESTE manda. */
+async function fillTestPages({ cards, me, myName, aliases = [], cache, report }) {
+  const who = myName || me?.name || me?.username || "";
+  const pending = cards.filter((card) => /teste/i.test(card.columnName ?? "") && !card.entries.some((e) => !e.end && e.mine));
+  for (const card of pending.slice(0, 5)) {
+    let html;
+    try {
+      html = await getHtml(`/sprint/${card.projectId}/solicitacao/${card.taskId}`);
+    } catch (e) {
+      report.requirements = [...(report.requirements ?? []), { taskId: card.taskId, page: e.message === "login" ? "sem sessão" : errorText(e) }];
+      continue;
+    }
+    const rows = parseSubtasks(html).filter((row) => row.running && rowIsMine(row, me, who, aliases));
+    report.requirements = [
+      ...(report.requirements ?? []),
+      ...parseSubtasks(html).filter((row) => row.running || /teste/i.test(card.columnName)).slice(0, 8).map((row) => ({
+        taskId: card.taskId,
+        page: true,
+        status: row.status || row.statusLabel || row.statusClass,
+        name: row.assignee,
+        keep: row.running && rowIsMine(row, me, who, aliases),
+      })),
+    ];
+    if (!rows.length) continue;
+    card.entries = rows.map((row) => ({
+      user: row.assignee || who || "eu",
+      subtaskId: row.id,
+      subtaskTitle: row.title,
+      start: Date.now(),
+      end: 0,
+      mine: true,
+    }));
+    cache.tracking[card.taskId] = { at: Date.now(), entries: card.entries };
+  }
+}
+
+const rowIsMine = (row, me, myName, aliases = []) => {
+  if (row.userId && String(row.userId) === String(me?.id ?? "") && me?.id) return true;
+  const names = [me?.name, me?.username, me?.email, myName, ...aliases];
+  return samePerson(row.assignee, names) || samePerson(row.text, names);
+};
+
+async function getHtml(path) {
+  const res = await fetchKanboard(`${KANBOARD_URL}${path}`, { credentials: "include" });
+  const html = await res.text();
+  if (isLoginPage(res.url, html)) throw new Error("login");
+  if (!res.ok) throw new Error(`O Kanboard respondeu com erro ${res.status}.`);
+  return html;
+}
+
+/** Envia o formulário "Pausar" do card com o comentário que o Kanboard SCI pede. */
+async function submitPause(href) {
+  const url = new URL(href, `${KANBOARD_URL}/`);
+  const modal = await fetchKanboard(url.href, {
+    credentials: "include",
+    headers: { "X-Requested-With": "XMLHttpRequest" },
+  });
+  const html = await modal.text();
+  if (isLoginPage(modal.url, html)) {
+    return { ok: false, error: "Abra o Kanboard neste navegador e entre na sua conta para pausar." };
+  }
+  const form = parseConfirmForm(html, PAUSE_COMMENT);
+  if (!form) return { ok: false, error: "Formulário de confirmação da pausa não encontrado." };
+  if (!form.commentField) {
+    form.params.set("comment", PAUSE_COMMENT);
+    form.params.set("comentario", PAUSE_COMMENT);
+  }
+  const res = await fetchKanboard(new URL(form.action || url.href, `${KANBOARD_URL}/`).href, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    body: form.params.toString(),
+  });
+  const body = await res.text();
+  if (isLoginPage(res.url, body)) {
+    return { ok: false, error: "Abra o Kanboard neste navegador e entre na sua conta para pausar." };
+  }
+  if (!res.ok) return { ok: false, error: `O Kanboard respondeu com erro ${res.status}.` };
+  return { ok: true };
+}
+
+/** Pausa pela página do card quando a API não encerra o cronômetro. */
+async function pauseOnPage(projectId, taskId, subtaskIds) {
+  let html;
+  try {
+    html = await getHtml(`/sprint/${projectId}/solicitacao/${taskId}`);
+  } catch (e) {
+    const error = e.message === "login"
+      ? "Abra o Kanboard neste navegador e entre na sua conta para pausar."
+      : errorText(e);
+    return { ok: false, stoppedIds: [], error };
+  }
+  const pausable = parseSubtasks(html).filter((s) => s.pauseHref);
+  const wanted = new Set((subtaskIds ?? []).map(String).filter(Boolean));
+  let targets = pausable.filter((s) => wanted.has(s.id));
+  const running = pausable.filter((s) => s.running);
+  if (!targets.length && running.length === 1) targets = running;
+  if (!targets.length && pausable.length === 1) targets = pausable;
+  if (!targets.length) {
+    return { ok: false, stoppedIds: [], error: "Não encontrei o botão Pausar do seu requisito neste card." };
+  }
+  for (const sub of targets) {
+    const result = await submitPause(sub.pauseHref);
+    if (!result.ok) return { ok: false, stoppedIds: [], error: result.error };
+  }
+  const matched = targets.some((sub) => wanted.has(sub.id));
+  return { ok: true, stoppedIds: matched ? targets.map((sub) => sub.id) : [...wanted], error: "" };
+}
+
+/**
+ * Encerra o cronômetro pela API e grava o comentário "pausa".
+ * Se a API recusar, confirma a pausa no formulário do card, que também leva o comentário.
+ */
+async function pauseTargets(creds, me, targets) {
+  const ids = [...new Set(targets.map((item) => String(item.subtaskId)).filter(Boolean))];
+  let api = [];
+  let apiError = "";
+  try {
+    api = await stopSubtaskTimers(creds, me.id, ids);
+  } catch (e) {
+    apiError = errorText(e);
+  }
+  const okIds = new Set(api.filter((item) => item.ok).map((item) => item.id));
+  const pending = new Map();
+  for (const item of targets) {
+    if (item.subtaskId && okIds.has(String(item.subtaskId))) continue;
+    const [projectId, taskId] = String(item.ref).split("/");
+    if (!pending.has(item.ref)) pending.set(item.ref, { projectId, taskId, ids: [] });
+    if (item.subtaskId) pending.get(item.ref).ids.push(String(item.subtaskId));
+  }
+  let pageError = "";
+  for (const group of pending.values()) {
+    const page = await pauseOnPage(group.projectId, group.taskId, group.ids);
+    if (page.ok) for (const id of page.stoppedIds) okIds.add(String(id));
+    else pageError = page.error;
+  }
+  const noted = new Set();
+  for (const item of targets) {
+    if (!okIds.has(String(item.subtaskId)) || noted.has(item.taskId)) continue;
+    if (!api.some((row) => row.id === String(item.subtaskId) && row.ok)) continue;
+    noted.add(item.taskId);
+    await notePause(creds, item.taskId, me.id, PAUSE_COMMENT);
+  }
+  const error = okIds.size ? "" : pageError || apiError || "O Kanboard não pausou o cronômetro.";
+  return { okIds, error };
+}
+
+/** Fora do expediente, pausa os requisitos seus que ainda estão em andamento. */
+async function pauseOffHours({ cfg, creds, me, toPause, cache, status, report }) {
+  if (!toPause.length) return;
   const paused = [];
   report.pauseResults = [];
-  for (const p of toPause) {
-    const card = cards.find((c) => c.ref === p.ref);
-    const label = `${p.title} – ${p.subtaskTitle}`;
-    const result = { card: p.ref, wanted: p.subtaskTitle };
-    report.pauseResults.push(result);
-
-    let subtask;
-    if (cfg.autoPause) {
-      try {
-        const pageHtml = await getHtml(`/sprint/${card.projectId}/solicitacao/${p.taskId}`);
-        const running = parseSubtasks(pageHtml).filter((s) => s.running && s.pauseHref);
-        subtask = running.find((s) => s.title === p.subtaskTitle) ?? (running.length === 1 ? running[0] : undefined);
-      } catch (e) {
-        result.note = e.message === "login" ? "Sessão do Kanboard não está aberta no navegador" : errorText(e);
+  let okIds = new Set();
+  if (cfg.autoPause) {
+    const result = await pauseTargets(creds, me, toPause);
+    okIds = result.okIds;
+    if (result.error) report.pauseError = result.error;
+  }
+  const now = Date.now();
+  for (const item of toPause) {
+    const label = `${item.title} – ${item.subtaskTitle}`;
+    const ok = okIds.has(String(item.subtaskId));
+    report.pauseResults.push({ card: item.ref, subtask: item.subtaskId, ok });
+    if (ok) {
+      paused.push({ ref: item.ref, title: label });
+      const tracked = cache.tracking[item.taskId];
+      if (tracked?.entries) {
+        for (const entry of tracked.entries) if (String(entry.subtaskId) === String(item.subtaskId)) entry.end = now;
       }
-    }
-
-    if (subtask && (await pauseSubtask(subtask.pauseHref, result))) {
-      paused.push({ ref: p.ref, title: label });
-      delete cache.tracking[p.taskId];
-      await saveCache(cache);
-    } else if (await shouldNotify(`offhours:${p.ref}`, cfg)) {
+    } else if (await shouldNotify(`offhours:${item.ref}`, cfg)) {
       notify(
-        `offhours:${p.ref}`,
+        `offhours:${item.ref}`,
         "Pause o cronômetro",
         `Você está fora do expediente e ${label} continua contando tempo.`,
-        p.ref,
+        item.ref,
         { snoozable: false },
       );
     }
   }
   if (paused.length) {
+    cache.myOpen = cache.myOpen.filter((id) =>
+      (cache.tracking[id]?.entries ?? []).some((entry) => !entry.end && entry.subtaskId),
+    );
+    await saveCache(cache);
     const { [PAUSED_KEY]: before = [] } = await chrome.storage.local.get(PAUSED_KEY);
     await chrome.storage.local.set({ [PAUSED_KEY]: [...before, ...paused] });
     notify(
       `paused:${Date.now()}`,
       paused.length === 1 ? "Cronômetro pausado" : "Cronômetros pausados",
-      `Pausado automaticamente por estar fora do expediente:\n${paused.map((p) => p.title).join("\n")}`,
+      `Pausado automaticamente por estar fora do expediente:\n${paused.map((item) => item.title).join("\n")}`,
       paused[0].ref,
       { snoozable: false },
     );
-    for (const c of status.cards) if (paused.some((p) => p.ref === c.ref)) c.running = false;
+    for (const card of status.cards) {
+      const pending = toPause.some((item) => item.ref === card.ref && !okIds.has(String(item.subtaskId)));
+      if (!pending && paused.some((item) => item.ref === card.ref)) card.running = false;
+    }
   }
+}
+
+/** Pausa o cronômetro de um card a partir do menu da extensão. */
+export async function pauseCard(ref) {
+  const creds = await getCreds();
+  if (!creds) return { ok: false, error: "Conta do Kanboard não conectada." };
+  const taskId = String(ref ?? "").split("/")[1];
+  if (!taskId) return { ok: false, error: "Card inválido." };
+
+  const cache = await loadCache();
+  const cfg = await getSettings();
+  let me = cache.me;
+  if (!me?.id) {
+    try {
+      const user = await rpcOne(creds, "getMe", {});
+      me = cache.me = { at: Date.now(), v: 2, ...readAccount(user) };
+      await saveCache(cache);
+    } catch (e) {
+      return { ok: false, error: errorText(e) };
+    }
+  }
+  const myName = cfg.myName || me.name || me.username || "";
+  let ids = (cache.tracking[taskId]?.entries ?? [])
+    .filter((entry) => !entry.end && entry.subtaskId && (entry.mine || isMe(entry.user, myName)))
+    .map((entry) => entry.subtaskId);
+  if (!ids.length) {
+    try {
+      ids = await openTimerIds(creds, taskId, me.id);
+    } catch (e) {
+      return { ok: false, error: errorText(e) };
+    }
+  }
+  if (!ids.length) {
+    const [projectId] = String(ref).split("/");
+    const page = await pauseOnPage(projectId, taskId, []);
+    if (!page.ok) return { ok: false, error: page.error || "Nenhum requisito seu está em andamento neste card." };
+    const tracked = cache.tracking[taskId];
+    if (tracked?.entries) {
+      const now = Date.now();
+      for (const entry of tracked.entries) if (entry.mine) entry.end = now;
+      cache.myOpen = cache.myOpen.filter((id) => id !== taskId);
+      await saveCache(cache);
+    }
+    const stored = await chrome.storage.local.get([STATUS_KEY, REPORT_KEY]);
+    const current = stored[STATUS_KEY];
+    if (current?.cards) {
+      for (const card of current.cards) {
+        if (card.ref !== ref) continue;
+        card.running = false;
+        card.subtask = "";
+      }
+      await publish(current, stored[REPORT_KEY] ?? {});
+    }
+    return { ok: true, stopped: page.stoppedIds.filter(Boolean).length || 1 };
+  }
+
+  const targets = ids.map((id) => ({ ref, taskId, subtaskId: id }));
+  const { okIds, error } = await pauseTargets(creds, me, targets);
+  if (!okIds.size) return { ok: false, error };
+
+  const now = Date.now();
+  const tracked = cache.tracking[taskId];
+  if (tracked?.entries) {
+    for (const entry of tracked.entries) if (okIds.has(String(entry.subtaskId))) entry.end = now;
+    const still = tracked.entries.some((entry) => !entry.end && entry.subtaskId && (entry.mine || isMe(entry.user, myName)));
+    cache.myOpen = still
+      ? [...new Set([...cache.myOpen, taskId])]
+      : cache.myOpen.filter((id) => id !== taskId);
+    await saveCache(cache);
+  }
+
+  const stored = await chrome.storage.local.get([STATUS_KEY, REPORT_KEY]);
+  const current = stored[STATUS_KEY];
+  if (current?.cards) {
+    const stillOpen = (tracked?.entries ?? []).some(
+      (entry) => !entry.end && entry.subtaskId && (entry.mine || isMe(entry.user, myName)),
+    );
+    const allStopped = ids.every((id) => okIds.has(String(id)));
+    for (const card of current.cards) {
+      if (card.ref !== ref || stillOpen || !allStopped) continue;
+      card.running = false;
+      card.subtask = "";
+    }
+    await publish(current, stored[REPORT_KEY] ?? {});
+  }
+  return { ok: true, stopped: okIds.size };
 }
 
 /** Na volta ao expediente, lembra o que foi pausado automaticamente. */
@@ -384,13 +636,31 @@ async function resumeReminder() {
   );
 }
 
+/** Lista as sprints ativas para o seletor das configurações. Não roda na verificação. */
+export async function listProjects() {
+  const creds = await getCreds();
+  if (!creds) return { ok: false, error: "Informe o usuário e o token da API e salve." };
+  try {
+    const projects = await rpcOne(creds, "getMyProjects", {});
+    const list = (Array.isArray(projects) ? projects : [])
+      .filter((p) => String(p.is_active) === "1" || p.is_active === true)
+      .map((p) => ({ id: String(p.id), name: p.name || `Sprint ${p.id}` }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt"));
+    return { ok: true, projects: list };
+  } catch (e) {
+    if (e.message === "token-invalido") return { ok: false, error: "Usuário ou token recusado pelo Kanboard." };
+    return { ok: false, error: errorText(e) };
+  }
+}
+
 /** Valida usuário e token (botão "Testar conexão"). */
 export async function testConnection(candidate) {
   const creds = candidate?.user && candidate?.token ? candidate : await getCreds();
   if (!creds) return { ok: false, error: "Informe o usuário e o token da API." };
   try {
     const u = await rpcOne(creds, "getMe", {});
-    return { ok: true, name: u.name, username: u.username };
+    const account = readAccount(u);
+    return { ok: true, name: account.name, username: account.username };
   } catch (e) {
     if (e.message === "token-invalido") return { ok: false, error: "Usuário ou token recusado pelo Kanboard." };
     if (/Failed to fetch|NetworkError/i.test(errorText(e)))
@@ -458,8 +728,14 @@ export function registerMonitor() {
       case Message.monitorTest:
         testConnection(msg.creds).then(sendResponse);
         return true;
+      case Message.monitorProjects:
+        listProjects().then(sendResponse);
+        return true;
       case Message.monitorReset:
         resetMonitor().then(() => sendResponse(true));
+        return true;
+      case Message.monitorPause:
+        pauseCard(msg.ref).then(sendResponse, (e) => sendResponse({ ok: false, error: errorText(e) }));
         return true;
       case Message.monitorSnooze:
         snooze(msg.minutes).then(async (until) => {

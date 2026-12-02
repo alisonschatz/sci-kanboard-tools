@@ -9,7 +9,7 @@ Extensão de Chrome e Edge (Manifest V3) para o Kanboard da SCI. Insere modelos 
 3. Em **Carregar sem compactação**, selecione esta pasta.
 4. Na página de configurações que abrir, preencha o perfil e o token da API do Kanboard (*Meu perfil › API*).
 
-Em desenvolvimento, os modelos vêm de `assets/data/snippets.yml`.
+Em desenvolvimento, os padrões da equipe vêm de `assets/data/snippets.yml`. Em **Configurações › Modelos de texto** cada pessoa edita, oculta ou cria os seus. Isso fica salvo só no navegador; atualizar os padrões não apaga essas alterações.
 
 ## Pastas
 

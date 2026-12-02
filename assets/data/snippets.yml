@@ -1,3 +1,4 @@
+# Padrões da equipe. Cada pessoa edita, oculta ou cria modelos nas configurações da extensão.
 snippets:
   - trigger: ":abrir"
     name: "Abertura de Solicitação"

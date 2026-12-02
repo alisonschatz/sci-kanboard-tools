@@ -2,7 +2,7 @@
 
 import { KANBOARD_URL as BASE } from "./config.js";
 
-const CHUNK = 40; // chamadas por envio em lote
+const CHUNK = 40; // várias chamadas num único envio: cada ida ao Kanboard custa vários segundos
 const REQUEST_TIMEOUT_MS = 20000;
 
 /** fetch com limite. Sem isso, uma VPN ou o Kanboard parado deixam o popup girando para sempre. */

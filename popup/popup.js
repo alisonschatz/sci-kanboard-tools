@@ -6,6 +6,8 @@ const KANBOARD_URL = 'https://kanboard.sci.com.br';
 const DEFAULT_BACKLOG = '43';
 const $ = (id) => document.getElementById(id);
 
+let catalog = [];
+let library = null;
 let snippets = [];
 let usage = {};
 let monitorStatus = null;
@@ -21,13 +23,17 @@ async function init() {
   $('openOptions').innerHTML = icons.settings;
   $('newRequest').innerHTML = `${icons.plus}<span>Solicitação</span>`;
   $('searchIcon').innerHTML = icons.search;
-  $('syncNow').innerHTML = `${icons.refresh}<span>Atualizar</span>`;
+  $('syncNow').innerHTML = icons.refresh;
+  $('syncNow').title = 'Atualizar padrões da equipe';
+  $('syncNow').setAttribute('aria-label', 'Atualizar padrões da equipe');
   $('checkNow').innerHTML = icons.refresh;
 
   const data = await chrome.storage.local.get([
-    'userInfo', 'teamSnippets', 'usageStats', 'syncStatus', 'lastSync', 'monitorStatus'
+    'userInfo', 'teamSnippets', 'snippetLibrary', 'usageStats', 'syncStatus', 'lastSync', 'monitorStatus'
   ]);
-  snippets = data.teamSnippets || [];
+  catalog = data.teamSnippets || [];
+  library = data.snippetLibrary || null;
+  publishSnippets();
   usage = data.usageStats || {};
   syncInfo = { status: data.syncStatus, lastSync: data.lastSync };
   monitorStatus = data.monitorStatus || null;
@@ -46,6 +52,7 @@ function bindEvents() {
   document.querySelectorAll('.project').forEach(btn => {
     btn.addEventListener('click', () => openBacklog(btn.dataset.backlog));
   });
+  $('manageModels').addEventListener('click', () => openOptions('modelos'));
   $('search').addEventListener('input', renderSnippets);
   $('search').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') $('snippetList').querySelector('.snippet')?.click();
@@ -59,7 +66,12 @@ function bindEvents() {
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (changes.teamSnippets) { snippets = changes.teamSnippets.newValue || []; renderSnippets(); }
+    if (changes.teamSnippets) catalog = changes.teamSnippets.newValue || [];
+    if (changes.snippetLibrary) library = changes.snippetLibrary.newValue || null;
+    if (changes.teamSnippets || changes.snippetLibrary) {
+      publishSnippets();
+      if (view === 'models') renderSnippets();
+    }
     if (changes.usageStats) usage = changes.usageStats.newValue || {};
     if (changes.syncStatus || changes.lastSync) {
       chrome.storage.local.get(['syncStatus', 'lastSync']).then(d => {
@@ -70,6 +82,10 @@ function bindEvents() {
     if (changes.monitorStatus) { monitorStatus = changes.monitorStatus.newValue; renderMonitor(); }
     if (changes.userInfo) renderProfile(changes.userInfo.newValue);
   });
+}
+
+function publishSnippets() {
+  snippets = globalThis.SCILibrary ? SCILibrary.resolve(catalog, library) : catalog;
 }
 
 function openOptions(section) {
@@ -107,7 +123,8 @@ function renderProfile(info) {
 function paintSubtitle() {
   const line = $('profileLine');
   if (view === 'models') {
-    line.textContent = 'Clique para copiar o atalho';
+    const count = snippets.length;
+    line.textContent = count ? `${count} ${count === 1 ? 'modelo' : 'modelos'}` : 'Nenhum modelo';
     return;
   }
   if (view === 'request') {
@@ -134,10 +151,11 @@ async function openBacklog(id) {
 function renderSnippets() {
   const list = $('snippetList');
   const empty = $('snippetEmpty');
-  const query = $('search').value.trim().toLowerCase();
+  const fold = (value) => String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const query = fold($('search').value.trim());
 
   const filtered = snippets
-    .filter(s => !query || (s.name || '').toLowerCase().includes(query) || (s.trigger || '').toLowerCase().includes(query))
+    .filter(s => !query || fold(s.name).includes(query) || fold(s.trigger).includes(query))
     .sort((a, b) => (usage[b.trigger] || 0) - (usage[a.trigger] || 0));
 
   list.innerHTML = '';
@@ -146,23 +164,29 @@ function renderSnippets() {
     empty.hidden = false;
     empty.innerHTML = snippets.length
       ? `<strong>Nenhum resultado</strong>Nenhum modelo corresponde a “${escapeHtml(query)}”.`
-      : '<strong>Nenhum modelo carregado</strong>Clique em Atualizar para baixar os modelos.';
+      : '<strong>Nenhum modelo ainda</strong>Atualize os padrões da equipe ou crie o seu.<div class="empty-action"><button type="button" class="btn btn-secondary btn-sm" id="emptyCreate">Criar modelo</button></div>';
+    empty.querySelector('#emptyCreate')?.addEventListener('click', () => openOptions('modelos'));
     return;
   }
 
   empty.hidden = true;
   list.hidden = false;
   filtered.forEach(item => {
-    const guided = item.interactive === true;
+    const guided = item.interactive === true
+      && globalThis.SCIUtils
+      && SCIUtils.extractEditableFields(item.replace || '').length > 0;
     const li = document.createElement('li');
     li.className = 'snippet';
     li.tabIndex = 0;
     li.title = guided
       ? `${item.name} · abre um formulário para preencher. Clique para copiar o atalho.`
       : `${item.name} · insere o texto direto. Clique para copiar o atalho.`;
+    const badge = item.source && item.source !== 'team'
+      ? '<span class="mini-tag">meu</span>'
+      : item.customized ? '<span class="mini-tag edited">editado</span>' : '';
     li.innerHTML = `
       <span class="snippet-icon ${guided ? '' : 'plain'}">${guided ? icons.form : icons.text}</span>
-      <span class="snippet-name">${escapeHtml(item.name || item.trigger)}</span>
+      <span class="snippet-name"><span class="snippet-label">${escapeHtml(item.name || item.trigger)}</span>${badge}</span>
       <span class="snippet-trigger">${escapeHtml(item.trigger)}</span>`;
     const copy = () => copyTrigger(li, item.trigger);
     li.addEventListener('click', copy);
@@ -202,7 +226,7 @@ function renderSync() {
   } else if (!lastSync) {
     setFooterStatus(el, $('syncText'), 'busy', 'Baixando modelos…');
   } else {
-    setFooterStatus(el, $('syncText'), 'ok', `${snippets.length} modelos · atualizados ${relativeTime(lastSync)}`);
+    setFooterStatus(el, $('syncText'), 'ok', `Padrões atualizados ${relativeTime(lastSync)}`);
     el.title = `Última atualização: ${new Date(lastSync).toLocaleString('pt-BR')}`;
   }
 }
@@ -227,6 +251,7 @@ const STATES = {
   disabled: { cls: '', title: 'Acompanhamento desativado' },
   'not-configured': { cls: 'setup', title: 'Conecte o Kanboard' },
   error: { cls: 'error', title: 'Não foi possível verificar' },
+  'choose-sprint': { cls: 'setup', title: 'Escolha a sprint' },
   idle: { cls: '', title: 'Aguardando a primeira verificação' }
 };
 
@@ -241,6 +266,7 @@ function renderMonitor() {
     disabled: 'Ative nas configurações para receber avisos.',
     'not-configured': 'Informe usuário e token da API para acompanhar seus cards.',
     error: s.error || 'Erro inesperado.',
+    'choose-sprint': 'Informe o número da sprint. O endereço do quadro contém /sprint/10412/.',
     idle: 'A verificação acontece a cada minuto.'
   };
   $('statusDetail').textContent = ['working', 'off'].includes(s.state)
@@ -248,12 +274,12 @@ function renderMonitor() {
     : details[s.state] || '';
 
   const action = $('statusAction');
-  action.hidden = !['disabled', 'not-configured', 'error'].includes(s.state);
-  action.textContent = s.state === 'not-configured' ? 'Conectar ao Kanboard' : 'Abrir configurações';
-  action.onclick = () => openOptions(s.state === 'disabled' ? 'cronometro' : 'kanboard');
+  action.hidden = !['disabled', 'not-configured', 'choose-sprint', 'error'].includes(s.state);
+  action.textContent = s.state === 'not-configured' ? 'Conectar ao Kanboard' : s.state === 'choose-sprint' ? 'Escolher sprint' : 'Abrir configurações';
+  action.onclick = () => openOptions(s.state === 'not-configured' || s.state === 'error' ? 'kanboard' : 'cronometro');
 
-  const active = ['working', 'off'].includes(s.state);
-  const alerts = active ? (s.alerts || []) : [];
+  const live = ['working', 'off'].includes(s.state);
+  const alerts = live ? (s.alerts || []) : [];
   $('alertsBlock').hidden = alerts.length === 0;
   $('alertsList').innerHTML = alerts.map(a => `
     <li class="alert ${a.ref ? 'link' : ''}" data-ref="${escapeHtml(a.ref || '')}">
@@ -263,7 +289,7 @@ function renderMonitor() {
   $('alertsList').querySelectorAll('.alert.link').forEach(el => el.addEventListener('click', () => openCard(el.dataset.ref)));
 
   const cards = s.cards || [];
-  $('cardsBlock').hidden = !active;
+  $('cardsBlock').hidden = !(live || (s.state === 'error' && cards.length));
   const list = $('cardsList');
   list.innerHTML = cards.length
     ? cards.map(c => `
@@ -273,13 +299,31 @@ function renderMonitor() {
           <span class="card-title">#${escapeHtml(c.taskId)} ${escapeHtml(c.title)}</span>
           <span class="card-meta">${escapeHtml(c.column)} · ${c.running ? `contando tempo${c.subtask ? ' em ' + escapeHtml(c.subtask) : ''}` : 'parado'}</span>
         </span>
+        ${c.running ? `<button type="button" class="icon-btn card-pause" title="Pausar este requisito" aria-label="Pausar requisito">${icons.pause}</button>` : ''}
         ${icons.external}
       </li>`).join('')
     : '<li class="card-empty">Nenhum card seu em andamento.</li>';
   list.querySelectorAll('.card').forEach(el => el.addEventListener('click', () => openCard(el.dataset.ref)));
+  list.querySelectorAll('.card-pause').forEach(btn => btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    pauseFromList(btn);
+  }));
 
   renderSnooze(s);
   renderCheckedAt();
+}
+
+async function pauseFromList(btn) {
+  const card = btn.closest('.card');
+  const meta = card.querySelector('.card-meta');
+  const previous = meta.textContent;
+  btn.disabled = true;
+  meta.textContent = 'Pausando…';
+  const res = await send({ action: Message.monitorPause, ref: card.dataset.ref });
+  if (res?.ok) return;
+  btn.disabled = false;
+  meta.textContent = res?.error || 'Não foi possível pausar.';
+  setTimeout(() => { if (card.isConnected) meta.textContent = previous; }, 4000);
 }
 
 function renderSnooze(s) {

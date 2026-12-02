@@ -56,6 +56,7 @@ body {
   border-top: 1px solid var(--border);
   background: var(--surface);
 }
+.footer-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 
 .status {
   display: inline-flex;
@@ -112,7 +113,20 @@ body {
   color: var(--primary);
 }
 .snippet-icon.plain { background: #eef1f6; color: var(--text-2); }
-.snippet-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.snippet-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.snippet-label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-tag {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.mini-tag.edited { background: var(--warning-soft); color: var(--warning); }
 .snippet-trigger {
   display: inline-flex;
   align-items: center;
@@ -146,6 +160,7 @@ body {
   border-radius: var(--radius-lg);
 }
 .empty strong { display: block; color: var(--text); margin-bottom: 2px; }
+.empty-action { margin-top: 10px; }
 
 .status-line {
   display: grid;
@@ -201,6 +216,8 @@ body {
 .card.running { box-shadow: inset 3px 0 0 var(--success); }
 .card-state { display: flex; color: var(--text-3); }
 .card.running .card-state { color: var(--success); }
+.card-pause { flex-shrink: 0; color: var(--text-2); }
+.card-pause:hover:not(:disabled) { color: var(--warning); background: var(--warning-soft); }
 .card-body { flex: 1; min-width: 0; }
 .card-title { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-meta { display: block; font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

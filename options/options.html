@@ -115,11 +115,22 @@
             </div>
           </div>
 
+          <h3>Sprint</h3>
+          <div class="field">
+            <label for="sprintIds">Sprint em acompanhamento</label>
+            <input id="sprintIds" class="input" type="text" inputmode="numeric" placeholder="Ex.: 10412" autocomplete="off">
+            <span class="help">Só esta sprint é consultada. O número está no endereço do quadro, em /sprint/10412/. Sem sprint, a extensão não chama o Kanboard.</span>
+            <div class="row wrap">
+              <button type="button" class="btn btn-secondary" id="loadSprints">Carregar minhas sprints</button>
+              <select id="sprintPick" class="input" hidden></select>
+            </div>
+          </div>
+
           <h3>Avisos e pausa</h3>
           <div class="option">
             <div>
               <span class="label">Pausar automaticamente fora do expediente</span>
-              <p class="help">No intervalo e no fim do dia, pausa os requisitos que ainda estiverem com o seu cronômetro rodando. Requer o Kanboard aberto (logado) neste navegador.</p>
+              <p class="help">No intervalo e no fim do dia, pausa os requisitos seus que ainda estiverem em andamento e grava o comentário “pausa”. Se a API recusar, usa a sessão do Kanboard aberta neste navegador.</p>
             </div>
             <label class="switch"><input type="checkbox" id="autoPause"><span class="track"></span></label>
           </div>
@@ -140,11 +151,6 @@
           <details class="advanced">
             <summary>Opções avançadas</summary>
             <div class="grid">
-              <div class="field">
-                <label for="sprintIds">Sprints acompanhadas</label>
-                <input id="sprintIds" class="input" type="text" placeholder="Todas as minhas sprints">
-                <span class="help">Números separados por vírgula, como aparecem no endereço do quadro.</span>
-              </div>
               <div class="field">
                 <label for="myName">Meu nome no Kanboard</label>
                 <input id="myName" class="input" type="text" placeholder="Detectado automaticamente">
@@ -179,17 +185,108 @@
 
       <!-- Modelos -->
       <section class="card" id="modelos">
-        <div class="card-head">
-          <h2>Modelos de texto</h2>
-          <p>A lista é atualizada automaticamente a cada 30 minutos.</p>
+        <div class="card-head library-head">
+          <div>
+            <h2 id="libraryTitle">Modelos de texto</h2>
+            <p id="libraryLead">Os padrões da equipe continuam no repositório. Edite, oculte ou crie os seus — eles ficam salvos só neste navegador.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="newSnippet">Novo modelo</button>
         </div>
-        <div class="row between">
-          <span class="connection" id="syncInfo"></span>
-          <button type="button" class="btn btn-secondary" id="syncNow">Atualizar agora</button>
-        </div>
-        <div class="row between">
-          <span class="help">Os atalhos mais usados aparecem em destaque no menu da extensão.</span>
-          <button type="button" class="btn btn-ghost" id="resetUsage">Zerar estatísticas de uso</button>
+
+        <div id="library">
+          <div id="libraryList">
+            <div class="library-toolbar">
+              <input id="librarySearch" class="input" type="search" placeholder="Buscar por nome ou atalho" autocomplete="off" aria-label="Buscar modelos">
+              <div class="filters" id="libraryFilters" role="tablist" aria-label="Filtrar modelos"></div>
+            </div>
+            <div id="libraryRows"></div>
+            <div class="library-foot">
+              <span class="connection" id="syncInfo"></span>
+              <div class="library-foot-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="resetUsage">Zerar estatísticas</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="syncNow">Atualizar padrões</button>
+              </div>
+            </div>
+          </div>
+
+          <form id="libraryEditor" hidden autocomplete="off">
+            <p class="callout" id="editorNote"></p>
+            <div class="editor-layout">
+              <div class="editor-main">
+                <div class="grid">
+                  <div class="field" id="wrapName">
+                    <label for="snipName">Nome</label>
+                    <input id="snipName" class="input" type="text" maxlength="80" placeholder="Ex.: Retorno ao cliente" autocomplete="off">
+                  </div>
+                  <div class="field" id="wrapTrigger">
+                    <label for="snipTrigger">Atalho</label>
+                    <input id="snipTrigger" class="input mono" type="text" maxlength="32" placeholder=":atalho" spellcheck="false" autocomplete="off">
+                    <span class="help" id="triggerHint">Letras e números, sem espaço. Ex.: :retorno</span>
+                  </div>
+                </div>
+
+                <label class="option editor-option">
+                  <span>
+                    <span class="label">Abrir formulário ao usar</span>
+                    <span class="help" id="interactiveHelp">Os campos detectados viram um formulário. Sem campos, o texto entra direto.</span>
+                  </span>
+                  <span class="switch"><input type="checkbox" id="snipInteractive"><span class="track"></span></span>
+                </label>
+
+                <div class="field" id="wrapBody">
+                  <label for="snipBody">Texto</label>
+                  <textarea id="snipBody" class="input template-input" rows="16" spellcheck="true"></textarea>
+                </div>
+
+                <div class="var-row">
+                  <span class="help">Inserir</span>
+                  <button type="button" class="var-chip" data-insert="{{assinatura}}">assinatura</button>
+                  <button type="button" class="var-chip" data-insert="{{current_date}}">data</button>
+                  <button type="button" class="var-chip" data-insert="{{user_name}}">nome</button>
+                  <button type="button" class="var-chip" data-insert="{{user_role}}">cargo</button>
+                  <button type="button" class="var-chip" data-insert="{{user_sector}}">setor</button>
+                  <button type="button" class="var-chip" data-insert="{{acessos}}">acessos</button>
+                </div>
+
+                <details class="advanced">
+                  <summary>Como o texto vira formulário</summary>
+                  <div class="syntax-help">
+                    <p>Com o formulário ligado, o <code>!</code> torna o campo obrigatório e some do texto inserido. Cada rótulo em negrito precisa ser único.</p>
+                    <pre>- **URL!:**
+- **Ambiente:** [ ] Produção | [ ] Homologação
+
+## PASSOS!
+1.
+
+**Acessos para teste!**
+{{acessos}}</pre>
+                    <p>Variáveis como <code>{{assinatura}}</code> são trocadas na hora de inserir, com os dados do seu perfil.</p>
+                  </div>
+                </details>
+              </div>
+
+              <aside class="editor-side">
+                <div class="side-block">
+                  <span class="preview-label">Campos do formulário</span>
+                  <ul class="field-list" id="fieldPreview"></ul>
+                  <p class="field-warning" id="fieldWarning" hidden></p>
+                </div>
+                <div class="side-block">
+                  <span class="preview-label">Pré-visualização</span>
+                  <pre id="templatePreview"></pre>
+                  <p class="help">A assinatura usa o perfil desta página.</p>
+                </div>
+              </aside>
+            </div>
+
+            <p class="editor-error" id="editorError" role="alert" hidden></p>
+            <div class="editor-actions">
+              <button type="button" class="btn btn-ghost" id="editorRestore" hidden>Restaurar padrão</button>
+              <span class="editor-actions-spacer"></span>
+              <button type="button" class="btn btn-ghost" id="editorCancel">Cancelar</button>
+              <button type="button" class="btn btn-primary" id="editorSave" title="Salvar modelo (Ctrl+S)">Salvar modelo</button>
+            </div>
+          </form>
         </div>
       </section>
 
@@ -206,6 +303,7 @@
         </div>
         <details class="advanced">
           <summary>Detalhes técnicos da última verificação</summary>
+          <p class="help">O texto abaixo é o resumo da última verificação, não a resposta bruta do Kanboard. <code>sprint</code> é a única sprint lida. <code>testCards</code> lista os cards da coluna de teste. <code>requirements</code> mostra status, designação e <code>keep</code> de cada requisito lido.</p>
           <pre class="report" id="report">Nenhuma verificação registrada.</pre>
         </details>
       </section>
@@ -225,6 +323,7 @@
   <script src="../shared/vendor/sweetalert2.min.js"></script>
   <script src="../shared/templates.js"></script>
   <script src="../shared/ui.js"></script>
+  <script src="../shared/snippet-library.js"></script>
   <script type="module" src="options.js"></script>
 </body>
 </html>

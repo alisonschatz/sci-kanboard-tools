@@ -1,110 +1,211 @@
-// Leitura de quadros, requisitos e cronômetros pela API do Kanboard.
+// Leitura enxuta do Kanboard e pausa de requisito pela API.
+//
+// Uma sprint por vez, lida com getBoard. Só as colunas EM * têm os requisitos consultados.
+// A Designação não decide de quem é o requisito: nesta instalação o card pode estar
+// com João e o cronômetro com Alison. O que conta é hasSubtaskTimer do usuário da API
+// num requisito em andamento (status 1, status 4 ou "Teste em andamento").
+// A descrição do card é descartada.
+// setSubtaskEndTime encerra o cronômetro. O comentário da pausa vai em createComment;
+// se a API recusar o fim do cronômetro, a página do card confirma a pausa com o mesmo texto.
 
-import { rpc } from "./api.js";
+import { rpc, rpcOne } from "./api.js";
 import { classifyColumn } from "./logic.js";
 
-// Status de requisito "em andamento": 1 = em desenvolvimento, 4 = teste em andamento.
-const RUNNING_STATUSES = new Set(["1", "4"]);
+export const PAUSE_COMMENT = "pausa";
 
-export const isRunning = (s) =>
-  RUNNING_STATUSES.has(String(s.status)) || s.is_timer_started === true;
+/** getMe desta instalação nem sempre usa id/name/username. */
+export function readAccount(user) {
+  const id = user?.id ?? user?.user_id ?? user?.userId ?? "";
+  const name = user?.name || user?.fullname || user?.full_name || user?.nome || user?.realname || "";
+  const username = user?.username || user?.user_name || user?.login || "";
+  const email = String(user?.email || "").split("@")[0];
+  return { id: String(id ?? ""), name: String(name || ""), username: String(username || ""), email };
+}
 
-/** Cards das colunas monitoradas em um getBoard: [{ taskId, title, columnId, columnName, columnKind }]. */
-export function boardCandidates(board, cfg) {
-  const out = [];
-  for (const swimlane of board ?? []) {
-    for (const col of swimlane.columns ?? []) {
-      const columnKind = classifyColumn(col.title ?? "", cfg);
-      if (!columnKind) continue;
-      for (const t of col.tasks ?? [])
-        out.push({
-          taskId: String(t.id),
-          title: t.title ?? "",
-          columnId: String(col.id),
-          columnName: col.title,
-          columnKind,
+/** 1 = em desenvolvimento, 4 = teste em andamento. Outro status só entra se o cronômetro estiver ligado. */
+const IN_PROGRESS = new Set(["1", "4"]);
+const STATUS_LABELS = ["status_name", "status_title", "status_label", "test_status", "status_test"];
+
+const timerFlagOn = (value) => value === true || value === 1 || value === "1";
+
+/** Requisito que pode estar contando tempo. A Designação não entra nessa decisão. */
+export function subtaskLooksRunning(sub) {
+  if (!sub) return false;
+  if (IN_PROGRESS.has(String(sub.status ?? ""))) return true;
+  const label = STATUS_LABELS.map((key) => sub?.[key]).filter((value) => typeof value === "string").join(" ");
+  if (/teste em andamento|em desenvolvimento|em andamento|in[\s-]?progress/i.test(label)) return true;
+  return timerFlagOn(sub.is_timer_started);
+}
+
+/**
+ * Separa os requisitos cujo cronômetro é desta conta.
+ * timerById: id do requisito -> true quando hasSubtaskTimer confirmou, false quando negou.
+ */
+export function mineEntries(card, subs, timerById, who, now = Date.now()) {
+  const entries = [];
+  const seen = [];
+  const interesting = /teste/i.test(card.columnName ?? "");
+  for (const sub of subs) {
+    const running = subtaskLooksRunning(sub);
+    const timer = running ? timerById.get(String(sub.id)) : undefined;
+    const keep = timer === true;
+    if (keep || (interesting && seen.length < 12)) {
+      const row = {
+        taskId: card.taskId,
+        status: sub.status ?? "",
+        status_name: sub.status_name ?? "",
+        user_id: sub.user_id ?? "",
+        name: sub.name || sub.username || "",
+        keep,
+      };
+      if (running) row.timer = timer === true;
+      if (running && timerById.errors?.get(String(sub.id))) row.timerError = timerById.errors.get(String(sub.id));
+      seen.push(row);
+    }
+    if (!keep) continue;
+    entries.push({
+      user: who,
+      subtaskId: String(sub.id),
+      subtaskTitle: sub.title ?? "",
+      start: Number(sub.timer_start_date) ? Number(sub.timer_start_date) * 1000 : now,
+      end: 0,
+      mine: true,
+    });
+  }
+  return { entries, seen };
+}
+
+/** Primeiro número informado. As demais sprints não são lidas. */
+export function selectedSprint(sprintIds) {
+  return String(sprintIds ?? "").split(/[\s,;]+/).find((id) => /^\d+$/.test(id)) ?? "";
+}
+
+/**
+ * Todos os cards da sprint, sem descrição.
+ * A coluna só serve para o aviso de cronômetro. Não decide se o card entra na lista.
+ */
+export function readBoard(board, cfg) {
+  const columns = [];
+  const cards = [];
+  const seen = new Set();
+  for (const lane of Array.isArray(board) ? board : []) {
+    for (const col of lane?.columns ?? []) {
+      const title = col.title ?? "";
+      const kind = classifyColumn(title, cfg);
+      const tasks = Array.isArray(col.tasks) ? col.tasks : [];
+      columns.push({ title, tasks: tasks.length, read: true });
+      for (const task of tasks) {
+        const taskId = String(task?.id ?? "");
+        if (!taskId || seen.has(taskId)) continue;
+        seen.add(taskId);
+        cards.push({
+          taskId,
+          title: task.title ?? "",
+          columnId: String(col.id ?? ""),
+          columnName: title,
+          columnKind: kind,
+          ownerId: String(task.owner_id ?? ""),
         });
+      }
     }
   }
+  return { columns, cards };
+}
+
+/** hasSubtaskTimer do usuário logado. Map id -> true/false, com .errors quando a API recusa a pergunta. */
+async function timersFor(creds, subs, userId, stats) {
+  const ids = subs.map((sub) => String(sub?.id ?? "")).filter(Boolean);
+  const out = new Map();
+  out.errors = new Map();
+  if (!ids.length || userId === undefined || userId === null || userId === "" || userId === "undefined") return out;
+  const res = await rpc(
+    creds,
+    ids.map((id) => ({
+      method: "hasSubtaskTimer",
+      params: { subtask_id: Number(id), user_id: Number(userId) },
+    })),
+    stats,
+  );
+  ids.forEach((id, i) => {
+    if (res[i]?.error) out.errors.set(id, res[i].error);
+    out.set(id, !res[i]?.error && timerFlagOn(res[i]?.result));
+  });
   return out;
 }
 
 /**
- * Estado de cronômetros dos cards, em "entradas" sintéticas ({ user, subtaskTitle, start, end }):
- * - requisito em andamento com cronômetro MEU aberto  -> { user: meuNome, end: 0 }
- * - requisito em andamento de outra pessoa            -> { user: "(outro)", end: 0 }
- * - sem ninguém rodando e eu já trabalhei no card     -> entrada fechada minha (marca o card como "meu")
- *
- * cards: [{ taskId }]; me: { id, name }; spentCache: { [taskId]: { at, mine } } (mutado).
- * Retorna Map(taskId -> entries).
+ * Requisitos seus em andamento. entries: { user, subtaskId, subtaskTitle, start, end }.
+ * Card sem o seu cronômetro fica com lista vazia e não entra em "Em andamento".
  */
-export async function loadCardEntries({ creds, cards, me, myName, spentCache, spentTtl, stats }) {
+export async function loadCardEntries({ creds, cards, me, myName, stats }) {
   const result = new Map();
-  if (!cards.length) return result;
-  const now = Date.now();
+  const seen = [];
+  if (!cards.length) return Object.assign(result, { seen });
+  const who = myName || me?.name || me?.username || "eu";
 
-  // 1) Requisitos de todos os cards, em um envio
   const subsRes = await rpc(
     creds,
     cards.map((c) => ({ method: "getAllSubtasks", params: { task_id: Number(c.taskId) } })),
     stats,
   );
-  const subsByTask = new Map(cards.map((c, i) => [c.taskId, subsRes[i].result ?? []]));
+  const subsByCard = cards.map((card, i) => ({
+    card,
+    error: subsRes[i]?.error,
+    subs: Array.isArray(subsRes[i]?.result) ? subsRes[i].result : [],
+  }));
+  const running = subsByCard.flatMap((row) => row.subs.filter(subtaskLooksRunning));
+  const timerById = await timersFor(creds, running, me?.id, stats);
 
-  // 2) Cronômetro meu nos requisitos em andamento
-  const running = [];
-  for (const c of cards)
-    for (const s of subsByTask.get(c.taskId)) if (isRunning(s)) running.push({ taskId: c.taskId, s });
-  const timers = await rpc(
-    creds,
-    running.map(({ s }) => ({
-      method: "hasSubtaskTimer",
-      params: { subtask_id: Number(s.id), user_id: Number(me.id) },
-    })),
-    stats,
-  );
-  const entriesByTask = new Map(cards.map((c) => [c.taskId, []]));
-  running.forEach(({ taskId, s }, i) => {
-    const mine = timers[i].result === true;
-    entriesByTask.get(taskId).push({
-      user: mine ? myName : "(outro)",
-      subtaskTitle: s.title,
-      start: mine && Number(s.timer_start_date) ? Number(s.timer_start_date) * 1000 : now,
-      end: 0,
-    });
-  });
-
-  // 3) Sem ninguém rodando: o card é "meu" se sou responsável por algum requisito ou já lancei tempo nele
-  const idle = cards.filter((c) => entriesByTask.get(c.taskId).length === 0);
-  const needSpent = [];
-  for (const c of idle) {
-    const subs = subsByTask.get(c.taskId);
-    if (subs.some((s) => String(s.user_id) === String(me.id))) {
-      spentCache[c.taskId] = { at: now, mine: true };
-    } else if (!spentCache[c.taskId] || now - spentCache[c.taskId].at > spentTtl) {
-      for (const s of subs.filter((x) => String(x.type) === "1")) needSpent.push({ taskId: c.taskId, s });
+  for (const row of subsByCard) {
+    const interesting = /teste/i.test(row.card.columnName ?? "");
+    if (row.error && interesting) seen.push({ taskId: row.card.taskId, error: row.error });
+    if (interesting && !row.error && !row.subs.length) {
+      seen.push({ taskId: row.card.taskId, status: "", status_name: "", user_id: "", name: "", keep: false, empty: true });
     }
+    const picked = mineEntries(row.card, row.error ? [] : row.subs, timerById, who);
+    seen.push(...picked.seen);
+    result.set(row.card.taskId, picked.entries);
   }
-  if (needSpent.length) {
-    const spent = await rpc(
-      creds,
-      needSpent.map(({ s }) => ({
-        method: "getSubtaskTimeSpent",
-        params: { subtask_id: Number(s.id), user_id: Number(me.id) },
-      })),
-      stats,
-    );
-    const mineByTask = new Map();
-    needSpent.forEach(({ taskId }, i) => {
-      if (Number(spent[i].result) > 0) mineByTask.set(taskId, true);
-    });
-    for (const taskId of new Set(needSpent.map((n) => n.taskId)))
-      spentCache[taskId] = { at: now, mine: mineByTask.get(taskId) === true };
-  }
-  for (const c of idle)
-    if (spentCache[c.taskId]?.mine)
-      entriesByTask.get(c.taskId).push({ user: myName, subtaskTitle: "(histórico)", start: 1, end: 2 });
-
-  for (const c of cards) result.set(c.taskId, entriesByTask.get(c.taskId));
+  result.seen = seen;
   return result;
+}
+
+/** Para os cronômetros indicados. Devolve [{ id, ok, error? }] na mesma ordem, sem ids repetidos. */
+export async function stopSubtaskTimers(creds, userId, subtaskIds) {
+  const ids = [...new Set((subtaskIds ?? []).map((id) => String(id)).filter(Boolean))];
+  if (!ids.length) return [];
+  const res = await rpc(
+    creds,
+    ids.map((id) => ({
+      method: "setSubtaskEndTime",
+      params: { subtask_id: Number(id), user_id: Number(userId) },
+    })),
+  );
+  return ids.map((id, i) => ({
+    id,
+    ok: res[i].result === true || res[i].result === 1 || res[i].result === "1",
+    error: res[i].error,
+  }));
+}
+
+/** Ids dos requisitos deste card cujo cronômetro é do usuário logado. */
+export async function openTimerIds(creds, taskId, userId) {
+  const subs = await rpcOne(creds, "getAllSubtasks", { task_id: Number(taskId) });
+  const list = Array.isArray(subs) ? subs : [];
+  const timerById = await timersFor(creds, list.filter(subtaskLooksRunning), userId);
+  return list.filter((sub) => timerById.get(String(sub.id)) === true).map((sub) => String(sub.id));
+}
+
+/** Comentário da pausa no card. Falha aqui não desfaz a pausa do cronômetro. */
+export async function notePause(creds, taskId, userId, comment = PAUSE_COMMENT) {
+  try {
+    await rpcOne(creds, "createComment", {
+      task_id: Number(taskId),
+      user_id: Number(userId),
+      content: comment,
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }

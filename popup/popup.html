@@ -47,13 +47,16 @@
         <span class="search-icon" id="searchIcon"></span>
         <input type="search" id="search" class="input" placeholder="Buscar modelo ou atalho" autocomplete="off" aria-label="Buscar modelos">
       </div>
-      <p class="tip">Clique para copiar o atalho. No card, digite-o ou use o botão direito.</p>
+      <p class="tip">Clique para copiar. No card, digite o atalho ou use o botão direito.</p>
       <ul class="list" id="snippetList"></ul>
       <div class="empty" id="snippetEmpty" hidden></div>
     </div>
     <footer class="panel-footer">
       <span class="status" id="syncStatus"><span class="dot"></span><span id="syncText">Verificando…</span></span>
-      <button type="button" class="btn btn-ghost btn-sm" id="syncNow"></button>
+      <span class="footer-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="manageModels" title="Criar, editar ou ocultar modelos">Gerenciar</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="syncNow"></button>
+      </span>
     </footer>
   </section>
 
@@ -79,6 +82,8 @@
   </footer>
 
   <script src="../shared/ui.js"></script>
+  <script src="../shared/templates.js"></script>
+  <script src="../shared/snippet-library.js"></script>
   <script type="module" src="popup.js"></script>
 </body>
 </html>

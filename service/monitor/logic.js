@@ -29,14 +29,140 @@ export function classifyColumn(name, cfg) {
   return null;
 }
 
+const selectedOption = (html) => {
+  const selected = /<option\b[^>]*\bselected\b[^>]*>[\s\S]*?<\/option>/i.exec(html)?.[0] ?? "";
+  const label = text(/>([\s\S]*?)<\/option>/i.exec(selected)?.[1] ?? "");
+  const value = /value="([^"]*)"/i.exec(selected)?.[1] ?? "";
+  return { label, value };
+};
+
+const inProgressLabel = (label, status) =>
+  ["1", "4"].includes(String(status ?? ""))
+  || /teste em andamento|em desenvolvimento|em andamento|in[\s-]?progress/i.test(String(label ?? ""));
+
+const tokens = (s) => normalize(String(s ?? "")).split(/[^a-z0-9]+/).filter((part) => part.length >= 2);
+
+/** Designação e usuário da API. "João Ponchiroli" também vale para joao.ponchiroli. */
+export function samePerson(value, names) {
+  const gotTokens = tokens(value);
+  if (!gotTokens.length) return false;
+  const gotFlat = gotTokens.join("");
+  return names.filter(Boolean).some((name) => {
+    const wantTokens = tokens(name);
+    if (!wantTokens.length) return false;
+    const wantFlat = wantTokens.join("");
+    if (gotFlat === wantFlat) return true;
+    if (gotTokens.length >= 2 && gotTokens.every((part) => wantFlat.includes(part))) return true;
+    if (wantTokens.length >= 2 && wantTokens.every((part) => gotFlat.includes(part))) return true;
+    const surname = gotTokens.length >= 2 ? gotTokens[gotTokens.length - 1] : "";
+    if (surname.length >= 6 && wantFlat.includes(surname) && wantFlat.startsWith(gotTokens[0].slice(0, 1))) return true;
+    // Login ou nome curto: "joao" corresponde a "João Ponchiroli", sem pegar outro sobrenome.
+    const short = (single, full) => single.length === 1 && single[0].length >= 4 && full.some((part) => part === single[0]);
+    return short(wantTokens, gotTokens) || short(gotTokens, wantTokens);
+  });
+}
+
+/** Tabela de Requisitos: colunas Status e Designação. */
+function parseRequirementTables(html) {
+  const rows = [];
+  for (const table of String(html ?? "").split(/<table\b/i).slice(1)) {
+    const body = table.split(/<\/table>/i)[0];
+    let headers = [...body.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gi)].map((match) => text(match[1]));
+    let dataRows = body.split(/<tr\b/i).slice(1);
+    let statusIdx = headers.findIndex((header) => /status/i.test(header));
+    let personIdx = headers.findIndex((header) => /designa|assignee|respons/i.test(header));
+    if (statusIdx < 0 || personIdx < 0) {
+      const firstCells = [...(dataRows[0] ?? "").matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((match) => text(match[1]));
+      const status = firstCells.findIndex((header) => /status/i.test(header));
+      const person = firstCells.findIndex((header) => /designa|assignee|respons/i.test(header));
+      if (status < 0 || person < 0) continue;
+      headers = firstCells;
+      dataRows = dataRows.slice(1);
+      statusIdx = status;
+      personIdx = person;
+    }
+    const titleIdx = headers.findIndex((header) => /título|titulo|requisito|atividade|nome/i.test(header));
+    for (const part of dataRows) {
+      const row = part.split(/<\/tr>/i)[0];
+      if (/<th\b/i.test(row)) continue;
+      const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((match) => match[1]);
+      if (!cells.length) continue;
+      const chosen = selectedOption(cells[statusIdx] ?? "");
+      const statusLabel = chosen.label || (/<select\b/i.test(cells[statusIdx] ?? "") ? "" : text(cells[statusIdx] ?? ""));
+      const status = chosen.value;
+      const person = selectedOption(cells[personIdx] ?? "");
+      const assignee = person.label || (/<select\b/i.test(cells[personIdx] ?? "") ? "" : text(cells[personIdx] ?? ""));
+      const title = text(titleIdx >= 0 ? (cells[titleIdx] ?? "") : (cells[0] ?? ""));
+      const visible = cells.map((cell) => {
+        const chosenCell = selectedOption(cell);
+        return chosenCell.label || (/<select\b/i.test(cell) ? "" : text(cell));
+      }).join(" ");
+      rows.push({
+        id: /data-(?:subtask|requisito|requirement)-id="(\d+)"/i.exec(row)?.[1] ?? "",
+        title,
+        statusClass: "",
+        status,
+        statusLabel,
+        assignee,
+        userId: /^\d+$/.test(person.value) ? person.value : (/data-(?:user|assignee)-id="(\d+)"/i.exec(cells[personIdx] ?? "")?.[1] ?? ""),
+        text: visible,
+        running: inProgressLabel(statusLabel, status),
+        pauseHref: null,
+      });
+    }
+  }
+  return rows;
+}
+
+/** Linha em que o status escolhido e a designação aparecem, mesmo sem o cabeçalho da tabela. */
+function parseVisibleRows(html) {
+  const rows = [];
+  for (const part of String(html ?? "").split(/<tr\b/i).slice(1)) {
+    const row = part.split(/<\/tr>/i)[0];
+    if (/<th\b/i.test(row)) continue;
+    const visible = text(row.replace(/<select\b[\s\S]*?<\/select>/gi, (select) => selectedOption(select).label));
+    const statusLabel = /teste em andamento|em desenvolvimento|em andamento/i.exec(visible)?.[0] ?? "";
+    if (!statusLabel) continue;
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((match) => {
+      const chosen = selectedOption(match[1]);
+      return chosen.label || (/<select\b/i.test(match[1]) ? "" : text(match[1]));
+    });
+    rows.push({
+      id: /data-(?:subtask|requisito|requirement)-id="(\d+)"/i.exec(row)?.[1] ?? "",
+      title: cells[0] ?? "",
+      statusClass: "",
+      status: "",
+      statusLabel,
+      assignee: "",
+      userId: "",
+      text: visible,
+      running: true,
+      pauseHref: null,
+    });
+  }
+  return rows;
+}
+
 /** Requisitos/atividades da página de um card. */
 export function parseSubtasks(html) {
-  const parts = html.split('<tr data-subtask-id="').slice(1);
-  return parts.map((part) => {
+  const source = String(html ?? "");
+  const marker = ['<tr data-subtask-id="', 'data-subtask-id="', 'data-requisito-id="', 'data-requirement-id="']
+    .find((item) => source.includes(item));
+  const parts = marker ? source.split(marker).slice(1) : [];
+  const marked = parts.map((part) => {
     const row = part.split("</tr>")[0];
     const id = /^(\d+)"/.exec(part)?.[1] ?? "";
     const title = text(/class="subtask-title"[^>]*>([\s\S]*?)<\/span>/.exec(row)?.[1] ?? "");
     const statusClass = /class="(subtask-status-[\w-]+)"/.exec(row)?.[1] ?? "";
+    const chosen = selectedOption(row);
+    const statusLabel = chosen.label;
+    const status = chosen.value;
+    const assigneeHtml = /class="[^"]*(?:assignee|designa|subtask-user)[^"]*"[^>]*>([\s\S]*?)<\//i.exec(row)?.[1]
+      ?? /<select\b[^>]*(?:user|assignee|designa)[^>]*>([\s\S]*?)<\/select>/i.exec(row)?.[0]
+      ?? "";
+    const person = selectedOption(assigneeHtml);
+    const assignee = person.label || text(assigneeHtml);
+    const userId = /^\d+$/.test(person.value) ? person.value : (/data-(?:user|assignee)-id="(\d+)"/i.exec(row)?.[1] ?? "");
     const pause = [...row.matchAll(/<a href="([^"]+)"[^>]*>[^<]*<i[^>]*><\/i>\s*(Pausar[^<]*)</g)].map(
       (m) => decode(m[1]),
     )[0];
@@ -44,11 +170,30 @@ export function parseSubtasks(html) {
       id,
       title,
       statusClass,
-      // dev-inprogress, test-inprogress, ...
-      running: /inprogress/.test(statusClass),
+      status,
+      statusLabel,
+      assignee,
+      userId,
+      text: text(row.replace(/<select\b[\s\S]*?<\/select>/gi, (select) => selectedOption(select).label)),
+      running: /inprogress/i.test(statusClass) || inProgressLabel(statusLabel, status),
       pauseHref: pause ?? null,
     };
   });
+  const rows = [];
+  const seen = new Set();
+  for (const row of [...parseRequirementTables(source), ...marked, ...parseVisibleRows(source)]) {
+    const key = row.id ? `id:${row.id}` : `${row.title}|${row.assignee}|${row.statusLabel}`;
+    if (seen.has(key)) {
+      const prev = rows.find((item) => row.id && item.id === row.id);
+      if (prev && !prev.pauseHref && row.pauseHref) prev.pauseHref = row.pauseHref;
+      if (prev && !prev.assignee && row.assignee) prev.assignee = row.assignee;
+      if (prev && row.running) prev.running = true;
+      continue;
+    }
+    seen.add(key);
+    rows.push(row);
+  }
+  return rows;
 }
 
 const toMin = (hhmm) => {
@@ -82,9 +227,8 @@ export function evaluate({ cards, myName, workTime, cfg }) {
   const toPause = [];
 
   // Em expediente sem nenhum cronômetro meu: um único aviso geral.
-  const nothingRunning = !cards.some((c) =>
-    c.entries.some((e) => !e.end && isMe(e.user, myName)),
-  );
+  const openEntries = (card) => card.entries.filter((e) => !e.end && (e.mine || isMe(e.user, myName)));
+  const nothingRunning = !cards.some((c) => openEntries(c).length > 0);
   if (workTime && nothingRunning) {
     alerts.push({
       key: "nothing-running",
@@ -95,7 +239,7 @@ export function evaluate({ cards, myName, workTime, cfg }) {
   }
 
   for (const card of cards) {
-    const openMine = card.entries.filter((e) => !e.end && isMe(e.user, myName));
+    const openMine = openEntries(card);
     const latest = card.entries.reduce((a, b) => (b.start > (a?.start ?? 0) ? b : a), null);
     const isMine = openMine.length > 0 || (latest && isMe(latest.user, myName));
     if (!isMine) continue;
@@ -103,7 +247,13 @@ export function evaluate({ cards, myName, workTime, cfg }) {
 
     if (!workTime) {
       for (const e of openMine)
-        toPause.push({ ref: card.ref, taskId: card.taskId, title: label, subtaskTitle: e.subtaskTitle });
+        toPause.push({
+          ref: card.ref,
+          taskId: card.taskId,
+          title: label,
+          subtaskTitle: e.subtaskTitle,
+          subtaskId: e.subtaskId,
+        });
       continue;
     }
 

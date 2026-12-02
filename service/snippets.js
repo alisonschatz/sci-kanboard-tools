@@ -1,6 +1,7 @@
 // Sincronização dos modelos de texto e menu de contexto.
 
 import "../shared/messages.js";
+import "../shared/snippet-library.js";
 import { SCIYamlParser } from "../shared/yaml-parser.js";
 
 const Message = globalThis.SKTMessage;
@@ -16,7 +17,10 @@ const SYNC_INTERVAL_MINUTES = 30;
 const RETRY_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 2000;
 const MENU_ROOT = "skt-root";
+const MENU_TEAM = "skt-team";
+const MENU_MINE = "skt-mine";
 const MENU_PREFIX = "skt:";
+const Library = globalThis.SCILibrary;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -42,6 +46,7 @@ export async function syncSnippets() {
     if (!Array.isArray(snippets) || snippets.length === 0) {
       throw new Error("Nenhum modelo encontrado no arquivo.");
     }
+    // Só os padrões da equipe. snippetLibrary (edições e modelos da pessoa) fica intacto.
     await chrome.storage.local.set({
       teamSnippets: snippets,
       lastSync: timestamp,
@@ -62,7 +67,8 @@ function buildContextMenus(snippets) {
     void chrome.runtime.lastError;
     chrome.contextMenus.create({ id: MENU_ROOT, title: "SCI Kanboard Tools", contexts: ["editable"] });
 
-    if (!snippets?.length) {
+    const list = (snippets || []).filter((item) => item.trigger);
+    if (!list.length) {
       chrome.contextMenus.create({
         id: `${MENU_PREFIX}__empty__`,
         parentId: MENU_ROOT,
@@ -72,21 +78,37 @@ function buildContextMenus(snippets) {
       });
       return;
     }
-    for (const item of snippets) {
-      if (!item.trigger) continue;
+
+    const place = (parentId, item) => {
       chrome.contextMenus.create({
         id: MENU_PREFIX + item.trigger,
-        parentId: MENU_ROOT,
+        parentId,
         title: item.name ? `${item.name}   ${item.trigger}` : item.trigger,
         contexts: ["editable"],
-      });
+      }, () => void chrome.runtime.lastError);
+    };
+
+    const team = list.filter((item) => item.source === "team");
+    const mine = list.filter((item) => item.source !== "team");
+    if (team.length && mine.length) {
+      chrome.contextMenus.create({ id: MENU_TEAM, parentId: MENU_ROOT, title: "Equipe", contexts: ["editable"] });
+      chrome.contextMenus.create({ id: MENU_MINE, parentId: MENU_ROOT, title: "Meus modelos", contexts: ["editable"] });
+      team.forEach((item) => place(MENU_TEAM, item));
+      mine.forEach((item) => place(MENU_MINE, item));
+      return;
     }
+    list.forEach((item) => place(MENU_ROOT, item));
   });
 }
 
+async function activeSnippets() {
+  const { teamSnippets, snippetLibrary } = await chrome.storage.local.get(["teamSnippets", "snippetLibrary"]);
+  if (!Library?.resolve) return teamSnippets || [];
+  return Library.resolve(teamSnippets || [], snippetLibrary);
+}
+
 export async function refreshContextMenus() {
-  const { teamSnippets } = await chrome.storage.local.get("teamSnippets");
-  buildContextMenus(teamSnippets || []);
+  buildContextMenus(await activeSnippets());
 }
 
 export function scheduleSnippetSync() {
@@ -97,7 +119,7 @@ export function scheduleSnippetSync() {
 
 export function registerSnippets() {
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.teamSnippets) buildContextMenus(changes.teamSnippets.newValue || []);
+    if (area === "local" && (changes.teamSnippets || changes.snippetLibrary)) refreshContextMenus();
   });
 
   chrome.contextMenus.onClicked.addListener((info, tab) => {

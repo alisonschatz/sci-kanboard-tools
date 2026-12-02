@@ -12,6 +12,8 @@
   // Janelas da própria extensão (Shadow DOM) não devem disparar expansão.
   const IGNORED_INPUT_HOST_IDS = new Set(['skt-assistant', 'skt-request-host']);
 
+  let catalogCache = [];
+  let libraryCache = null;
   let snippetCache = [];
   let userInfoCache = { name: '', role: '', sector: '' };
   let isExpanding = false;
@@ -19,11 +21,19 @@
   // Campo em foco quando o menu de contexto foi aberto.
   let lastContextMenuTarget = null;
 
+  function publishSnippets() {
+    snippetCache = globalThis.SCILibrary
+      ? SCILibrary.resolve(catalogCache, libraryCache)
+      : (catalogCache || []);
+  }
+
   async function loadData() {
     try {
-      const storage = await chrome.storage.local.get(['teamSnippets', 'userInfo']);
-      snippetCache = storage.teamSnippets || [];
+      const storage = await chrome.storage.local.get(['teamSnippets', 'snippetLibrary', 'userInfo']);
+      catalogCache = storage.teamSnippets || [];
+      libraryCache = storage.snippetLibrary || null;
       userInfoCache = storage.userInfo || { name: '', role: '', sector: '' };
+      publishSnippets();
     } catch (err) {
       SCIUtils.log('error', 'Não foi possível carregar os modelos.', err);
     }
@@ -33,9 +43,9 @@
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (changes.teamSnippets) {
-      snippetCache = changes.teamSnippets.newValue || [];
-    }
+    if (changes.teamSnippets) catalogCache = changes.teamSnippets.newValue || [];
+    if (changes.snippetLibrary) libraryCache = changes.snippetLibrary.newValue || null;
+    if (changes.teamSnippets || changes.snippetLibrary) publishSnippets();
     if (changes.userInfo) {
       userInfoCache = changes.userInfo.newValue || { name: '', role: '', sector: '' };
     }
@@ -192,18 +202,16 @@
     const textBeforeCursor = getTextBeforeCursor(target);
     if (!textBeforeCursor) return;
 
-    for (const item of snippetCache) {
-      if (item.trigger && textBeforeCursor.endsWith(item.trigger)) {
-        const processedText = SCIUtils.parseTemplate(item.replace, userInfoCache);
+    const item = snippetCache
+      .filter(entry => entry.trigger && textBeforeCursor.endsWith(entry.trigger))
+      .sort((a, b) => b.trigger.length - a.trigger.length)[0];
+    if (!item) return;
 
-        if (item.interactive === true) {
-          void openInteractive(item, target, item.trigger);
-          return;
-        }
-        expandSnippet(target, item.trigger, processedText);
-        break;
-      }
+    if (wantsForm(item)) {
+      void openInteractive(item, target, item.trigger);
+      return;
     }
+    expandSnippet(target, item.trigger, SCIUtils.parseTemplate(item.replace, userInfoCache));
   }
 
   document.addEventListener('contextmenu', () => {
@@ -219,7 +227,7 @@
 
     if (!target) return;
 
-    if (item.interactive === true) {
+    if (wantsForm(item)) {
       void openInteractive(item, target, '');
       return;
     }
@@ -235,6 +243,11 @@
   });
 
   document.addEventListener('input', handleInput, true);
+
+  /** Formulário só quando o modelo pede e o texto realmente tem campos. */
+  function wantsForm(item) {
+    return item.interactive === true && SCIUtils.extractEditableFields(item.replace || '').length > 0;
+  }
 
   async function openInteractive(item, target, shortcut) {
     if (!window.SCIAssistant) {

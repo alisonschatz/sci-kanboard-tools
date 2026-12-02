@@ -15,8 +15,10 @@ globalThis.SKTMessage = {
   requestOpen: "request:open",
   monitorCheck: "monitor:check",
   monitorTest: "monitor:test",
+  monitorProjects: "monitor:projects",
   monitorReset: "monitor:reset",
   monitorSnooze: "monitor:snooze",
+  monitorPause: "monitor:pause",
   monitorReport: "monitor:report",
   monitorTestNotify: "monitor:testNotify",
 };

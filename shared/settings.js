@@ -4,7 +4,7 @@ export const SETTINGS_KEY = "monitorSettings";
 
 export const DEFAULTS = {
   enabled: true,
-  // Sprints a acompanhar (ids separados por vírgula). Vazio = todas as de "Minhas sprints".
+  // Uma sprint. Vazio = a extensão não consulta o Kanboard.
   sprintIds: "",
   // Nome como aparece no rastreamento de tempo. Vazio = detecta pelo usuário da API.
   myName: "",
