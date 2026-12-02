@@ -21,4 +21,8 @@ globalThis.SKTMessage = {
   monitorPause: "monitor:pause",
   monitorReport: "monitor:report",
   monitorTestNotify: "monitor:testNotify",
+  captchaFrame: "captcha:frame",
+  asrWarmup: "asr:warmup",
+  asrTranscribe: "asr:transcribe",
+  intranetTest: "intranet:test",
 };

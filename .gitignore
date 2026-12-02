@@ -1,0 +1,3 @@
+# Testes temporários (modelo Vosk extraído, scripts E2E)
+.tmp-e2e/
+.tmp-*.mjs

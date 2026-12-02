@@ -27,6 +27,7 @@
       <a href="#kanboard">Conta do Kanboard</a>
       <a href="#cronometro">Acompanhamento</a>
       <a href="#solicitacao">Nova Solicitação SCI</a>
+      <a href="#intranet">Intranet</a>
       <a href="#modelos">Modelos de texto</a>
       <a href="#diagnostico">Diagnóstico</a>
     </nav>
@@ -117,9 +118,9 @@
 
           <h3>Sprint</h3>
           <div class="field">
-            <label for="sprintIds">Sprint em acompanhamento</label>
-            <input id="sprintIds" class="input" type="text" inputmode="numeric" placeholder="Ex.: 10412" autocomplete="off">
-            <span class="help">Só esta sprint é consultada. O número está no endereço do quadro, em /sprint/10412/. Sem sprint, a extensão não chama o Kanboard.</span>
+            <label for="sprintIds">Sprints em acompanhamento</label>
+            <input id="sprintIds" class="input" type="text" placeholder="Ex.: 10412, 10413" autocomplete="off">
+            <span class="help">Separe os números por vírgula para acompanhar várias sprints. O número está no endereço do quadro, em /sprint/10412/. Sem sprint, a extensão não chama o Kanboard.</span>
             <div class="row wrap">
               <button type="button" class="btn btn-secondary" id="loadSprints">Carregar minhas sprints</button>
               <select id="sprintPick" class="input" hidden></select>
@@ -180,6 +181,36 @@
             <label for="reqEmail">E-mail para retorno</label>
             <input id="reqEmail" class="input" type="email" placeholder="Não definido">
           </div>
+        </div>
+      </section>
+
+      <!-- Intranet -->
+      <section class="card" id="intranet">
+        <div class="card-head">
+          <h2>Intranet</h2>
+          <p>Como a extensão reage quando a sessão da Intranet expira durante a criação de uma solicitação.</p>
+        </div>
+        <div class="option">
+          <div>
+            <span class="label">Manter a sessão da Intranet ativa</span>
+            <p class="help">Um acesso discreto a cada 4 minutos evita que a sessão expire e que o login (com reCAPTCHA) apareça durante a criação de solicitações.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="intranetKeepAlive"><span class="track"></span></label>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label for="intranetUser">Usuário da Intranet <span class="help">(opcional)</span></label>
+            <input id="intranetUser" class="input" type="text" autocomplete="off" placeholder="Não definido">
+          </div>
+          <div class="field">
+            <label for="intranetPass">Senha da Intranet <span class="help">(opcional)</span></label>
+            <input id="intranetPass" class="input" type="password" autocomplete="off" placeholder="Não definida">
+          </div>
+        </div>
+        <p class="help">Com usuário e senha, a extensão resolve o reCAPTCHA e entra sozinha quando a sessão expira. Sem eles, ela só resolve o reCAPTCHA e você confirma o acesso. <b>A senha fica salva sem criptografia neste navegador</b> — preencha apenas se aceitar isso.</p>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="testIntranet">Testar sessão</button>
+          <span class="connection" id="intranetStatus"></span>
         </div>
       </section>
 
@@ -303,7 +334,7 @@
         </div>
         <details class="advanced">
           <summary>Detalhes técnicos da última verificação</summary>
-          <p class="help">O texto abaixo é o resumo da última verificação, não a resposta bruta do Kanboard. <code>sprint</code> é a única sprint lida. <code>testCards</code> lista os cards da coluna de teste. <code>requirements</code> mostra status, designação e <code>keep</code> de cada requisito lido.</p>
+          <p class="help">O texto abaixo é o resumo da última verificação, não a resposta bruta do Kanboard. <code>sprints</code> lista as sprints lidas. <code>testCards</code> lista os cards da coluna de teste. <code>requirements</code> mostra status, designação e <code>keep</code> de cada requisito lido.</p>
           <pre class="report" id="report">Nenhuma verificação registrada.</pre>
         </details>
       </section>

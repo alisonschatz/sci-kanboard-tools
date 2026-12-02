@@ -1,6 +1,8 @@
 // Abertura de Solicitação SCI: preenche o formulário da Intranet em uma aba de segundo plano.
 
 import "../shared/messages.js";
+import { getIntranetSettings } from "./intranet.js";
+import { solveRecaptchaV2 } from "./captcha-solver.js";
 
 const Message = globalThis.SKTMessage;
 
@@ -159,8 +161,10 @@ function krSleep(ms) {
 }
 
 /**
- * Garante que a aba está no formulário. Se a sessão da Intranet expirou, mostra
- * a tela de login ao usuário e aguarda o acesso manual (há reCAPTCHA).
+ * Garante que a aba está no formulário. Se a sessão da Intranet expirou, tenta
+ * entrar sem ação do usuário (resolve o reCAPTCHA e, se houver credenciais
+ * salvas nas Configurações, envia o login). Sem sucesso, mostra a tela de
+ * login ao usuário e aguarda o acesso manual.
  */
 async function krEnsureOnFormPage(tabId, url) {
   let status = await krExecInTab(tabId, krCheckPageStatus, []);
@@ -175,6 +179,8 @@ async function krEnsureOnFormPage(tabId, url) {
       throw krTaggedError('A Intranet abriu uma página inesperada. Confira a aba aberta.', tabId);
     }
   }
+
+  if (await krTryAutoLogin(tabId, url)) return;
 
   await chrome.tabs.update(tabId, { active: true });
 
@@ -198,6 +204,63 @@ async function krEnsureOnFormPage(tabId, url) {
   }
 
   throw krTaggedError('O acesso à Intranet não foi concluído em 5 minutos. Entre na aba aberta e envie novamente.', tabId);
+}
+
+/**
+ * Login sem ação do usuário: resolve o reCAPTCHA da tela de login. Com
+ * credenciais da Intranet salvas, preenche e envia o formulário; sem elas,
+ * o captcha resolvido ao menos libera o botão "Entrar" para o acesso manual.
+ */
+async function krTryAutoLogin(tabId, formUrl) {
+  let result;
+  try {
+    result = await solveRecaptchaV2(tabId);
+  } catch (e) {
+    return false;
+  }
+  if (!result?.solved) return false;
+
+  const cfg = await getIntranetSettings();
+  if (!cfg.user || !cfg.pass) return false;
+
+  const fill = await krExecInTab(tabId, krFillLoginForm, [{ user: cfg.user, pass: cfg.pass }]);
+  if (!fill?.ok) return false;
+
+  const beforeUrl = (await chrome.tabs.get(tabId)).url;
+  await krWaitForLoginNavigation(tabId, beforeUrl);
+
+  const status = await krExecInTab(tabId, krCheckPageStatus, []);
+  if (status.formReady) return true;
+
+  await chrome.tabs.update(tabId, { url: formUrl });
+  await krWaitForComplete(tabId);
+  return (await krExecInTab(tabId, krCheckPageStatus, [])).formReady;
+}
+
+/** O submit do login nem sempre muda a URL de imediato: espera a troca e o complete. */
+async function krWaitForLoginNavigation(tabId, previousUrl) {
+  const start = Date.now();
+  while (Date.now() - start < KR_NAV_TIMEOUT_MS) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.url !== previousUrl) return krWaitForComplete(tabId);
+    await krSleep(KR_POLL_INTERVAL_MS);
+  }
+  // Sem navegação (ex.: erro de login na mesma página): segue para a checagem.
+}
+
+// Injetada na página de login da Intranet: precisa ser autocontida.
+function krFillLoginForm(creds) {
+  const user = document.getElementById('login');
+  const pass = document.getElementById('password');
+  const btn = document.getElementById('botao');
+  if (!user || !pass || !btn) return { ok: false };
+  user.value = creds.user;
+  user.dispatchEvent(new Event('input', { bubbles: true }));
+  pass.value = creds.pass;
+  pass.dispatchEvent(new Event('input', { bubbles: true }));
+  btn.disabled = false;
+  btn.click();
+  return { ok: true };
 }
 
 function krCheckPageStatus() {

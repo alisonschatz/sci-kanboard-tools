@@ -1,6 +1,6 @@
 // Leitura enxuta do Kanboard e pausa de requisito pela API.
 //
-// Uma sprint por vez, lida com getBoard. Só as colunas EM * têm os requisitos consultados.
+// Várias sprints, uma chamada getBoard por sprint. Só as colunas EM * têm os requisitos consultados.
 // A Designação não decide de quem é o requisito: nesta instalação o card pode estar
 // com João e o cronômetro com Alison. O que conta é hasSubtaskTimer do usuário da API
 // num requisito em andamento (status 1, status 4 ou "Teste em andamento").
@@ -75,9 +75,10 @@ export function mineEntries(card, subs, timerById, who, now = Date.now()) {
   return { entries, seen };
 }
 
-/** Primeiro número informado. As demais sprints não são lidas. */
-export function selectedSprint(sprintIds) {
-  return String(sprintIds ?? "").split(/[\s,;]+/).find((id) => /^\d+$/.test(id)) ?? "";
+/** Todas as sprints informadas (números separados por vírgula, espaço ou ponto e vírgula). */
+export function selectedSprints(sprintIds) {
+  const ids = String(sprintIds ?? "").split(/[\s,;]+/).filter((id) => /^\d+$/.test(id));
+  return [...new Set(ids)];
 }
 
 /**

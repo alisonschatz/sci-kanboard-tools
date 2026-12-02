@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SCI Kanboard Tools",
   "short_name": "SCI Kanboard",
-  "version": "4.4.7",
+  "version": "4.5.0",
   "description": "Acompanha seus cards no Kanboard, abre Solicitação SCI e insere modelos de texto.",
   "permissions": [
     "storage",
@@ -10,7 +10,9 @@
     "contextMenus",
     "scripting",
     "tabs",
-    "notifications"
+    "notifications",
+    "offscreen",
+    "webNavigation"
   ],
   "host_permissions": [
     "<all_urls>",
@@ -47,6 +49,19 @@
       ],
       "run_at": "document_end",
       "all_frames": false
+    },
+    {
+      "matches": [
+        "https://www.google.com/recaptcha/api2/*",
+        "https://www.google.com/recaptcha/enterprise/*",
+        "https://www.recaptcha.net/recaptcha/api2/*"
+      ],
+      "js": [
+        "shared/messages.js",
+        "content/recaptcha-solver.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
     }
   ],
   "action": {

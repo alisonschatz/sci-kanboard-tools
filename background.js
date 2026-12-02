@@ -9,17 +9,22 @@ import "./shared/messages.js";
 import { registerSnippets, syncSnippets, refreshContextMenus, scheduleSnippetSync } from "./service/snippets.js";
 import { registerRequestAutomation } from "./service/request.js";
 import { registerMonitor, schedule as scheduleMonitor, check } from "./service/monitor/index.js";
+import { registerKeepAlive, scheduleKeepAlive } from "./service/keepalive.js";
+import { registerCaptchaSolver } from "./service/captcha-solver.js";
 
 const Message = globalThis.SKTMessage;
 
 registerSnippets();
 registerRequestAutomation();
 registerMonitor();
+registerKeepAlive();
+registerCaptchaSolver();
 
 async function boot({ firstRun = false } = {}) {
   scheduleSnippetSync();
   await refreshContextMenus();
   await scheduleMonitor();
+  await scheduleKeepAlive();
   if (firstRun) await syncSnippets();
   check({ force: true }).catch(console.error);
 }

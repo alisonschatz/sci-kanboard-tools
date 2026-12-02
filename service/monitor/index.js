@@ -12,7 +12,7 @@ import {
   notePause,
   openTimerIds,
   readBoard,
-  selectedSprint,
+  selectedSprints,
   stopSubtaskTimers,
 } from "./kanboard.js";
 import { evaluate, isLoginPage, isMe, isWorkTime, parseConfirmForm, parseSubtasks, samePerson } from "./logic.js";
@@ -195,9 +195,9 @@ async function runCheck(status, report, force) {
   const stats = { hits: 0, fetched: 0 };
   report.cache = stats;
 
-  const sprintId = selectedSprint(cfg.sprintIds);
-  report.sprint = sprintId;
-  if (!sprintId) {
+  const sprintIds = selectedSprints(cfg.sprintIds);
+  report.sprints = sprintIds;
+  if (!sprintIds.length) {
     status.state = "choose-sprint";
     return;
   }
@@ -233,29 +233,43 @@ async function runCheck(status, report, force) {
   status.me = myName;
   report.user = { id: me.id, name: me.name || "", username: me.username || creds.user || "" };
 
-  // 2) O quadro de uma sprint. Descrições não são guardadas.
-  let snapshot;
-  try {
-    const fresh = !force && cache.board?.sprintId === sprintId && isFresh(cache.board?.at, TTL.board);
-    if (fresh) {
-      stats.hits += 1;
-      snapshot = { columns: cache.board.columns, cards: cache.board.cards };
-    } else {
-      const board = await rpcOne(creds, "getBoard", { project_id: Number(sprintId) }, stats);
-      if (!Array.isArray(board)) throw new Error(`O Kanboard não devolveu o quadro da sprint ${sprintId}.`);
-      snapshot = readBoard(board, cfg);
-      cache.board = { at: Date.now(), sprintId, columns: snapshot.columns, cards: snapshot.cards };
+  // 2) Os quadros das sprints. Descrições não são guardadas.
+  //    Uma sprint com erro não derruba as outras; só falha tudo se todas falharem.
+  cache.boards ??= {};
+  for (const id of Object.keys(cache.boards)) if (!sprintIds.includes(id)) delete cache.boards[id];
+  const snapshot = { columns: [], cards: [] };
+  const failures = [];
+  let firstError = null;
+  for (const id of sprintIds) {
+    try {
+      const cached = cache.boards[id];
+      if (!force && cached && isFresh(cached.at, TTL.board)) {
+        stats.hits += 1;
+      } else {
+        const board = await rpcOne(creds, "getBoard", { project_id: Number(id) }, stats);
+        if (!Array.isArray(board)) throw new Error(`O Kanboard não devolveu o quadro da sprint ${id}.`);
+        const snap = readBoard(board, cfg);
+        cache.boards[id] = { at: Date.now(), columns: snap.columns, cards: snap.cards };
+      }
+      const cachedBoard = cache.boards[id];
+      snapshot.columns.push(...cachedBoard.columns.map((col) => ({ ...col, sprint: id })));
+      snapshot.cards.push(...cachedBoard.cards.map((c) => ({ ...c, projectId: id })));
+    } catch (e) {
+      firstError ??= e;
+      failures.push(`${id}: ${errorText(e)}`);
     }
-  } catch (e) {
-    await apiFailure(e, status, cfg);
+  }
+  if (failures.length === sprintIds.length) {
+    await apiFailure(firstError, status, cfg);
     return;
   }
+  if (failures.length) report.boardErrors = failures;
   report.columns = snapshot.columns;
   report.testCards = snapshot.cards
     .filter((card) => /teste/i.test(card.columnName ?? ""))
     .map((card) => ({ taskId: card.taskId, title: card.title, column: card.columnName }));
   report.columnCards = snapshot.cards.length;
-  const candidates = snapshot.cards.map((c) => ({ ...c, projectId: sprintId, ref: `${sprintId}/${c.taskId}` }));
+  const candidates = snapshot.cards.map((c) => ({ ...c, ref: `${c.projectId}/${c.taskId}` }));
   const watched = candidates.filter((card) => card.columnKind === "working" || /teste/i.test(card.columnName ?? ""));
   report.watched = watched.length;
 

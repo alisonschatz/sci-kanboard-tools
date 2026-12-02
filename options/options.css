@@ -73,6 +73,56 @@ body { padding-bottom: 96px; }
 .connection.ok { color: var(--success); }
 .connection.error { color: var(--danger); }
 
+/* Campos com segredo salvo (token da API, senha da Intranet) */
+.secret-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 6px 6px 11px;
+  background: var(--primary-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+.secret-dots { flex: 1; font-size: 14px; letter-spacing: 2px; color: var(--text); user-select: none; }
+.secret-action {
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.secret-action:hover { background: rgba(56, 72, 108, 0.08); }
+.secret-action.danger { color: var(--danger); }
+.secret-action.danger:hover { background: rgba(198, 40, 40, 0.08); }
+.secret-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  font-size: 12px;
+  color: #7a5310;
+  background: var(--warning-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+.secret-keep {
+  display: inline-block;
+  margin-top: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0;
+  cursor: pointer;
+}
+.secret-keep:hover { text-decoration: underline; }
+
 .preview {
   margin-top: 16px;
   padding: 12px 14px;
