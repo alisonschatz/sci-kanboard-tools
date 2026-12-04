@@ -44,19 +44,33 @@ No código, essas diferenças ficam só em `shared/platform.js`, por detecção 
 
 ## Modelos de texto
 
-Em desenvolvimento, os padrões da equipe vêm de `assets/data/snippets.yml`. Em **Configurações › Modelos de texto** cada pessoa edita, oculta ou cria os seus. Isso fica salvo só no navegador; atualizar os padrões não apaga essas alterações.
+Os padrões da equipe ficam em **`modelos/padroes.json`** e são alterados por pull request no GitHub (passo a passo em [modelos/LEIAME.md](modelos/LEIAME.md)). Cada alteração é validada e publicada no serviço da equipe, e a extensão baixa a versão nova. Sem serviço, a extensão usa a cópia do arquivo que vai no pacote.
+
+Em **Configurações › Modelos de texto**, cada pessoa edita, oculta ou cria os seus. Com o serviço conectado, eles ficam iguais em todos os navegadores da pessoa; atualizar os padrões não apaga essas alterações.
+
+Para validar o arquivo: `node scripts/modelos.mjs`.
+
+## Pausa com o navegador fechado (serviço na Cloudflare)
+
+A pasta `servidor/` tem um serviço gratuito na Cloudflare que pausa os cronômetros no fim de cada período mesmo com o navegador fechado, serve os modelos padrão e guarda os modelos pessoais. A extensão funciona sem ele; a opção só aparece depois que o endereço do serviço é preenchido em `shared/service-config.js`.
+
+Passo a passo de publicação, operação e segurança: **[servidor/GUIA.md](servidor/GUIA.md)**.
 
 ## Pastas
 
 ```
-background.js    ponto de entrada do fundo: registra modelos, solicitação e cronômetro
+background.js    ponto de entrada do fundo: registra modelos, solicitação, cronômetro e serviço
 shared/          código usado por mais de uma parte (mensagens, plataforma, UI, cripto)
-service/         lógica do fundo: sincronização, Intranet, cronômetro, captcha
+shared/core/     regras de horário e de pausa, usadas pela extensão e pelo serviço
+service/         lógica do fundo: sincronização, Intranet, cronômetro, captcha, serviço (cloud.js)
 content/         o que roda nas páginas (Kanboard, campos de texto, reCAPTCHA)
 offscreen/       transcrição de áudio do reCAPTCHA (só Chrome)
 popup/           menu da extensão
 options/         configurações
-assets/          ícones, snippets.yml e modelo Vosk
+assets/          ícones, modelo Vosk e snippets.yml (legado, para versões até a 4.6.0)
+modelos/         modelos padrão da equipe (padroes.json), formato e guia de edição
+servidor/        serviço na Cloudflare (Worker + D1) e o guia de implementação
 scripts/         build do pacote da Chrome Web Store
 site/            página de download e privacidade (GitHub Pages)
+loja/            textos e imagens da Chrome Web Store
 ```

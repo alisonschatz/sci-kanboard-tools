@@ -3,145 +3,145 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Pol&iacute;tica de Privacidade &mdash; SCI Kanboard Tools</title>
-<style>
-  :root {
-    --navy: #38486c;
-    --bg: #f4f6f9;
-    --surface: #ffffff;
-    --text: #38486c;
-    --text-muted: #6b7a99;
-    --text-light: #9aa4b8;
-    --border: #d8dde8;
-    --radius-lg: 14px;
-    --shadow: 0 4px 24px rgba(56, 72, 108, 0.10);
-    --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
-  }
-
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-
-  body {
-    min-height: 100vh;
-    padding: 48px 20px;
-    font-family: var(--font);
-    background: var(--bg);
-    color: var(--text);
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  .card {
-    width: 100%;
-    max-width: 620px;
-    margin: 0 auto;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow);
-    padding: 40px;
-  }
-
-  .back-link {
-    display: block;
-    max-width: 620px;
-    margin: 0 auto 14px;
-    font-size: 12.5px;
-    font-weight: 700;
-    color: var(--text-muted);
-    text-decoration: none;
-  }
-
-  .back-link:hover { color: var(--navy); text-decoration: underline; }
-
-  h1 { font-size: 18px; font-weight: 800; margin-bottom: 4px; }
-
-  .updated { font-size: 12px; color: var(--text-light); margin-bottom: 24px; }
-
-  h3 {
-    font-size: 14px;
-    font-weight: 800;
-    color: var(--navy);
-    margin: 24px 0 8px;
-  }
-
-  h3:first-of-type { margin-top: 0; }
-
-  p, li { font-size: 13.5px; color: var(--text-muted); }
-
-  ul { padding-left: 20px; margin-top: 6px; }
-
-  li { margin-bottom: 5px; }
-
-  code {
-    font-family: var(--font-mono);
-    font-size: 12.5px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    padding: 1px 5px;
-    border-radius: 4px;
-    color: var(--navy);
-  }
-</style>
+<title>Política de privacidade · SCI Kanboard Tools</title>
+<meta name="description" content="Quais dados a extensão SCI Kanboard Tools usa, onde ficam e como apagar.">
+<link rel="icon" type="image/png" href="../assets/icons/icon48.png">
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
 
-  <a class="back-link" href="index.html">&larr; Voltar</a>
-
-  <div class="card">
-    <h1>Pol&iacute;tica de Privacidade &mdash; SCI Kanboard Tools</h1>
-    <p class="updated">&Uacute;ltima atualiza&ccedil;&atilde;o: dezembro de 2026</p>
-
-    <p>
-      O SCI Kanboard Tools &eacute; uma extens&atilde;o de uso interno da equipe SCI (Sistemas
-      Cont&aacute;beis) para padronizar o texto dos cards no Kanboard, automatizar a abertura de
-      Solicita&ccedil;&otilde;es SCI na Intranet da empresa e acompanhar o cron&ocirc;metro dos requisitos. Esta
-      p&aacute;gina descreve quais dados a extens&atilde;o acessa, como s&atilde;o usados e
-      onde ficam armazenados.
-    </p>
-
-    <h3>Dados armazenados localmente</h3>
-    <p>A extens&atilde;o guarda os seguintes dados apenas no seu pr&oacute;prio navegador (<code>chrome.storage.local</code>), nunca em servidores externos da SCI ou de terceiros:</p>
-    <ul>
-      <li><strong>Perfil do usu&aacute;rio:</strong> nome, cargo e setor informados por voc&ecirc;, usados para preencher a assinatura dos templates.</li>
-      <li><strong>Padrões da equipe:</strong> c&oacute;pia local dos modelos publicados no reposit&oacute;rio, para uso offline e resposta r&aacute;pida.</li>
-      <li><strong>Modelos pessoais:</strong> textos que voc&ecirc; cria, edita ou oculta. Ficam somente neste navegador e n&atilde;o s&atilde;o enviados ao reposit&oacute;rio.</li>
-      <li><strong>Estat&iacute;sticas de uso:</strong> contagem de quantas vezes cada template foi usado, para exibir os &ldquo;mais usados&rdquo; no pr&oacute;prio navegador.</li>
-      <li><strong>Status de sincroniza&ccedil;&atilde;o:</strong> data/hora da &uacute;ltima atualiza&ccedil;&atilde;o da lista de templates.</li>
-      <li><strong>Conta do Kanboard:</strong> usu&aacute;rio e token da API informados por voc&ecirc;, usados somente para consultar seus cards no pr&oacute;prio Kanboard da SCI.</li>
-      <li><strong>Configura&ccedil;&otilde;es do cron&ocirc;metro:</strong> hor&aacute;rios de expediente e prefer&ecirc;ncias de aviso (sincronizadas pela sua conta do navegador).</li>
-      <li><strong>Valores padr&atilde;o da Solicita&ccedil;&atilde;o SCI:</strong> Cliente ID, nome do solicitante e e-mail que voc&ecirc; escolheu manter salvos.</li>
-    </ul>
-    <p>Nenhum desses dados &eacute; enviado para fora do seu navegador, exceto nas situa&ccedil;&otilde;es abaixo.</p>
-
-    <h3>Comunica&ccedil;&otilde;es externas</h3>
-    <ul>
-      <li><strong>Sincroniza&ccedil;&atilde;o de templates:</strong> a extens&atilde;o busca periodicamente um arquivo de templates hospedado no GitHub. Essa busca n&atilde;o envia nenhum dado seu &mdash; &eacute; uma leitura p&uacute;blica, como abrir uma p&aacute;gina.</li>
-      <li><strong>Automa&ccedil;&atilde;o de Solicita&ccedil;&atilde;o SCI:</strong> ao usar o formul&aacute;rio &ldquo;Nova Solicita&ccedil;&atilde;o SCI&rdquo; no Kanboard, os dados que voc&ecirc; digita s&atilde;o enviados diretamente para o sistema real da Intranet da SCI (o mesmo destino de quando voc&ecirc; preenche o formul&aacute;rio manualmente) &mdash; a extens&atilde;o apenas automatiza esse preenchimento numa aba do seu pr&oacute;prio navegador.</li>
-    </ul>
-
-    <ul>
-      <li><strong>Acompanhamento do cron&ocirc;metro:</strong> a extens&atilde;o consulta a API do Kanboard da SCI com o seu token. Fora do expediente configurado, pode pausar seus requisitos no Kanboard.</li>
-    </ul>
-
-    <h3>O que a extens&atilde;o n&atilde;o faz</h3>
-    <ul>
-      <li>N&atilde;o coleta dados para publicidade ou analytics de terceiros.</li>
-      <li>N&atilde;o vende, aluga ou compartilha dados com terceiros.</li>
-      <li>N&atilde;o l&ecirc; o conte&uacute;do de campos de texto fora do momento em que voc&ecirc; digita um atalho de template ou usa o menu de contexto.</li>
-      <li>N&atilde;o funciona nem coleta dados sem que voc&ecirc; instale a extens&atilde;o manualmente.</li>
-    </ul>
-
-    <h3>Por que a extens&atilde;o pede certas permiss&otilde;es</h3>
-    <ul>
-      <li><code>storage</code> &mdash; guardar templates, perfil e estat&iacute;sticas localmente.</li>
-      <li><code>alarms</code> &mdash; agendar a sincroniza&ccedil;&atilde;o peri&oacute;dica em segundo plano.</li>
-      <li><code>contextMenus</code> &mdash; oferecer o menu de bot&atilde;o direito para inserir templates.</li>
-      <li><code>notifications</code> &mdash; avisar sobre o cron&ocirc;metro dos seus cards.</li>
-      <li><code>scripting</code> e <code>tabs</code> &mdash; preencher o formul&aacute;rio real da Intranet numa aba de segundo plano e abrir o formul&aacute;rio guiado dos modelos, apenas quando voc&ecirc; aciona essas a&ccedil;&otilde;es.</li>
-      <li>Acesso aos sites que voc&ecirc; visita &mdash; necess&aacute;rio para inserir modelos em qualquer campo. Kanboard, Intranet e GitHub s&atilde;o os destinos da solicita&ccedil;&atilde;o, do cron&ocirc;metro e da lista de modelos.</li>
-    </ul>
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="../assets/icons/icon128.png" alt="">SCI Kanboard Tools</a>
+    <nav class="topnav" aria-label="Seções">
+      <a href="index.html#recursos">Recursos</a>
+      <a href="index.html#instalar">Instalar</a>
+      <a href="privacy.html" aria-current="page">Privacidade</a>
+    </nav>
   </div>
+</header>
 
+<main class="doc">
+  <div class="wrap">
+    <nav class="toc" aria-label="Nesta página">
+      <p>Nesta página</p>
+      <ol>
+        <li><a href="#navegador">No seu navegador</a></li>
+        <li><a href="#servico">Serviço da equipe</a></li>
+        <li><a href="#comunicacoes">Com quem a extensão fala</a></li>
+        <li><a href="#nao-faz">O que não faz</a></li>
+        <li><a href="#apagar">Como apagar seus dados</a></li>
+        <li><a href="#permissoes">Permissões</a></li>
+        <li><a href="#mudancas">Mudanças nesta política</a></li>
+      </ol>
+    </nav>
+
+    <article class="doc-body">
+      <h1>Política de privacidade</h1>
+      <p class="updated">Atualizada em 4 de dezembro de 2026 · versão 4.7.0 da extensão</p>
+
+      <div class="summary">
+        <div><strong>Nada é vendido</strong><span>Nenhum dado vai para publicidade, analytics ou terceiros.</span></div>
+        <div><strong>Senhas criptografadas</strong><span>Token do Kanboard e senha da Intranet ficam criptografados.</span></div>
+        <div><strong>Você decide</strong><span>A conexão com o serviço da equipe pode ser desligada e apagada a qualquer momento.</span></div>
+      </div>
+
+      <section id="sobre">
+        <h2>Sobre a extensão</h2>
+        <p>A SCI Kanboard Tools é uma ferramenta interna da equipe SCI (Sistemas Contábeis). Ela padroniza os textos dos cards no Kanboard, acompanha o cronômetro dos requisitos e cria Solicitações SCI na Intranet da empresa. Esta página descreve quais dados a extensão usa, para quê e onde eles ficam.</p>
+      </section>
+
+      <section id="navegador">
+        <h2>Dados guardados no seu navegador</h2>
+        <p>Ficam no armazenamento da extensão no seu navegador (<code>chrome.storage</code>) e são apagados ao desinstalar a extensão.</p>
+        <table class="table">
+          <thead><tr><th>Dado</th><th>Para quê</th></tr></thead>
+          <tbody>
+            <tr><td>Perfil</td><td>Nome, cargo e setor, para a assinatura dos modelos.</td></tr>
+            <tr><td>Conta do Kanboard</td><td>Usuário e token da API (criptografado), para ler seus cards e pausar seus cronômetros.</td></tr>
+            <tr><td>Conta da Intranet</td><td>Usuário e senha (criptografada), opcionais, para entrar sozinha quando a sessão expira.</td></tr>
+            <tr><td>Expediente</td><td>Horários, dias, sprints acompanhadas e preferências de aviso. Sincronizados pela sua conta do navegador.</td></tr>
+            <tr><td>Modelos</td><td>Cópia dos padrões da equipe e os seus modelos (edições, ocultos e próprios).</td></tr>
+            <tr><td>Uso dos modelos</td><td>Quantas vezes cada modelo foi usado, para ordenar a lista.</td></tr>
+            <tr><td>Solicitação SCI</td><td>Cliente, solicitante e e-mail que você escolheu manter salvos.</td></tr>
+            <tr><td>Cards pausados</td><td>Lista dos cards que a extensão pausou, até serem retomados.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="servico">
+        <h2>Serviço da equipe (Cloudflare)</h2>
+        <p>Com a opção <strong>"Conectar ao serviço da equipe"</strong> ligada nas configurações, alguns dados vão para um serviço da própria equipe SCI, hospedado na Cloudflare. Ele pausa seus cronômetros no fim do expediente mesmo com o navegador fechado e mantém seus modelos iguais em todos os seus navegadores.</p>
+        <table class="table">
+          <thead><tr><th>Dado</th><th>Como é guardado</th></tr></thead>
+          <tbody>
+            <tr><td>Usuário e token do Kanboard</td><td>Token criptografado (AES-256). Usado só para pausar os seus cronômetros.</td></tr>
+            <tr><td>Horário de trabalho</td><td>Dias, períodos, sprints acompanhadas e fuso horário.</td></tr>
+            <tr><td>Expediente do dia</td><td>Quando você inicia o expediente antes da hora ou encerra o dia.</td></tr>
+            <tr><td>Modelos pessoais</td><td>Suas edições, modelos próprios e ocultos.</td></tr>
+            <tr><td>Última pausa</td><td>Quais cronômetros o serviço pausou e quando, para avisar você.</td></tr>
+          </tbody>
+        </table>
+        <p>O serviço não guarda o conteúdo dos cards e só se comunica com o Kanboard da SCI. Os dados ficam guardados até você desligar a conexão ou removê-los. Sem a conexão, a extensão funciona normalmente, só que a pausa depende do navegador aberto e os modelos ficam só no navegador.</p>
+      </section>
+
+      <section id="comunicacoes">
+        <h2>Com quem a extensão se comunica</h2>
+        <ul>
+          <li><strong>Kanboard da SCI</strong> (kanboard.sci.com.br): leitura dos seus cards e cronômetros pela API, com o seu token, e pausa dos seus requisitos no intervalo e no fim do expediente.</li>
+          <li><strong>Intranet da SCI</strong> (www.s1991.com.br): envio da Solicitação SCI com os dados que você preenche, o mesmo destino do formulário manual. No Chrome, a verificação de acesso da tela de login é transcrita no próprio navegador, sem enviar áudio para fora.</li>
+          <li><strong>Serviço da equipe</strong> (Cloudflare): modelos padrão da equipe (leitura pública, sem dados seus) e, com a conexão ligada, os dados da seção anterior.</li>
+        </ul>
+      </section>
+
+      <section id="nao-faz">
+        <h2>O que a extensão não faz</h2>
+        <ul>
+          <li>Não vende, aluga ou compartilha dados com terceiros.</li>
+          <li>Não usa dados para publicidade nem analytics.</li>
+          <li>Não lê o conteúdo das páginas: só observa o campo de texto em que um atalho de modelo é digitado.</li>
+          <li>Não guarda o histórico de navegação.</li>
+        </ul>
+      </section>
+
+      <section id="apagar">
+        <h2>Como apagar seus dados</h2>
+        <ul>
+          <li><strong>Do serviço da equipe:</strong> em Configurações › Acompanhamento, "Remover meus dados do serviço" (ou desligar a conexão). Token, horário e modelos pessoais são apagados na hora.</li>
+          <li><strong>Do navegador:</strong> desinstalar a extensão apaga tudo o que ela guardou.</li>
+        </ul>
+      </section>
+
+      <section id="permissoes">
+        <h2>Por que a extensão pede cada permissão</h2>
+        <table class="table">
+          <thead><tr><th>Permissão</th><th>Uso</th></tr></thead>
+          <tbody>
+            <tr><td>storage</td><td>Guardar perfil, configurações, modelos e credenciais criptografadas.</td></tr>
+            <tr><td>alarms</td><td>Verificar os cronômetros, atualizar os modelos e sincronizar com o serviço da equipe.</td></tr>
+            <tr><td>contextMenus</td><td>Menu de modelos no botão direito dos campos de texto.</td></tr>
+            <tr><td>scripting</td><td>Abrir o formulário dos modelos interativos e preencher o formulário da Intranet.</td></tr>
+            <tr><td>notifications</td><td>Avisos sobre o cronômetro dos seus cards.</td></tr>
+            <tr><td>offscreen</td><td>Transcrever, no próprio navegador, o áudio da verificação de acesso da Intranet (só Chrome).</td></tr>
+            <tr><td>webNavigation</td><td>Localizar a verificação de acesso na página de login da Intranet.</td></tr>
+            <tr><td>Acesso aos sites</td><td>Os atalhos de modelo funcionam em qualquer campo de texto. Kanboard, Intranet e o serviço da equipe são os destinos dos dados descritos acima.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="mudancas">
+        <h2>Mudanças nesta política</h2>
+        <p>Quando a extensão passar a usar dados de outra forma, esta página é atualizada junto com a nova versão, com a data no topo. Dúvidas podem ser levadas à equipe responsável pela extensão.</p>
+      </section>
+    </article>
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <span>SCI Kanboard Tools · ferramenta interna da equipe SCI</span>
+    <a href="index.html">Página inicial</a>
+  </div>
+</footer>
 </body>
 </html>

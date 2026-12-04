@@ -1,0 +1,28 @@
+# Serviço da SCI Kanboard Tools na Cloudflare.
+# Guia completo de publicação: GUIA.md
+
+name = "sci-kanboard-tools"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# Verifica a cada minuto quem saiu do horário e pausa os cronômetros.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+KANBOARD_URL = "https://kanboard.sci.com.br"
+# Fuso usado quando a extensão não informa o da pessoa.
+FUSO_PADRAO = "America/Sao_Paulo"
+# Quantas pessoas são pausadas por execução (limite de chamadas externas do plano gratuito).
+MAX_POR_EXECUCAO = "8"
+
+# Banco D1. Troque database_id pelo id mostrado em "wrangler d1 create sci-kanboard-tools".
+[[d1_databases]]
+binding = "DB"
+database_name = "sci-kanboard-tools"
+database_id = "6ea6bf7d-48bc-461a-b3a7-9d6361fa50e9"
+migrations_dir = "migrations"
+
+# Segredo (não fica neste arquivo): CHAVE_MESTRA
+#   npm run gerar-chave   → gera a chave
+#   npx wrangler secret put CHAVE_MESTRA   → guarda na Cloudflare

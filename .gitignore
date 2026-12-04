@@ -5,3 +5,8 @@
 # Pacotes gerados por scripts/build.mjs
 dist/
 node_modules/
+
+# Serviço na Cloudflare (servidor/)
+servidor/node_modules/
+servidor/.wrangler/
+servidor/.dev.vars

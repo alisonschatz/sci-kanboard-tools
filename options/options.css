@@ -199,6 +199,13 @@ h3 + .option { border-top: 0; padding-top: 0; }
 /* Primeiros passos */
 .setup-card { border-color: var(--primary); }
 .perm-card { border-color: #f0c4c4; background: var(--danger-soft); }
+.cloud-status { margin-top: 8px; font-size: 12.5px; color: var(--text-3); }
+.cloud-status.ok { color: var(--text-2); }
+.cloud-status.ok::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--success); vertical-align: 1px; }
+.cloud-status.error { color: var(--danger); }
+.cloud-actions { display: flex; gap: 6px; margin-top: 8px; }
+.cloud-actions .btn { padding-left: 0; }
+.cloud-actions .btn + .btn { padding-left: 10px; }
 .perm-card .btn { flex-shrink: 0; }
 .setup-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .setup-step {

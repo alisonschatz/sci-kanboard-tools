@@ -4,333 +4,151 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SCI Kanboard Tools</title>
+<meta name="description" content="Extensão da equipe SCI para o Kanboard: modelos de texto, acompanhamento de cronômetro e Solicitação SCI.">
 <link rel="icon" type="image/png" href="../assets/icons/icon48.png">
-<style>
-  :root {
-    --navy: #38486c;
-    --navy-dark: #2a3652;
-    --blue: #91d8f7;
-    --bg: #f4f6f9;
-    --surface: #ffffff;
-    --text: #38486c;
-    --text-muted: #6b7a99;
-    --text-light: #9aa4b8;
-    --border: #d8dde8;
-    --success: #2e7d32;
-    --error: #c62828;
-    --radius-sm: 6px;
-    --radius: 10px;
-    --radius-lg: 14px;
-    --shadow: 0 4px 24px rgba(56, 72, 108, 0.10);
-    --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
-  }
-
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-
-  body {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
-    padding: 32px 20px;
-    font-family: var(--font);
-    background: var(--bg);
-    color: var(--text);
-    line-height: 1.55;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  .card {
-    width: 100%;
-    max-width: 460px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow);
-    padding: 36px 32px;
-  }
-
-  .btn-download {
-    width: 100%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    background: var(--navy);
-    color: #fff;
-    font-size: 15px;
-    font-weight: 700;
-    font-family: var(--font);
-    padding: 14px 20px;
-    border: none;
-    border-radius: var(--radius);
-    cursor: pointer;
-    text-decoration: none;
-    box-sizing: border-box;
-    transition: background 0.15s ease, transform 0.15s ease;
-  }
-
-  .download-status a { color: var(--navy); }
-
-  .btn-download:hover { background: var(--navy-dark); }
-  .btn-download:active { transform: translateY(1px); }
-  .btn-download:disabled { opacity: 0.65; cursor: default; transform: none; }
-
-  .download-status {
-    display: block;
-    text-align: center;
-    margin-top: 10px;
-    font-size: 12px;
-    font-weight: 600;
-    min-height: 16px;
-  }
-
-  .download-status.success { color: var(--success); }
-  .download-status.error { color: var(--error); }
-
-  .divider {
-    height: 1px;
-    background: var(--border);
-    margin: 28px 0 24px;
-  }
-
-  .install h2 {
-    font-size: 15px;
-    font-weight: 800;
-    margin-bottom: 20px;
-  }
-
-  .steps { list-style: none; }
-
-  .steps li {
-    display: flex;
-    gap: 14px;
-    padding-bottom: 18px;
-    margin-bottom: 18px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .steps li:last-child {
-    padding-bottom: 0;
-    margin-bottom: 0;
-    border-bottom: none;
-  }
-
-  .step-num {
-    flex-shrink: 0;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: var(--navy);
-    color: #fff;
-    font-size: 12px;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .step-title {
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--text);
-    margin-bottom: 3px;
-  }
-
-  .step-body p {
-    font-size: 13px;
-    color: var(--text-muted);
-  }
-
-  .step-body code {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    padding: 2px 6px;
-    border-radius: 4px;
-    color: var(--navy);
-  }
-
-  .ui-label {
-    display: inline-block;
-    font-weight: 700;
-    font-size: 12.5px;
-    color: var(--navy);
-    background: rgba(145, 216, 247, 0.22);
-    border: 1px solid var(--border);
-    padding: 1px 7px;
-    border-radius: 4px;
-    white-space: nowrap;
-  }
-
-  .copy-chip {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    padding: 2px 6px;
-    border-radius: 4px;
-    color: var(--navy);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    transition: background 0.15s ease, border-color 0.15s ease;
-  }
-
-  .copy-chip:hover {
-    background: rgba(145, 216, 247, 0.25);
-    border-color: var(--blue);
-  }
-
-  .copy-chip svg {
-    width: 11px;
-    height: 11px;
-    flex-shrink: 0;
-  }
-
-  .copy-chip.copied {
-    color: var(--success);
-    border-color: var(--success);
-  }
-
-  @media (max-width: 400px) {
-    .card { padding: 28px 22px; }
-  }
-
-  .privacy-link {
-    text-align: center;
-    font-size: 12px;
-  }
-
-  .privacy-link a {
-    color: var(--text-light);
-    font-weight: 600;
-    text-decoration: none;
-  }
-
-  .privacy-link a:hover {
-    color: var(--text-muted);
-    text-decoration: underline;
-  }
-  .intro { text-align: center; margin-bottom: 20px; }
-  .intro-logo { width: 56px; height: 56px; border-radius: 50%; margin-bottom: 10px; }
-  .intro h1 { font-size: 20px; font-weight: 800; color: var(--navy); }
-  .intro p { margin-top: 6px; font-size: 13.5px; color: var(--text-muted); }
-</style>
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
 
-  <div class="card">
-    <div class="intro">
-      <img src="../assets/icons/sci-logo.png" alt="" class="intro-logo">
-      <h1>SCI Kanboard Tools</h1>
-      <p>Acompanha seus cards no Kanboard, abre Solicita&ccedil;&atilde;o SCI e insere modelos de texto.</p>
-    </div>
-    <a class="btn-download" id="downloadBtn" href="sci-kanboard-tools.zip" download>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 3v12"/>
-        <path d="m7 10 5 5 5-5"/>
-        <path d="M5 21h14"/>
-      </svg>
-      Baixar extens&atilde;o (.zip)
-    </a>
-    <span class="download-status">Funciona no Chrome, no Edge e no Firefox.</span>
-
-    <div class="divider"></div>
-
-    <div class="install">
-      <h2>Como instalar</h2>
-      <ol class="steps">
-        <li>
-          <span class="step-num">1</span>
-          <div class="step-body">
-            <p class="step-title">Baixe e descompacte</p>
-            <p>Clique no bot&atilde;o acima e extraia o arquivo <code>.zip</code> baixado em uma pasta.</p>
-          </div>
-        </li>
-        <li>
-          <span class="step-num">2</span>
-          <div class="step-body">
-            <p class="step-title">Abra as extens&otilde;es do Chrome</p>
-            <p>Acesse
-              <button type="button" class="copy-chip" data-copy="chrome://extensions" title="Clique para copiar">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="9" y="9" width="11" height="11" rx="1.5"/>
-                  <path d="M5 15V5.5A1.5 1.5 0 0 1 6.5 4H15"/>
-                </svg>
-                <span class="copy-chip-label">chrome://extensions</span>
-              </button>
-              pela barra de endere&ccedil;os.
-            </p>
-          </div>
-        </li>
-        <li>
-          <span class="step-num">3</span>
-          <div class="step-body">
-            <p class="step-title">Ative o Modo do desenvolvedor</p>
-            <p>O interruptor fica no canto superior direito da p&aacute;gina.</p>
-          </div>
-        </li>
-        <li>
-          <span class="step-num">4</span>
-          <div class="step-body">
-            <p class="step-title">Carregue a pasta descompactada</p>
-            <p>Clique em <span class="ui-label">Carregar sem compacta&ccedil;&atilde;o</span> e selecione a pasta extra&iacute;da no passo 1.</p>
-          </div>
-        </li>
-      </ol>
-    </div>
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="../assets/icons/icon128.png" alt="">SCI Kanboard Tools</a>
+    <nav class="topnav" aria-label="Seções">
+      <a href="#recursos">Recursos</a>
+      <a href="#instalar">Instalar</a>
+      <a href="privacy.html">Privacidade</a>
+    </nav>
   </div>
+</header>
 
-  <p class="privacy-link">
-    Ap&oacute;s instalar, abra as <b>Configura&ccedil;&otilde;es</b> da extens&atilde;o para informar seu perfil e conectar sua conta do Kanboard.<br>
-    <a href="privacy.html">Pol&iacute;tica de Privacidade</a>
-  </p>
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Ferramenta interna da equipe SCI</span>
+        <h1>O dia a dia no Kanboard, sem retrabalho</h1>
+        <p class="lead">Modelos de texto com a mesma estrutura para toda a equipe, cronômetros acompanhados mesmo com o navegador fechado e Solicitação SCI criada sem sair do quadro.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="sci-kanboard-tools.zip" download>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            Baixar extensão (.zip)
+          </a>
+          <a class="btn btn-secondary" href="#instalar">Como instalar</a>
+        </div>
+        <p class="meta" id="versionMeta">Versão {{VERSAO}} · Chrome, Edge e Firefox</p>
+      </div>
+      <div class="hero-art">
+        <img src="img/popup.png" width="400" height="560" alt="Menu da extensão mostrando o expediente em andamento, um aviso de cronômetro parado e a lista de cards.">
+      </div>
+    </div>
+  </section>
 
-  <script>
-    async function copyText(text) {
-      if (navigator.clipboard && window.isSecureContext) {
-        try {
-          await navigator.clipboard.writeText(text);
-          return true;
-        } catch (e) { /* cai no fallback abaixo */ }
-      }
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        return true;
-      } catch (e) {
-        return false;
-      }
-    }
+  <section class="section" id="recursos">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>O que a extensão faz</h2>
+        <p>Três partes que funcionam juntas no Kanboard da SCI.</p>
+      </div>
 
-    document.querySelectorAll('.copy-chip').forEach(btn => {
-      const labelEl = btn.querySelector('.copy-chip-label');
-      const originalLabel = labelEl.textContent;
+      <div class="features">
+        <article class="feature">
+          <div class="feature-text">
+            <span class="feature-tag">Modelos interativos</span>
+            <h3>Um atalho, um formulário e o card pronto</h3>
+            <p>Com <code>:abrir</code>, <code>:aprovar</code> ou <code>:reprovar</code> em qualquer campo de texto, um formulário guiado monta o texto com as seções e a assinatura.</p>
+            <ul>
+              <li>Campos obrigatórios conferidos antes de inserir</li>
+              <li>Menu do botão direito com todos os modelos</li>
+              <li>Padrões da equipe sempre na versão mais recente</li>
+              <li>Modelos pessoais iguais em todos os seus navegadores</li>
+            </ul>
+          </div>
+          <div class="feature-shot"><img src="img/modelo.png" width="495" height="552" alt="Formulário do modelo Aprovação de Solicitação com ambiente, URL, acessos e validações." loading="lazy"></div>
+        </article>
 
-      btn.addEventListener('click', async () => {
-        const ok = await copyText(btn.dataset.copy);
-        labelEl.textContent = ok ? 'Copiado!' : 'Erro ao copiar';
-        btn.classList.toggle('copied', ok);
-        setTimeout(() => {
-          labelEl.textContent = originalLabel;
-          btn.classList.remove('copied');
-        }, 1400);
-      });
-    });
+        <article class="feature">
+          <div class="feature-text">
+            <span class="feature-tag">Acompanhamento de cronômetro</span>
+            <h3>Cronômetros sob controle, mesmo com o navegador fechado</h3>
+            <p>A extensão mostra seus cards em andamento e pausados, avisa quando algo não bate e pausa o que ficou rodando no fim do expediente.</p>
+            <ul>
+              <li>Aviso de cronômetro parado ou rodando em card pausado</li>
+              <li>Pausa automática no intervalo e no fim do dia</li>
+              <li>Iniciar o expediente antes da hora ou encerrar o dia em um clique</li>
+              <li>Pausa com motivo, registrada no comentário do card</li>
+            </ul>
+          </div>
+          <div class="feature-shot"><img src="img/expediente.png" width="300" height="420" alt="Confirmação de Encerrar o dia, com o card em andamento que será pausado." loading="lazy"></div>
+        </article>
 
-  </script>
+        <article class="feature">
+          <div class="feature-text">
+            <span class="feature-tag">Solicitação SCI</span>
+            <h3>Solicitação na Intranet sem sair do Kanboard</h3>
+            <p>Um formulário no próprio quadro registra a solicitação na Intranet, com tipo, classificação, criticidade e status.</p>
+            <ul>
+              <li>Cliente, solicitante e e-mail ficam salvos para as próximas</li>
+              <li>Escolha do backlog: RHNet ou SCI Web</li>
+              <li>Sessão da Intranet mantida em segundo plano</li>
+            </ul>
+          </div>
+          <div class="feature-shot"><img src="img/solicitacao.png" width="510" height="552" alt="Formulário Nova Solicitação SCI aberto sobre o quadro do Kanboard." loading="lazy"></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="instalar">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Como instalar</h2>
+        <p>Com o arquivo baixado acima, a instalação leva menos de um minuto.</p>
+      </div>
+
+      <div class="install">
+        <article class="card">
+          <h3>Chrome e Edge <span class="tag">Recomendado</span></h3>
+          <p>Fica instalada de vez e atualiza a cada nova versão baixada.</p>
+          <ol class="steps">
+            <li><span><strong>Descompacte o arquivo</strong>O .zip baixado vira uma pasta. Guarde num lugar fixo, como Documentos.</span></li>
+            <li><span><strong>Abra a página de extensões</strong><code>chrome://extensions</code> no Chrome ou <code>edge://extensions</code> no Edge.</span></li>
+            <li><span><strong>Ative o Modo do desenvolvedor</strong>O botão fica no canto superior direito (no Edge, no menu à esquerda).</span></li>
+            <li><span><strong>Carregue a pasta</strong>"Carregar sem compactação" e escolha a pasta do passo 1.</span></li>
+          </ol>
+        </article>
+
+        <article class="card">
+          <h3>Firefox</h3>
+          <p>Funciona com a mesma pasta, como extensão temporária.</p>
+          <ol class="steps">
+            <li><span><strong>Descompacte o arquivo</strong>O .zip baixado vira uma pasta.</span></li>
+            <li><span><strong>Abra a depuração de extensões</strong><code>about:debugging#/runtime/this-firefox</code></span></li>
+            <li><span><strong>Carregue a extensão</strong>"Carregar extensão temporária" e escolha o <code>manifest.json</code> da pasta.</span></li>
+            <li><span><strong>Permita o acesso aos sites</strong>Sem esse acesso, o menu da extensão mostra "Acesso aos sites desativado".</span></li>
+          </ol>
+          <p class="note">O Firefox remove extensões temporárias ao fechar. A instalação precisa ser repetida a cada abertura.</p>
+        </article>
+      </div>
+
+      <div class="callout">
+        <img src="../assets/icons/icon128.png" alt="">
+        <span>Na primeira abertura, as configurações da extensão abrem sozinhas. Com o perfil e a conta do Kanboard preenchidos (usuário e token em <em>Meu perfil › API</em>), tudo começa a funcionar.</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <span>SCI Kanboard Tools · ferramenta interna da equipe SCI</span>
+    <a href="privacy.html">Política de privacidade</a>
+  </div>
+</footer>
+
+<script>
+  // Fora do GitHub Pages (arquivo aberto direto), a versão não é preenchida: esconde a marcação.
+  const meta = document.getElementById('versionMeta');
+  if (meta.textContent.includes('{{')) meta.textContent = 'Chrome, Edge e Firefox';
+</script>
 </body>
 </html>

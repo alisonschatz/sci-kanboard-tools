@@ -1,6 +1,6 @@
 /**
  * Tela de modelos: lista, filtros e editor.
- * O que a pessoa salva vai para snippetLibrary e não altera o arquivo da equipe.
+ * O que a pessoa salva vai para snippetLibrary e não altera os padrões da equipe.
  */
 
 const FILTERS = [
@@ -18,8 +18,8 @@ const ICON_FORM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" s
 const ICON_TEXT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>';
 
 const LEAD = {
-  list: 'Os padrões da equipe continuam no repositório. Edite, oculte ou crie os seus — eles ficam salvos só neste navegador.',
-  new: 'Um exemplo já está no texto. Troque pelo seu. Este modelo não volta para o repositório.',
+  list: 'Os padrões da equipe são publicados pela equipe. Edições, ocultos e modelos próprios são só seus e, com o serviço da equipe conectado, aparecem em todos os seus navegadores.',
+  new: 'Um exemplo já está no texto. Este modelo é só seu; os padrões da equipe não mudam.',
   team: 'Ao salvar, a sua versão fica neste navegador. O padrão da equipe continua disponível para restaurar.',
   teamCustom: 'Você está vendo a sua versão. Restaurar padrão devolve o texto da equipe.',
   mine: 'Modelo seu, salvo só neste navegador.',

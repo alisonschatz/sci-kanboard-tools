@@ -1,0 +1,19 @@
+{
+  "name": "sci-kanboard-tools-servico",
+  "private": true,
+  "description": "Serviço da SCI Kanboard Tools na Cloudflare: pausa os cronômetros no fim do expediente com o navegador fechado.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "banco:local": "wrangler d1 migrations apply sci-kanboard-tools --local",
+    "banco:remoto": "wrangler d1 migrations apply sci-kanboard-tools --remote",
+    "publicar": "wrangler deploy",
+    "logs": "wrangler tail",
+    "gerar-chave": "node scripts/gerar-chave.mjs",
+    "modelos:publicar": "node scripts/publicar-modelos.mjs",
+    "modelos:local": "node scripts/publicar-modelos.mjs --local"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

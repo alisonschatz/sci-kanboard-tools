@@ -1,0 +1,56 @@
+name: Modelos da equipe
+
+# Valida modelos/padroes.json em todo pull request e publica no serviço da equipe
+# a cada alteração que chega na main. Configuração: servidor/GUIA.md, passo 10.
+on:
+  pull_request:
+    paths: ["modelos/**", "shared/core/modelos.js"]
+  push:
+    branches: [main]
+    paths: ["modelos/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v4
+
+      - name: Preparar o Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validar modelos/padroes.json
+        run: node scripts/modelos.mjs
+
+  publicar:
+    needs: validar
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publicar-modelos
+      cancel-in-progress: false
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v4
+
+      - name: Preparar o Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instalar o wrangler
+        working-directory: servidor
+        run: npm install --no-audit --no-fund
+
+      - name: Publicar no banco do serviço
+        working-directory: servidor
+        run: node scripts/publicar-modelos.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

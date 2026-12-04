@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SCI Kanboard Tools",
   "short_name": "SCI Kanboard",
-  "version": "4.6.0",
+  "version": "4.7.0",
   "description": "Modelos de texto, acompanhamento de cronômetro e Solicitação SCI no Kanboard da equipe SCI.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -16,7 +16,6 @@
   ],
   "host_permissions": [
     "<all_urls>",
-    "https://raw.githubusercontent.com/*",
     "https://www.s1991.com.br/*",
     "https://kanboard.sci.com.br/*"
   ],

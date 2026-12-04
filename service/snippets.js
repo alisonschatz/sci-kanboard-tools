@@ -1,21 +1,24 @@
-// Sincronização dos modelos de texto e menu de contexto.
+// Modelos padrão da equipe e menu de contexto.
+//
+// Os padrões vêm do serviço da equipe (GET /v1/modelos, publicado a partir de
+// modelos/padroes.json no GitHub). Sem serviço configurado, ou antes da primeira
+// sincronização, a extensão usa a cópia de modelos/padroes.json que vai no pacote.
 
 import "../shared/messages.js";
 import "../shared/snippet-library.js";
-import { SCIYamlParser } from "../shared/yaml-parser.js";
+import { SERVICE_URL } from "../shared/service-config.js";
+import { modelosValidos, validarArquivo } from "../shared/core/modelos.js";
 
 const Message = globalThis.SKTMessage;
 
-const IS_DEV = !("update_url" in chrome.runtime.getManifest());
-
-const SOURCE_URL = IS_DEV
-  ? chrome.runtime.getURL("assets/data/snippets.yml")
-  : "https://raw.githubusercontent.com/alisonschatz/sci-kanboard-tools/main/assets/data/snippets.yml";
+const BUNDLED_URL = chrome.runtime.getURL("modelos/padroes.json");
+const VERSION_KEY = "teamSnippetsVersion";
 
 const ALARM = "snippetsSync";
 const SYNC_INTERVAL_MINUTES = 30;
 const RETRY_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 2000;
+const TIMEOUT_MS = 15000;
 const MENU_ROOT = "skt-root";
 const MENU_TEAM = "skt-team";
 const MENU_MINE = "skt-mine";
@@ -24,13 +27,21 @@ const Library = globalThis.SCILibrary;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchWithRetry(url) {
+/** Padrões publicados no serviço. Com a versão atual em mãos, o serviço responde só "nada mudou". */
+async function fromService(currentVersion) {
   let lastError;
   for (let i = 0; i < RETRY_ATTEMPTS; i++) {
     try {
-      const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) throw new Error(`O servidor respondeu com erro ${res.status}.`);
-      return await res.text();
+      const res = await fetch(`${SERVICE_URL.replace(/\/+$/, "")}/v1/modelos`, {
+        cache: "no-store",
+        headers: currentVersion ? { "If-None-Match": `"${currentVersion}"` } : {},
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (res.status === 304) return { unchanged: true };
+      if (!res.ok) throw new Error(`O serviço respondeu com erro ${res.status}.`);
+      const data = await res.json();
+      if (!modelosValidos(data.modelos)) throw new Error("O serviço devolveu modelos inválidos.");
+      return { snippets: data.modelos, version: data.versao, source: "service" };
     } catch (err) {
       lastError = err;
       if (i < RETRY_ATTEMPTS - 1) await sleep(RETRY_DELAY_MS * (i + 1));
@@ -39,24 +50,56 @@ async function fetchWithRetry(url) {
   throw lastError;
 }
 
+/** Cópia que vai no pacote da extensão. */
+async function fromBundle() {
+  const res = await fetch(BUNDLED_URL);
+  const result = validarArquivo(await res.json());
+  if (!result.ok) throw new Error(`Modelos do pacote inválidos: ${result.erros[0]}`);
+  return { snippets: result.modelos, version: "pacote", source: "bundle" };
+}
+
 export async function syncSnippets() {
   const timestamp = new Date().toISOString();
-  try {
-    const snippets = SCIYamlParser.parse(await fetchWithRetry(SOURCE_URL));
-    if (!Array.isArray(snippets) || snippets.length === 0) {
-      throw new Error("Nenhum modelo encontrado no arquivo.");
+  const stored = await chrome.storage.local.get(["teamSnippets", VERSION_KEY]);
+  const hasCache = modelosValidos(stored.teamSnippets);
+  const save = (r) => chrome.storage.local.set({
+    teamSnippets: r.snippets,
+    [VERSION_KEY]: r.version,
+    lastSync: timestamp,
+    syncStatus: { success: true, timestamp, count: r.snippets.length, message: "", source: r.source },
+  });
+
+  if (SERVICE_URL) {
+    try {
+      const r = await fromService(hasCache && stored[VERSION_KEY] !== "pacote" ? stored[VERSION_KEY] : "");
+      if (r.unchanged) {
+        await chrome.storage.local.set({
+          lastSync: timestamp,
+          syncStatus: { success: true, timestamp, count: stored.teamSnippets.length, message: "", source: "service" },
+        });
+        return { success: true, count: stored.teamSnippets.length };
+      }
+      // Só os padrões da equipe. snippetLibrary (edições e modelos da pessoa) fica intacto.
+      await save(r);
+      return { success: true, count: r.snippets.length };
+    } catch (err) {
+      const message = /Failed to fetch|NetworkError|TimeoutError|aborted/i.test(String(err?.message ?? err?.name))
+        ? "Sem conexão com o serviço de modelos."
+        : String(err?.message ?? err);
+      if (hasCache) {
+        await chrome.storage.local.set({ syncStatus: { success: false, timestamp, count: stored.teamSnippets.length, message } });
+        return { success: false, error: message };
+      }
+      // Primeira vez e sem serviço: usa a cópia do pacote para ninguém ficar sem modelos.
     }
-    // Só os padrões da equipe. snippetLibrary (edições e modelos da pessoa) fica intacto.
-    await chrome.storage.local.set({
-      teamSnippets: snippets,
-      lastSync: timestamp,
-      syncStatus: { success: true, timestamp, count: snippets.length, message: "" },
-    });
-    return { success: true, count: snippets.length };
+  }
+
+  try {
+    const r = await fromBundle();
+    await save(r);
+    return { success: true, count: r.snippets.length };
   } catch (err) {
-    const message = /Failed to fetch|NetworkError/i.test(String(err?.message))
-      ? "Sem conexão com o servidor de modelos."
-      : String(err?.message ?? err);
+    const message = String(err?.message ?? err);
     await chrome.storage.local.set({ syncStatus: { success: false, timestamp, count: 0, message } });
     return { success: false, error: message };
   }

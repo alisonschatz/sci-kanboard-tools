@@ -324,6 +324,9 @@ function renderSync() {
     el.title = 'Os modelos salvos continuam funcionando. A extensão tenta de novo sozinha.';
   } else if (!lastSync) {
     setFooterStatus(el, $('syncText'), 'busy', 'Baixando modelos…');
+  } else if (status?.source === 'bundle') {
+    setFooterStatus(el, $('syncText'), 'ok', 'Padrões incluídos na extensão');
+    el.title = 'Sem o serviço da equipe, os padrões vêm do pacote da extensão e mudam a cada nova versão.';
   } else {
     setFooterStatus(el, $('syncText'), 'ok', `Padrões atualizados ${relativeTime(lastSync)}`);
     el.title = `Última atualização: ${new Date(lastSync).toLocaleString('pt-BR')}`;

@@ -15,6 +15,7 @@ import {
   openTimerIds,
   readBoard,
   selectedSprints,
+  stillOpenTimers,
   stopSubtaskTimers,
 } from "./kanboard.js";
 import {
@@ -695,6 +696,14 @@ async function pauseTargets(creds, me, targets, comment = PAUSE_COMMENT) {
     apiError = errorText(e);
   }
   const okIds = new Set(api.filter((item) => item.ok).map((item) => item.id));
+  // O serviço da equipe pode ter pausado no mesmo minuto: o que já não está aberto conta como pausado.
+  const refused = ids.filter((id) => !okIds.has(id));
+  if (refused.length) {
+    try {
+      const open = await stillOpenTimers(creds, me.id, refused);
+      for (const id of refused) if (!open.has(id)) okIds.add(id);
+    } catch { /* segue para a pausa pela página */ }
+  }
   const pending = new Map();
   for (const item of targets) {
     if (item.subtaskId && okIds.has(String(item.subtaskId))) continue;
@@ -996,6 +1005,40 @@ export async function dismissPaused(ref) {
     await publish(status, stored[REPORT_KEY] ?? {});
   }
   return { ok: true, status };
+}
+
+/**
+ * Pausas feitas pelo serviço da equipe (navegador fechado): entram na lista de pausados,
+ * com um aviso, e a próxima verificação relê esses cards.
+ */
+export async function addPausesFromService(items, at) {
+  const list = (items ?? []).filter((item) => item?.ref && item?.subtaskId);
+  if (!list.length) return;
+  await addMyPaused(list.map((item) => ({
+    ref: item.ref,
+    taskId: String(item.taskId),
+    title: item.title ?? "",
+    column: item.column ?? "",
+    subtaskId: String(item.subtaskId),
+    subtaskTitle: item.subtaskTitle ?? "",
+    at,
+  })));
+  const cache = await loadCache();
+  for (const item of list) delete cache.tracking[String(item.taskId)];
+  cache.myOpen = cache.myOpen.filter((id) => !list.some((item) => String(item.taskId) === String(id)));
+  await saveCache(cache);
+  const cfg = await getSettings();
+  if (cfg.alertsEnabled) {
+    const titles = [...new Set(list.map((item) => `#${item.taskId} ${item.title}`.trim()))];
+    notify(
+      `cloud:${at}`,
+      titles.length === 1 ? "Cronômetro pausado no fim do expediente" : "Cronômetros pausados no fim do expediente",
+      `${titles.join("\n")}\nPausado às ${hhmm(at)} pelo serviço da equipe.`,
+      list[0].ref,
+      { snoozable: false },
+    );
+  }
+  check({ force: true }).catch(console.error);
 }
 
 /** Na volta ao expediente, lembra o que foi pausado automaticamente. */

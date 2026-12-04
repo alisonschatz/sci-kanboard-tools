@@ -18,7 +18,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "dist");
 
 // Só isto entra no pacote. Site, scripts, testes e documentação ficam de fora.
-const INCLUDE = ["manifest.json", "background.js", "assets", "content", "offscreen", "options", "popup", "service", "shared"];
+const INCLUDE = ["manifest.json", "background.js", "assets", "content", "modelos/padroes.json", "offscreen", "options", "popup", "service", "shared"];
 
 const TARGETS = {
   chrome: {

@@ -3,6 +3,7 @@
  *  - Modelos de texto: sincronização e menu de contexto
  *  - Nova Solicitação SCI: preenchimento automático da Intranet
  *  - Monitor de cronômetro: avisos e pausa fora do expediente
+ *  - Serviço da equipe (Cloudflare): pausa com o navegador fechado
  */
 
 import "./shared/messages.js";
@@ -12,6 +13,7 @@ import { registerRequestAutomation } from "./service/request.js";
 import { registerMonitor, schedule as scheduleMonitor, check } from "./service/monitor/index.js";
 import { registerKeepAlive, scheduleKeepAlive } from "./service/keepalive.js";
 import { registerCaptchaSolver } from "./service/captcha-solver.js";
+import { registerCloud, scheduleCloud } from "./service/cloud.js";
 
 const Message = globalThis.SKTMessage;
 
@@ -20,12 +22,14 @@ registerRequestAutomation();
 registerMonitor();
 registerKeepAlive();
 registerCaptchaSolver();
+registerCloud();
 
 async function boot({ firstRun = false } = {}) {
   scheduleSnippetSync();
   await refreshContextMenus();
   await scheduleMonitor();
   await scheduleKeepAlive();
+  await scheduleCloud();
   if (firstRun) await syncSnippets();
   check({ force: true }).catch(console.error);
 }

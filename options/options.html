@@ -227,6 +227,18 @@
             </div>
             <label class="switch"><input type="checkbox" id="autoStartOnTimer"><span class="track"></span></label>
           </div>
+          <div class="option cloud-option" id="cloudBlock" hidden>
+            <div>
+              <span class="label">Conectar ao serviço da equipe</span>
+              <p class="help">Com a conexão, seus cronômetros são pausados no fim de cada período mesmo com o navegador fechado ou o computador desligado, e seus modelos pessoais ficam iguais em todos os navegadores. Para isso, o usuário e o token da API do Kanboard ficam guardados no serviço, criptografados. Desligar apaga do serviço o token e os modelos pessoais; neste navegador, os modelos continuam.</p>
+              <p class="cloud-status" id="cloudStatus" role="status" aria-live="polite"></p>
+              <div class="cloud-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="cloudSyncNow">Sincronizar agora</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="cloudRemove">Remover meus dados do serviço</button>
+              </div>
+            </div>
+            <label class="switch"><input type="checkbox" id="cloudEnabled"><span class="track"></span></label>
+          </div>
 
           <details class="advanced">
             <summary>Opções avançadas</summary>
@@ -246,7 +258,7 @@
         <div class="card-head library-head">
           <div>
             <h2 id="libraryTitle">Modelos de texto</h2>
-            <p id="libraryLead">Os padrões da equipe vêm do repositório. Suas edições ficam só neste navegador.</p>
+            <p id="libraryLead">Os padrões da equipe são publicados pela equipe. Edições, ocultos e modelos próprios são só seus.</p>
           </div>
           <button type="button" class="btn btn-primary" id="newSnippet">Novo modelo</button>
         </div>

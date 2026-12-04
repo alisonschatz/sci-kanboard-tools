@@ -32,15 +32,18 @@ jobs:
       - name: Gerar o pacote da extensão (Chrome, Edge e Firefox)
         run: node scripts/build.mjs --universal
 
-      - name: Montar a página inicial
+      - name: Montar o site
         run: |
-          mkdir -p _site/assets/icons
-          cp site/index.html site/privacy.html _site/
-          cp assets/icons/sci-logo.png assets/icons/icon32.png _site/assets/icons/
+          mkdir -p _site/assets/icons _site/img
+          cp site/index.html site/privacy.html site/site.css _site/
+          cp site/img/*.png _site/img/
+          cp assets/icons/icon48.png assets/icons/icon128.png _site/assets/icons/
           cp dist/sci-kanboard-tools-*.zip _site/sci-kanboard-tools.zip
+          VERSAO="$(node -p "require('./manifest.json').version")"
           sed -i \
             -e 's|href="../assets/|href="assets/|g' \
             -e 's|src="../assets/|src="assets/|g' \
+            -e "s|{{VERSAO}}|${VERSAO}|g" \
             _site/index.html _site/privacy.html
 
       - name: Configurar o Pages

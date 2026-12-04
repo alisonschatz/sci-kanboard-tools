@@ -8,13 +8,15 @@ MODELOS INTERATIVOS
 Um atalho como :abrir, :aprovar, :reprovar, :impedimento ou :regras, digitado em qualquer campo de texto, abre um formulário guiado. Só o que muda de card para card é preenchido; seções, formatação e assinatura entram automaticamente.
 • Campos obrigatórios, escolhas como Produção ou Homologação, lista de acessos e passos numerados, conferidos antes de inserir.
 • Menu do botão direito com todos os modelos, para inserir sem digitar o atalho.
-• Padrões da equipe atualizados em segundo plano. Cada pessoa pode editar, ocultar ou criar os seus.
+• Padrões da equipe atualizados em segundo plano. Cada pessoa pode editar, ocultar ou criar os seus, iguais em todos os navegadores dela.
 
 ACOMPANHAMENTO DE CRONÔMETRO
 • Cards em andamento e pausados das sprints acompanhadas, direto no menu da extensão.
 • Aviso quando um card está em andamento sem cronômetro rodando ou quando um card pausado continua contando tempo.
 • Pausa automática no intervalo e no fim do expediente, com o horário de cada pessoa.
-• Pausa manual com motivo (almoço, reunião, intervalo, fim do expediente), registrado no comentário do card.
+• Pausa manual com motivo (almoço, reunião, intervalo), registrado no comentário do card.
+• Iniciar o expediente antes da hora ou encerrar o dia mais cedo, em um clique.
+• Pausa no fim do expediente mesmo com o navegador fechado, pelo serviço da equipe.
 
 SOLICITAÇÃO SCI
 Formulário no próprio Kanboard que registra a solicitação na Intranet, com tipo, classificação, criticidade e status. Cliente, solicitante e e-mail ficam salvos para as próximas.
@@ -23,7 +25,7 @@ PARA QUEM É
 Ferramenta interna da equipe SCI. O acompanhamento e a Solicitação SCI dependem do acesso ao Kanboard e à Intranet da empresa.
 
 PRIVACIDADE
-Nenhum dado é coletado nem enviado a terceiros. Perfil, modelos, token do Kanboard e senha da Intranet ficam salvos só no navegador; token e senha, criptografados. A extensão se comunica apenas com o Kanboard e a Intranet da SCI e baixa os padrões de modelos do repositório da equipe no GitHub.
+Nenhum dado é vendido nem enviado a terceiros. Perfil, modelos, token do Kanboard e senha da Intranet ficam salvos no navegador; token e senha, criptografados. A extensão se comunica com o Kanboard e a Intranet da SCI, baixa os modelos padrão do serviço da própria equipe e, com a conexão ao serviço ligada, envia a ele o horário, o token do Kanboard (guardado criptografado) e os modelos pessoais, que podem ser apagados a qualquer momento.
 
 
 JUSTIFICATIVA DAS PERMISSÕES (aba "Práticas de privacidade")
@@ -38,5 +40,5 @@ scripting: abrir o formulário do modelo interativo na página e preencher o for
 notifications: Avisa a pessoa sobre o cronômetro dos seus cards no Kanboard: quando um card está em andamento sem cronômetro rodando ou quando um card pausado continua contando tempo. Ao clicar na notificação, o card abre no Kanboard. As notificações só são exibidas com o acompanhamento ligado e podem ser silenciadas pelo menu da extensão.
 offscreen: Ao criar uma Solicitação SCI, a extensão entra na Intranet da empresa. Quando a sessão expira, a tela de login exibe uma verificação de acesso por áudio. O documento offscreen transcreve esse áudio localmente, com um modelo de reconhecimento de voz incluído no pacote, executado em um worker. Nenhum áudio ou texto é enviado a servidores externos. O documento é fechado logo após o uso.
 webNavigation: Usada apenas na aba da Intranet da empresa, durante o login automático da Solicitação SCI: localiza os quadros (iframes) da verificação de acesso na página de login para que a extensão interaja com eles. A extensão não lê nem registra o histórico de navegação.
-Acesso aos sites (<all_urls>): os atalhos de modelo funcionam em qualquer campo de texto, em qualquer site onde a pessoa escreve cards e comentários. Os domínios do Kanboard, da Intranet e do GitHub são usados para ler os cards, criar a solicitação e baixar os padrões de modelos.
+Acesso aos sites (<all_urls>): os atalhos de modelo funcionam em qualquer campo de texto, em qualquer site onde a pessoa escreve cards e comentários. Os domínios do Kanboard e da Intranet são usados para ler os cards e criar a solicitação; o serviço da equipe, para os modelos padrão, os modelos pessoais e a pausa com o navegador fechado.
 Código remoto: não usa. Todo o código está no pacote.

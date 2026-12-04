@@ -17,7 +17,7 @@ let libraryApi = { isDirty: () => false, isEditing: () => false, save() {}, refr
 const INTRANET_KEY = 'intranet';
 
 const FIELDS = ['userName', 'userRole', 'userSector', 'kbUser', 'monitorEnabled',
-  's1', 'e1', 's2', 'e2', 'alertsEnabled', 'autoPause', 'autoStartOnTimer', 'renotify', 'sprintIds', 'myName', 'reqCliente', 'reqNome', 'reqEmail',
+  's1', 'e1', 's2', 'e2', 'alertsEnabled', 'autoPause', 'autoStartOnTimer', 'cloudEnabled', 'renotify', 'sprintIds', 'myName', 'reqCliente', 'reqNome', 'reqEmail',
   'intranetKeepAlive', 'intranetUser'];
 
 const secrets = {};
@@ -120,8 +120,73 @@ async function init() {
   bindEvents();
   setupNav();
   renderPermissions();
+  renderCloud();
   renderSprintChips();
   renderChecklist();
+}
+
+// ── Serviço da equipe (pausa com o navegador fechado) ────────────────────
+
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+const timeOf = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const dayOf = (t) => (sameDay(t, Date.now()) ? 'hoje' : sameDay(t, Date.now() - 86400000) ? 'ontem' : new Date(t).toLocaleDateString('pt-BR'));
+
+function cloudText(s) {
+  if (!s.enabled) return { kind: '', text: 'Desligado. Nenhum dado seu fica no serviço.' };
+  if (s.lastError) return { kind: 'error', text: s.lastError };
+  if (!s.connected) return { kind: '', text: 'Conecta assim que a conta do Kanboard estiver salva.' };
+  const parts = [`Conectado${s.name ? ` como ${s.name}` : ''}`];
+  if (s.lastSync) parts.push(`sincronizado ${UI.relativeTime(s.lastSync)}`);
+  let text = parts.join(' · ') + '.';
+  const n = s.lastPause?.itens?.length ?? 0;
+  if (s.librarySynced) text += ' Modelos pessoais sincronizados.';
+  if (s.lastPause?.at && n) text += ` Última pausa pelo serviço: ${dayOf(s.lastPause.at)} às ${timeOf(s.lastPause.at)} (${n} ${n === 1 ? 'cronômetro' : 'cronômetros'}).`;
+  return { kind: 'ok', text };
+}
+
+async function renderCloud() {
+  const s = await send({ action: Message.cloudStatus });
+  $('cloudBlock').hidden = !s?.available;
+  if (!s?.available) return;
+  const { kind, text } = cloudText(s);
+  const el = $('cloudStatus');
+  el.className = `cloud-status ${kind}`;
+  el.textContent = text;
+  $('cloudSyncNow').hidden = !s.enabled;
+  $('cloudRemove').hidden = !s.connected;
+}
+
+async function cloudSyncNow() {
+  const btn = $('cloudSyncNow');
+  btn.disabled = true;
+  btn.textContent = 'Sincronizando…';
+  await send({ action: Message.cloudSync });
+  btn.disabled = false;
+  btn.textContent = 'Sincronizar agora';
+  renderCloud();
+}
+
+async function cloudRemove() {
+  const answer = await Dialog.fire({
+    title: 'Remover seus dados do serviço?',
+    text: 'O usuário, o token do Kanboard e os modelos pessoais são apagados do serviço da equipe, e a pausa com o navegador fechado é desligada. Neste navegador, a extensão e os seus modelos continuam funcionando.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Remover',
+    cancelButtonText: 'Cancelar',
+  });
+  if (!answer.isConfirmed) return;
+  const wasDirty = isDirty();
+  const r = await send({ action: Message.cloudRemove });
+  if (r?.ok) {
+    $('cloudEnabled').checked = false;
+    if (settings) settings.cloudEnabled = false;
+    if (!wasDirty) saved = snapshot(); // a remoção já foi salva: sem aviso de alterações pendentes
+    Toast.fire({ icon: 'success', title: 'Dados removidos do serviço' });
+  } else {
+    Toast.fire({ icon: 'error', title: r?.error || 'Não foi possível remover agora.' });
+  }
+  renderCloud();
 }
 
 // ── Acesso aos sites ─────────────────────────────────────────────────────
@@ -264,6 +329,7 @@ async function load() {
   $('alertsEnabled').checked = settings.alertsEnabled;
   $('autoPause').checked = settings.autoPause;
   $('autoStartOnTimer').checked = settings.autoStartOnTimer;
+  $('cloudEnabled').checked = settings.cloudEnabled;
   setRenotify(settings.renotifyEveryMinutes);
   $('sprintIds').value = settings.sprintIds;
   $('myName').value = settings.myName;
@@ -336,6 +402,11 @@ function bindEvents() {
   $('testIntranet').addEventListener('click', testIntranet);
   $('loadSprints').addEventListener('click', loadSprints);
   $('grantAccess').addEventListener('click', grantAccess);
+  $('cloudSyncNow').addEventListener('click', cloudSyncNow);
+  $('cloudRemove').addEventListener('click', cloudRemove);
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.cloudState) renderCloud();
+  });
   chrome.permissions?.onRemoved?.addListener(renderPermissions);
   chrome.permissions?.onAdded?.addListener(renderPermissions);
   window.addEventListener('beforeunload', (e) => {
@@ -415,6 +486,7 @@ async function save() {
     alertsEnabled: $('alertsEnabled').checked,
     autoPause: $('autoPause').checked,
     autoStartOnTimer: $('autoStartOnTimer').checked,
+    cloudEnabled: $('cloudEnabled').checked,
     renotifyEveryMinutes: Number($('renotify').value) || DEFAULTS.renotifyEveryMinutes,
     sprintIds: $('sprintIds').value.trim(),
     myName: $('myName').value.trim()
