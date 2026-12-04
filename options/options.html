@@ -23,9 +23,9 @@
 
   <div class="layout">
     <nav class="nav" aria-label="Seções">
+      <a href="#kanboard">Conta do Kanboard</a>
       <a href="#perfil">Perfil</a>
       <a href="#solicitacao">Solicitações SCI</a>
-      <a href="#kanboard">Conta do Kanboard</a>
       <a href="#cronometro">Acompanhamento</a>
       <a href="#modelos">Modelos de texto</a>
     </nav>
@@ -49,6 +49,34 @@
           <p id="setupLead">Faltam alguns dados.</p>
         </div>
         <ol class="setup-list" id="setupList"></ol>
+      </section>
+
+      <!-- Kanboard -->
+      <section class="card" id="kanboard">
+        <div class="card-head">
+          <h2>Conta do Kanboard</h2>
+          <p id="kbLead">Usada para acompanhar seus cards e buscar suas sprints.</p>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label for="kbUser">Usuário</label>
+            <input id="kbUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário de login no Kanboard">
+          </div>
+          <div class="field">
+            <label for="kbToken">Token da API</label>
+            <input id="kbToken" class="input" type="password" autocomplete="off" placeholder="Cole o token aqui">
+          </div>
+        </div>
+        <p class="help">No Kanboard, gere o token em <b>Meu perfil › API</b>. <a href="https://kanboard.sci.com.br" target="_blank" rel="noopener">Abrir o Kanboard</a></p>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="testKb">Testar conexão</button>
+          <span class="connection" id="kbStatus"></span>
+        </div>
+        <p class="cloud-status" id="cloudStatus" role="status" aria-live="polite" hidden></p>
+        <details class="advanced" id="cloudAdvanced" hidden>
+          <summary>Opções avançadas</summary>
+          <button type="button" class="btn btn-danger btn-sm" id="cloudDelete">Apagar meus dados do serviço</button>
+        </details>
       </section>
 
       <!-- Perfil -->
@@ -129,29 +157,6 @@
         </div>
       </section>
 
-      <!-- Kanboard -->
-      <section class="card" id="kanboard">
-        <div class="card-head">
-          <h2>Conta do Kanboard</h2>
-          <p>Usada para acompanhar seus cards e buscar suas sprints. Fica salva só neste navegador.</p>
-        </div>
-        <div class="grid">
-          <div class="field">
-            <label for="kbUser">Usuário</label>
-            <input id="kbUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário de login no Kanboard">
-          </div>
-          <div class="field">
-            <label for="kbToken">Token da API</label>
-            <input id="kbToken" class="input" type="password" autocomplete="off" placeholder="Cole o token aqui">
-          </div>
-        </div>
-        <p class="help">No Kanboard, gere o token em <b>Meu perfil › API</b>. <a href="https://kanboard.sci.com.br" target="_blank" rel="noopener">Abrir o Kanboard</a></p>
-        <div class="row">
-          <button type="button" class="btn btn-secondary" id="testKb">Testar conexão</button>
-          <span class="connection" id="kbStatus"></span>
-        </div>
-      </section>
-
       <!-- Cronômetro -->
       <section class="card" id="cronometro">
         <div class="card-head with-switch">
@@ -227,19 +232,6 @@
             </div>
             <label class="switch"><input type="checkbox" id="autoStartOnTimer"><span class="track"></span></label>
           </div>
-          <div class="option cloud-option" id="cloudBlock" hidden>
-            <div>
-              <span class="label">Conectar ao serviço da equipe</span>
-              <p class="help">Pausa os cronômetros mesmo com o navegador fechado e mantém seus modelos em todos os navegadores. O token do Kanboard fica guardado no serviço, criptografado. Ao desligar, o token e os modelos pessoais saem do serviço.</p>
-              <p class="cloud-status" id="cloudStatus" role="status" aria-live="polite"></p>
-              <div class="cloud-actions">
-                <button type="button" class="btn btn-ghost btn-sm" id="cloudSyncNow">Sincronizar agora</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="cloudRemove">Remover meus dados do serviço</button>
-              </div>
-            </div>
-            <label class="switch"><input type="checkbox" id="cloudEnabled"><span class="track"></span></label>
-          </div>
-
           <details class="advanced">
             <summary>Opções avançadas</summary>
             <div class="grid">

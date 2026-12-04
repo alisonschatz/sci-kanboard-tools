@@ -1,9 +1,9 @@
 // Conexão com o serviço da equipe na Cloudflare (servidor/).
 //
-// O serviço guarda o token do Kanboard (criptografado), pausa os cronômetros no fim
-// do expediente mesmo com o navegador fechado e guarda os modelos pessoais de cada
-// pessoa. Aqui ficam o cadastro, o envio do horário e do "Iniciar/Encerrar expediente",
-// a leitura das pausas que o serviço fez e a sincronização dos modelos pessoais.
+// A conta do Kanboard é a identidade: com usuário e token salvos, a extensão se cadastra
+// e tudo da pessoa fica no serviço (configurações, modelos pessoais e token criptografado).
+// Em outro navegador, o mesmo token recupera tudo. O serviço também pausa os cronômetros
+// no fim do expediente com o navegador fechado. A senha da Intranet nunca sai daqui.
 // Todo o contato com o serviço, menos os modelos padrão (service/snippets.js), passa por aqui.
 
 import "../shared/messages.js";
@@ -11,6 +11,7 @@ import "../shared/crypto.js";
 import "../shared/snippet-library.js";
 import { SERVICE_URL } from "../shared/service-config.js";
 import { SETTINGS_KEY, getSettings } from "./monitor/config.js";
+import { normalizeSettings } from "../shared/settings.js";
 import { getCreds } from "./monitor/api.js";
 import { addPausesFromService } from "./monitor/index.js";
 
@@ -23,6 +24,9 @@ const SYNC_MINUTES = 5;
 const TIMEOUT_MS = 15000;
 const DAY = 86_400_000;
 const LIBRARY_KEY = "snippetLibrary";
+const PROFILE_KEY = "userInfo";
+const REQUEST_KEY = "kanboardRequestDefaults";
+const INTRANET_KEY = "intranet";
 const Library = globalThis.SCILibrary;
 
 let inflight = null;
@@ -174,6 +178,87 @@ async function syncLibrary(key) {
   return state;
 }
 
+// ── Configurações da pessoa ──────────────────────────────────────────────
+// Perfil, horário, avisos e dados da solicitação. Vale a alteração mais recente. Na
+// primeira sincronização deste navegador, o que está na conta substitui o daqui.
+
+const str = (v) => (typeof v === "string" ? v : "");
+
+function normalizePrefs(p = {}) {
+  const perfil = p.perfil ?? {};
+  const req = p.solicitacao ?? {};
+  return {
+    settings: normalizeSettings(p.settings),
+    perfil: { name: str(perfil.name), role: str(perfil.role), sector: str(perfil.sector) },
+    solicitacao: Object.fromEntries(
+      ["clienteId", "nomeSolicitante", "emailParaRetorno"].map((k) => [k, str(req[k])]).filter(([, v]) => v),
+    ),
+    intranet: { keepAlive: p.intranet?.keepAlive !== false, user: str(p.intranet?.user) },
+  };
+}
+
+async function localPrefs() {
+  const sync = await chrome.storage.sync.get(SETTINGS_KEY);
+  const local = await chrome.storage.local.get([PROFILE_KEY, REQUEST_KEY, INTRANET_KEY]);
+  return normalizePrefs({
+    settings: sync[SETTINGS_KEY],
+    perfil: local[PROFILE_KEY],
+    solicitacao: local[REQUEST_KEY],
+    intranet: local[INTRANET_KEY],
+  });
+}
+
+async function prefsHash(prefs) {
+  const data = new TextEncoder().encode(JSON.stringify(normalizePrefs(prefs)));
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(digest)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Grava as configurações vindas do serviço sem que a gravação conte como alteração local. */
+async function applyRemotePrefs(remote, at) {
+  const p = normalizePrefs(remote);
+  await saveState({ prefsHash: await prefsHash(p), prefsRemoteAt: at, dirtyPrefs: false, prefsAppliedAt: Date.now() });
+  const { [INTRANET_KEY]: intranet = {} } = await chrome.storage.local.get(INTRANET_KEY);
+  await chrome.storage.local.set({
+    [PROFILE_KEY]: p.perfil,
+    [REQUEST_KEY]: p.solicitacao,
+    [INTRANET_KEY]: { ...intranet, keepAlive: p.intranet.keepAlive, user: p.intranet.user }, // a senha fica
+  });
+  await chrome.storage.sync.set({ [SETTINGS_KEY]: p.settings });
+}
+
+async function pushPrefs(key, prefs, at) {
+  const data = await call("PUT", "/v1/preferencias", { key, body: { preferencias: prefs, atualizadoEm: at } });
+  await saveState({ prefsHash: await prefsHash(prefs), prefsRemoteAt: data.atualizadoEm, dirtyPrefs: false });
+}
+
+async function syncPrefs(key) {
+  const state = await loadState();
+  const remote = await call("GET", "/v1/preferencias", { key });
+  const local = await localPrefs();
+
+  if (state.prefsRemoteAt === undefined) {
+    if (remote.preferencias) return applyRemotePrefs(remote.preferencias, remote.atualizadoEm);
+    return pushPrefs(key, local, Date.now());
+  }
+  if (state.dirtyPrefs) {
+    if (remote.preferencias && remote.atualizadoEm > (state.prefsLocalAt ?? 0)) {
+      return applyRemotePrefs(remote.preferencias, remote.atualizadoEm);
+    }
+    try {
+      return await pushPrefs(key, local, state.prefsLocalAt ?? Date.now());
+    } catch (e) {
+      if (e.status !== 409) throw e;
+      const again = await call("GET", "/v1/preferencias", { key });
+      return applyRemotePrefs(again.preferencias, again.atualizadoEm);
+    }
+  }
+  if (remote.preferencias && remote.atualizadoEm > (state.prefsRemoteAt ?? 0)) {
+    return applyRemotePrefs(remote.preferencias, remote.atualizadoEm);
+  }
+  return state;
+}
+
 // ── Ações ────────────────────────────────────────────────────────────────
 
 /** Cadastra esta extensão no serviço com o usuário e o token salvos nas configurações. */
@@ -195,10 +280,20 @@ async function connect() {
     seenPauseAt: Date.now(),
     libraryRemoteAt: undefined,
     dirtyLibrary: false,
+    prefsRemoteAt: undefined,
+    dirtyPrefs: false,
   });
 }
 
-/** Apaga o cadastro e o token no serviço e esquece a chave local. */
+/** Desconecta só este navegador: os dados continuam na conta. */
+async function disconnect() {
+  const state = await loadState();
+  const key = await deviceKey(state);
+  if (key) await call("DELETE", "/v1/chave", { key }).catch(() => {});
+  await chrome.storage.local.remove(STATE_KEY);
+}
+
+/** Apaga a pessoa do serviço (token, configurações e modelos) e esquece a chave local. */
 async function removeRemote() {
   const state = await loadState();
   const key = await deviceKey(state);
@@ -215,9 +310,7 @@ async function removeRemote() {
 /** Lê o que o serviço fez e envia o que mudou aqui. */
 async function syncOnce() {
   if (!cloudAvailable()) return loadState();
-  const cfg = await getSettings();
-  if (!cfg.cloudEnabled) return loadState();
-  if (!(await getCreds())) return saveState({ lastError: "Conta do Kanboard não conectada." });
+  if (!(await getCreds())) return loadState();
 
   let state = await loadState();
   try {
@@ -243,6 +336,11 @@ async function syncOnce() {
       state = await connect();
       key = await deviceKey(state);
       info = await run();
+    }
+    try {
+      await syncPrefs(key);
+    } catch (e) {
+      console.warn("Configurações não sincronizaram:", e);
     }
     try {
       await syncLibrary(key);
@@ -272,18 +370,17 @@ export function syncCloud() {
 }
 
 async function status() {
-  const cfg = await getSettings();
   const state = await loadState();
   return {
     available: cloudAvailable(),
-    enabled: cfg.cloudEnabled,
     connected: Boolean(state.key),
+    prefsAppliedAt: state.prefsAppliedAt ?? 0,
     name: state.name ?? "",
     connectedAt: state.connectedAt ?? 0,
     lastSync: state.lastSync ?? 0,
     lastError: state.lastError ?? "",
     lastPause: state.lastPause ?? null,
-    pending: Boolean(state.dirtyConfig || state.dirtyOverride || state.dirtyLibrary),
+    pending: Boolean(state.dirtyConfig || state.dirtyOverride || state.dirtyLibrary || state.dirtyPrefs),
     librarySynced: state.libraryRemoteAt !== undefined,
   };
 }
@@ -306,15 +403,15 @@ export function registerCloud() {
   });
 
   chrome.storage.onChanged.addListener(async (changes, area) => {
-    if (area === "sync" && changes[SETTINGS_KEY]) {
-      const before = changes[SETTINGS_KEY].oldValue?.cloudEnabled;
-      const after = changes[SETTINGS_KEY].newValue?.cloudEnabled;
-      if (before !== false && after === false) {
-        removeRemote().catch(async (e) => saveState({ lastError: String(e?.message ?? e) }));
-        return;
+    if (area === "sync" && changes[SETTINGS_KEY]) await saveState({ dirtyConfig: true });
+    const prefsChanged = (area === "sync" && changes[SETTINGS_KEY])
+      || (area === "local" && (changes[PROFILE_KEY] || changes[REQUEST_KEY] || changes[INTRANET_KEY]));
+    if (prefsChanged) {
+      const state = await loadState();
+      if (state.key && state.prefsRemoteAt !== undefined && (await prefsHash(await localPrefs())) !== state.prefsHash) {
+        await saveState({ dirtyPrefs: true, prefsLocalAt: Date.now() });
       }
-      await saveState({ dirtyConfig: true });
-      syncCloud();
+      if (state.key) syncCloud();
     }
     if (area === "local" && changes[LIBRARY_KEY]) {
       const state = await loadState();
@@ -331,10 +428,10 @@ export function registerCloud() {
       const state = await loadState();
       if (!state.key) return syncCloud();
       const creds = await getCreds();
-      if (!creds) return;
+      if (!creds) return disconnect(); // conta removida: sai deste navegador
       if (creds.user !== state.user) {
-        // Outra conta: apaga o cadastro antigo e cadastra a nova.
-        await removeRemote().catch(() => chrome.storage.local.remove(STATE_KEY));
+        // Outra conta: sai da antiga e entra na nova.
+        await disconnect();
         return syncCloud();
       }
       try {
@@ -351,17 +448,13 @@ export function registerCloud() {
       case Message.cloudStatus:
         status().then(sendResponse);
         return true;
-      case Message.cloudSync:
-        syncCloud().then(status).then(sendResponse);
-        return true;
-      case Message.cloudRemove:
+      case Message.cloudDelete:
         removeRemote()
-          .then(async () => {
-            const { [SETTINGS_KEY]: saved = {} } = await chrome.storage.sync.get(SETTINGS_KEY);
-            await chrome.storage.sync.set({ [SETTINGS_KEY]: { ...saved, cloudEnabled: false } });
-            return status();
-          })
-          .then((s) => sendResponse({ ok: true, status: s }), (e) => sendResponse({ ok: false, error: String(e?.message ?? e) }));
+          .then(() => chrome.storage.local.remove("kbCreds")) // sem a conta, não se cadastra de novo
+          .then(
+          () => sendResponse({ ok: true }),
+          (e) => sendResponse({ ok: false, error: String(e?.message ?? e) }),
+        );
         return true;
       default:
         return false;

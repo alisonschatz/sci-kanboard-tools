@@ -17,7 +17,7 @@ let libraryApi = { isDirty: () => false, isEditing: () => false, save() {}, refr
 const INTRANET_KEY = 'intranet';
 
 const FIELDS = ['userName', 'userRole', 'userSector', 'kbUser', 'monitorEnabled',
-  's1', 'e1', 's2', 'e2', 'alertsEnabled', 'autoPause', 'autoStartOnTimer', 'cloudEnabled', 'renotify', 'sprintIds', 'myName', 'reqCliente', 'reqNome', 'reqEmail',
+  's1', 'e1', 's2', 'e2', 'alertsEnabled', 'autoPause', 'autoStartOnTimer', 'renotify', 'sprintIds', 'myName', 'reqCliente', 'reqNome', 'reqEmail',
   'intranetKeepAlive', 'intranetUser'];
 
 const secrets = {};
@@ -127,63 +127,56 @@ async function init() {
 
 // ── Serviço da equipe (pausa com o navegador fechado) ────────────────────
 
-const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
-const timeOf = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-const dayOf = (t) => (sameDay(t, Date.now()) ? 'hoje' : sameDay(t, Date.now() - 86400000) ? 'ontem' : new Date(t).toLocaleDateString('pt-BR'));
+// ── Serviço da equipe ────────────────────────────────────────────────────
+// A conta do Kanboard é o login: com ela salva, as configurações ficam na conta e
+// voltam em qualquer navegador.
+
+let appliedAt = null;
 
 function cloudText(s) {
-  if (!s.enabled) return { kind: '', text: 'Desligado.' };
   if (s.lastError) return { kind: 'error', text: s.lastError };
-  if (!s.connected) return { kind: '', text: 'Conecta quando a conta do Kanboard estiver salva.' };
-  const parts = [`Conectado${s.name ? ` como ${s.name}` : ''}`];
-  if (s.lastSync) parts.push(`sincronizado ${UI.relativeTime(s.lastSync)}`);
-  if (s.lastPause?.at && s.lastPause.itens?.length) parts.push(`última pausa ${dayOf(s.lastPause.at)} às ${timeOf(s.lastPause.at)}`);
-  return { kind: 'ok', text: parts.join(' · ') };
+  if (s.connected) return { kind: 'ok', text: 'Configurações salvas na sua conta' };
+  return { kind: '', text: '' };
 }
 
 async function renderCloud() {
   const s = await send({ action: Message.cloudStatus });
-  $('cloudBlock').hidden = !s?.available;
-  if (!s?.available) return;
-  const { kind, text } = cloudText(s);
+  const available = !!s?.available;
+  $('kbLead').textContent = available
+    ? 'Entre com sua conta. Suas configurações ficam salvas nela e voltam em qualquer navegador.'
+    : 'Usada para acompanhar seus cards e buscar suas sprints.';
+  $('cloudAdvanced').hidden = !available || !s.connected;
   const el = $('cloudStatus');
+  const { kind, text } = available ? cloudText(s) : { kind: '', text: '' };
   el.className = `cloud-status ${kind}`;
   el.textContent = text;
-  $('cloudSyncNow').hidden = !s.enabled;
-  $('cloudRemove').hidden = !s.connected;
+  el.hidden = !text;
+
+  // Configurações recuperadas da conta (outro navegador ou primeiro acesso aqui).
+  if (appliedAt !== null && s?.prefsAppliedAt > appliedAt && !isDirty()) {
+    await load();
+    Toast.fire({ icon: 'success', title: 'Configurações recuperadas da sua conta' });
+  }
+  appliedAt = s?.prefsAppliedAt ?? 0;
 }
 
-async function cloudSyncNow() {
-  const btn = $('cloudSyncNow');
-  btn.disabled = true;
-  btn.textContent = 'Sincronizando…';
-  await send({ action: Message.cloudSync });
-  btn.disabled = false;
-  btn.textContent = 'Sincronizar agora';
-  renderCloud();
-}
-
-async function cloudRemove() {
+async function cloudDelete() {
   const answer = await Dialog.fire({
-    title: 'Remover seus dados do serviço?',
-    text: 'O token e os modelos pessoais saem do serviço. Neste navegador, tudo continua.',
+    title: 'Apagar seus dados do serviço?',
+    text: 'Configurações e modelos pessoais saem da sua conta, e este navegador é desconectado.',
     icon: 'warning',
     showCancelButton: true,
-    confirmButtonText: 'Remover',
+    confirmButtonText: 'Apagar',
     cancelButtonText: 'Cancelar',
   });
   if (!answer.isConfirmed) return;
-  const wasDirty = isDirty();
-  const r = await send({ action: Message.cloudRemove });
-  if (r?.ok) {
-    $('cloudEnabled').checked = false;
-    if (settings) settings.cloudEnabled = false;
-    if (!wasDirty) saved = snapshot(); // a remoção já foi salva: sem aviso de alterações pendentes
-    Toast.fire({ icon: 'success', title: 'Dados removidos do serviço' });
-  } else {
-    Toast.fire({ icon: 'error', title: r?.error || 'Não foi possível remover.' });
+  const r = await send({ action: Message.cloudDelete });
+  if (!r?.ok) {
+    Toast.fire({ icon: 'error', title: r?.error || 'Não foi possível apagar.' });
+    return;
   }
-  renderCloud();
+  await load();
+  Toast.fire({ icon: 'success', title: 'Dados apagados do serviço' });
 }
 
 // ── Acesso aos sites ─────────────────────────────────────────────────────
@@ -205,15 +198,15 @@ function grantAccess() {
 // ── Primeiros passos (onboarding) ────────────────────────────────────────
 // Some quando tudo está pronto; reaparece se algo essencial for removido.
 const SETUP_STEPS = [
+  { anchor: 'kanboard', title: 'Conta do Kanboard',
+    desc: 'Usuário e token da API. Se você já usou a extensão, suas configurações voltam.',
+    done: () => !!$('kbUser').value.trim() && !!secrets.kbToken.resolve().value },
   { anchor: 'perfil', title: 'Seu perfil',
     desc: 'Nome, cargo e setor assinam os modelos de texto.',
     done: () => $('userName').value.trim().length > 0 },
   { anchor: 'solicitacao', title: 'Dados da solicitação',
     desc: 'Cliente, solicitante e e-mail preenchem a Solicitação SCI sozinhos.',
     done: () => $('reqCliente').value.trim() && $('reqNome').value.trim() && $('reqEmail').value.trim() },
-  { anchor: 'kanboard', title: 'Conta do Kanboard',
-    desc: 'Usuário e token da API permitem acompanhar seus cards.',
-    done: () => !!$('kbUser').value.trim() && !!secrets.kbToken.resolve().value },
   { anchor: 'cronometro', title: 'Sprints acompanhadas',
     desc: 'Diga em quais sprints estão os seus cards.',
     done: () => sprintIdsList().length > 0 },
@@ -326,7 +319,6 @@ async function load() {
   $('alertsEnabled').checked = settings.alertsEnabled;
   $('autoPause').checked = settings.autoPause;
   $('autoStartOnTimer').checked = settings.autoStartOnTimer;
-  $('cloudEnabled').checked = settings.cloudEnabled;
   setRenotify(settings.renotifyEveryMinutes);
   $('sprintIds').value = settings.sprintIds;
   $('myName').value = settings.myName;
@@ -396,11 +388,10 @@ function bindEvents() {
     Toast.fire({ icon: 'info', title: 'Alterações descartadas' });
   });
   $('testKb').addEventListener('click', testConnection);
+  $('cloudDelete').addEventListener('click', cloudDelete);
   $('testIntranet').addEventListener('click', testIntranet);
   $('loadSprints').addEventListener('click', loadSprints);
   $('grantAccess').addEventListener('click', grantAccess);
-  $('cloudSyncNow').addEventListener('click', cloudSyncNow);
-  $('cloudRemove').addEventListener('click', cloudRemove);
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.cloudState) renderCloud();
   });
@@ -483,7 +474,6 @@ async function save() {
     alertsEnabled: $('alertsEnabled').checked,
     autoPause: $('autoPause').checked,
     autoStartOnTimer: $('autoStartOnTimer').checked,
-    cloudEnabled: $('cloudEnabled').checked,
     renotifyEveryMinutes: Number($('renotify').value) || DEFAULTS.renotifyEveryMinutes,
     sprintIds: $('sprintIds').value.trim(),
     myName: $('myName').value.trim()

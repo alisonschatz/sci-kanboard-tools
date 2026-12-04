@@ -15,8 +15,6 @@ export const DEFAULTS = {
   autoPause: true,
   // Cronômetro iniciado fora do horário conta como início do expediente (não é pausado).
   autoStartOnTimer: true,
-  // Pausa pelo serviço da equipe (Cloudflare) com o navegador fechado. Só vale com SERVICE_URL preenchido.
-  cloudEnabled: true,
   days: [1, 2, 3, 4, 5],
   workIntervals: [
     { start: "08:00", end: "12:15" },
@@ -57,7 +55,7 @@ const nearestRenotify = (v) => {
 /** Mescla o que foi salvo com os padrões, descartando valores inválidos ou obsoletos. */
 export function normalizeSettings(saved) {
   // eslint-disable-next-line no-unused-vars
-  const { useRhNet, rhEarlyMinutes, rhLunchGraceMinutes, ...s } = saved ?? {};
+  const { useRhNet, rhEarlyMinutes, rhLunchGraceMinutes, cloudEnabled, ...s } = saved ?? {};
   const validIntervals =
     Array.isArray(s.workIntervals) &&
     s.workIntervals.length === 2 &&
@@ -74,7 +72,6 @@ export function normalizeSettings(saved) {
     alertsEnabled: bool(s.alertsEnabled, DEFAULTS.alertsEnabled),
     autoPause: bool(s.autoPause, DEFAULTS.autoPause),
     autoStartOnTimer: bool(s.autoStartOnTimer, DEFAULTS.autoStartOnTimer),
-    cloudEnabled: bool(s.cloudEnabled, DEFAULTS.cloudEnabled),
     myName: str(s.myName, DEFAULTS.myName),
     sprintIds: str(s.sprintIds, DEFAULTS.sprintIds),
     workingColumnPattern: str(s.workingColumnPattern, "") || DEFAULTS.workingColumnPattern,

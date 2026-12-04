@@ -11,6 +11,9 @@
 //   GET    /v1/modelos                                 modelos padrão da equipe (público, com ETag)
 //   GET    /v1/modelos/meus                            modelos da pessoa (edições, próprios, ocultos)
 //   PUT    /v1/modelos/meus  { biblioteca, atualizadoEm }
+//   GET    /v1/preferencias                            configurações da pessoa (perfil, horário, avisos)
+//   PUT    /v1/preferencias  { preferencias, atualizadoEm }
+//   DELETE /v1/chave                                   desconecta só este navegador
 // As rotas, menos saúde, cadastro e modelos padrão, pedem "Authorization: Bearer <chave da extensão>".
 //
 // Agendamento (a cada minuto): quem acabou de sair do horário entra na fila e tem os
@@ -24,7 +27,7 @@ import { decrypt, encrypt, newDeviceKey, sha256 } from "./crypto.js";
 import { setupKanboard } from "./kanboard.js";
 import { pauseUser } from "./pause.js";
 
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const MAX_TENTATIVAS = 15;
 const MAX_CORPO = 32 * 1024;
 const MAX_BIBLIOTECA = 256 * 1024;
@@ -70,10 +73,26 @@ async function authUser(request, env) {
     "SELECT u.* FROM chaves c JOIN usuarios u ON u.id = c.usuario_id WHERE c.hash = ?",
   ).bind(hash).first();
   if (row) await env.DB.prepare("UPDATE chaves SET usada_em = ? WHERE hash = ?").bind(Date.now(), hash).run();
-  return row;
+  return row && { ...row, chave_hash: hash };
 }
 
 // ── Validação ────────────────────────────────────────────────────────────
+
+const objeto = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const texto = (v, max = 200) => (typeof v === "string" ? v.slice(0, max) : "");
+
+/** Só os campos conhecidos. Senha da Intranet nunca é aceita. */
+function limparPreferencias(p) {
+  const { settings, perfil, solicitacao, intranet } = objeto(p);
+  return {
+    settings: normalizeSettings(objeto(settings)),
+    perfil: { name: texto(objeto(perfil).name), role: texto(objeto(perfil).role), sector: texto(objeto(perfil).sector) },
+    solicitacao: Object.fromEntries(
+      ["clienteId", "nomeSolicitante", "emailParaRetorno"].map((k) => [k, texto(objeto(solicitacao)[k])]).filter(([, v]) => v),
+    ),
+    intranet: { keepAlive: objeto(intranet).keepAlive !== false, user: texto(objeto(intranet).user) },
+  };
+}
 
 const isTz = (tz) => {
   try {
@@ -268,9 +287,35 @@ async function route(request, env) {
     return json(request, 200, { ok: true, atualizadoEm });
   }
 
+  if (path === "/v1/preferencias" && request.method === "GET") {
+    const row = await env.DB.prepare("SELECT dados, atualizado_em FROM preferencias WHERE usuario_id = ?").bind(user.id).first();
+    return json(request, 200, { ok: true, preferencias: row ? parse(row.dados, null) : null, atualizadoEm: row?.atualizado_em ?? 0 });
+  }
+
+  if (path === "/v1/preferencias" && request.method === "PUT") {
+    const body = await readBody(request);
+    const preferencias = limparPreferencias(body.preferencias);
+    const atualizadoEm = Math.min(Number(body.atualizadoEm) || now, now);
+    const atual = await env.DB.prepare("SELECT atualizado_em FROM preferencias WHERE usuario_id = ?").bind(user.id).first();
+    if (atual && atual.atualizado_em > atualizadoEm) {
+      return json(request, 409, { ok: false, erro: "As configurações no serviço são mais recentes.", atualizadoEm: atual.atualizado_em });
+    }
+    await env.DB.prepare(
+      `INSERT INTO preferencias (usuario_id, dados, atualizado_em) VALUES (?1, ?2, ?3)
+       ON CONFLICT(usuario_id) DO UPDATE SET dados = ?2, atualizado_em = ?3`,
+    ).bind(user.id, JSON.stringify(preferencias), atualizadoEm).run();
+    return json(request, 200, { ok: true, atualizadoEm });
+  }
+
+  if (path === "/v1/chave" && request.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM chaves WHERE hash = ?").bind(user.chave_hash).run();
+    return json(request, 200, { ok: true });
+  }
+
   if (path === "/v1/cadastro" && request.method === "DELETE") {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM modelos_pessoais WHERE usuario_id = ?").bind(user.id),
+      env.DB.prepare("DELETE FROM preferencias WHERE usuario_id = ?").bind(user.id),
       env.DB.prepare("DELETE FROM chaves WHERE usuario_id = ?").bind(user.id),
       env.DB.prepare("DELETE FROM usuarios WHERE id = ?").bind(user.id),
     ]);

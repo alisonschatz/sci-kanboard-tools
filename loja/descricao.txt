@@ -25,7 +25,7 @@ PARA QUEM É
 Ferramenta interna da equipe SCI. O acompanhamento e a Solicitação SCI dependem do acesso ao Kanboard e à Intranet da empresa.
 
 PRIVACIDADE
-Nenhum dado é vendido nem enviado a terceiros. Perfil, modelos, token do Kanboard e senha da Intranet ficam salvos no navegador; token e senha, criptografados. A extensão se comunica com o Kanboard e a Intranet da SCI, baixa os modelos padrão do serviço da própria equipe e, com a conexão ao serviço ligada, envia a ele o horário, o token do Kanboard (guardado criptografado) e os modelos pessoais, que podem ser apagados a qualquer momento.
+Nenhum dado é vendido nem enviado a terceiros. A conta do Kanboard funciona como login: configurações, perfil e modelos pessoais ficam no serviço da própria equipe e voltam em qualquer navegador. O token do Kanboard é guardado criptografado. A senha da Intranet fica só no navegador, criptografada. Os dados do serviço podem ser apagados nas configurações a qualquer momento.
 
 
 JUSTIFICATIVA DAS PERMISSÕES (aba "Práticas de privacidade")
