@@ -345,4 +345,3 @@ function applyOverride(original, over) {
 }
 
 globalThis.SCILibrary = SCILibrary;
-if (typeof module !== 'undefined' && module.exports) module.exports = SCILibrary;
