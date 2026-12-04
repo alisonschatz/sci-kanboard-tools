@@ -173,14 +173,21 @@ npm run gerar-chave
 
 1. Copie a linha que aparece (algo como `k3Jd9...=`).
 2. **Guarde no cofre** com o nome "SCI Kanboard Tools — CHAVE_MESTRA". Sem ela, os tokens salvos não podem ser lidos.
-3. Envie para a Cloudflare:
+3. Envie para a Cloudflare. Digite o comando **exatamente assim**, com a palavra `CHAVE_MESTRA` no final. Ela é o **nome** do segredo; a chave em si **não** vai no comando:
 
    ```
    npx wrangler secret put CHAVE_MESTRA
    ```
 
 4. Se perguntar se deseja criar um Worker chamado `sci-kanboard-tools`, responda `y`.
-5. Cole a chave quando pedir (o texto não aparece enquanto você cola) e aperte Enter.
+5. Quando aparecer `Enter a secret value`, cole a chave (o texto pode não aparecer enquanto você cola) e aperte Enter.
+6. Confira:
+
+   ```
+   npx wrangler secret list
+   ```
+
+   Deve aparecer `"name": "CHAVE_MESTRA"`. Se aparecer um nome estranho (a própria chave no lugar do nome), apague com `npx wrangler secret delete "<nome que apareceu>"` e repita o item 3.
 
 ### 3.6 Publicar o serviço
 
@@ -587,7 +594,9 @@ Para a extensão usar o serviço local, coloque `http://localhost:8787` em `shar
 | "O Kanboard não aceitou o token." | O token salvo na extensão é inválido. | Gere um token novo no Kanboard (*Meu perfil › API*) e salve nas configurações. |
 | "O Kanboard recusou o token. Atualize o token nas configurações da extensão." | O token foi revogado depois do cadastro. | Salve o token novo; a extensão envia ao serviço sozinha. |
 | "Conta do Kanboard não conectada." | Falta usuário ou token nas configurações. | Preencha a conta do Kanboard e salve. |
-| "Erro interno do serviço." | Falha no serviço (ex.: `CHAVE_MESTRA` ausente). | Veja `npm run logs` e confira a fase 3.5. |
+| "O serviço está sem a CHAVE_MESTRA." | O segredo não existe ou foi criado com outro nome. | `npx wrangler secret list` deve mostrar `CHAVE_MESTRA`. Refaça a fase 3.5. |
+| "A CHAVE_MESTRA do serviço tem o tamanho errado." | Foi colado algo além da chave. | Gere outra chave e envie só a primeira linha (fase 3.5). |
+| "Erro interno do serviço (...)" | Outra falha; o motivo aparece entre parênteses. | Veja `npm run logs` enquanto repete a ação. |
 | "N cronômetro(s) não pausaram." | O Kanboard recusou a pausa de algum requisito. | O serviço tenta de novo por 15 minutos. Se persistir, pause no Kanboard. |
 | No popup: "Sem conexão com o serviço de modelos." | A extensão não alcançou `/v1/modelos`. | Os padrões já baixados continuam valendo. Confira o serviço e `SERVICE_URL`. |
 | No popup: "O serviço devolveu modelos inválidos." | A publicação gravou algo fora do formato. | Rode `npm run modelos:publicar` de novo; o comando valida antes de gravar. |
