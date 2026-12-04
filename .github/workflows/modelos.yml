@@ -1,7 +1,7 @@
 name: Modelos da equipe
 
 # Valida modelos/padroes.json em todo pull request e publica no serviço da equipe
-# a cada alteração que chega na main. Configuração: servidor/GUIA.md, passo 10.
+# a cada alteração que chega na main.
 on:
   pull_request:
     paths: ["modelos/**", "shared/core/modelos.js"]

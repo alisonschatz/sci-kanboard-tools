@@ -1,5 +1,5 @@
 # Serviço da SCI Kanboard Tools na Cloudflare.
-# Guia completo de publicação: GUIA.md
+# Publicado pelo GitHub a cada push na main (.github/workflows/servidor.yml).
 
 name = "sci-kanboard-tools"
 main = "src/index.js"
@@ -16,7 +16,7 @@ FUSO_PADRAO = "America/Sao_Paulo"
 # Quantas pessoas são pausadas por execução (limite de chamadas externas do plano gratuito).
 MAX_POR_EXECUCAO = "8"
 
-# Banco D1. Troque database_id pelo id mostrado em "wrangler d1 create sci-kanboard-tools".
+# Banco D1 (id criado com "wrangler d1 create sci-kanboard-tools").
 [[d1_databases]]
 binding = "DB"
 database_name = "sci-kanboard-tools"

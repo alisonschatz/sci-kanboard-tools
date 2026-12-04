@@ -14,7 +14,7 @@ export async function fetchKanboard(url, options = {}, ms = REQUEST_TIMEOUT_MS) 
     return await fetch(url, { ...options, signal: ctrl.signal });
   } catch (e) {
     if (e?.name === "AbortError") {
-      throw new Error("O Kanboard demorou demais para responder. Verifique a VPN e tente de novo.");
+      throw new Error("O Kanboard demorou demais para responder.");
     }
     throw e;
   } finally {

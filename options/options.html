@@ -36,7 +36,7 @@
         <div class="card-head with-switch">
           <div>
             <h2>Acesso aos sites desativado</h2>
-            <p>Sem esse acesso, a extensão não lê seus cards no Kanboard, não cria solicitações na Intranet e os atalhos de modelo não funcionam nas páginas.</p>
+            <p>Sem esse acesso, a extensão não lê o Kanboard, não cria solicitações e os atalhos de modelo não funcionam.</p>
           </div>
           <button type="button" class="btn btn-primary" id="grantAccess">Permitir acesso</button>
         </div>
@@ -46,7 +46,7 @@
       <section class="card setup-card" id="setup" hidden>
         <div class="card-head">
           <h2>Primeiros passos</h2>
-          <p id="setupLead">Faltam alguns dados para a extensão funcionar por completo.</p>
+          <p id="setupLead">Faltam alguns dados.</p>
         </div>
         <ol class="setup-list" id="setupList"></ol>
       </section>
@@ -55,7 +55,7 @@
       <section class="card" id="perfil">
         <div class="card-head">
           <h2>Perfil</h2>
-          <p>Seu nome, cargo e setor entram na assinatura dos modelos de texto.</p>
+          <p>Nome, cargo e setor entram na assinatura dos modelos.</p>
         </div>
         <div class="grid">
           <div class="field">
@@ -85,7 +85,7 @@
       <section class="card" id="solicitacao">
         <div class="card-head">
           <h2>Solicitações SCI</h2>
-          <p>Crie Solicitações SCI na Intranet sem sair do Kanboard. Estes dados já vêm preenchidos no formulário, e você pode trocar na hora.</p>
+          <p>Solicitação SCI na Intranet sem sair do Kanboard. Estes dados já vêm preenchidos no formulário.</p>
         </div>
 
         <h3>Dados da solicitação</h3>
@@ -108,7 +108,7 @@
         <div class="option">
           <div>
             <span class="label">Manter a sessão da Intranet ativa</span>
-            <p class="help">A solicitação é criada em segundo plano, sem abrir abas da Intranet.</p>
+            <p class="help">A solicitação é criada sem abrir abas da Intranet.</p>
           </div>
           <label class="switch"><input type="checkbox" id="intranetKeepAlive"><span class="track"></span></label>
         </div>
@@ -122,7 +122,7 @@
             <input id="intranetPass" class="input" type="password" autocomplete="off" placeholder="Não definida">
           </div>
         </div>
-        <p class="help">Com usuário e senha salvos, a extensão entra sozinha quando a sessão expira. A senha fica criptografada neste navegador.</p>
+        <p class="help">Com usuário e senha, a extensão entra sozinha quando a sessão expira. A senha fica criptografada.</p>
         <div class="row">
           <button type="button" class="btn btn-secondary" id="testIntranet">Testar sessão</button>
           <span class="connection" id="intranetStatus"></span>
@@ -157,7 +157,7 @@
         <div class="card-head with-switch">
           <div>
             <h2>Acompanhamento</h2>
-            <p>Avisa quando um cronômetro fica parado e pausa os que ficam rodando fora do expediente.</p>
+            <p>Avisa sobre cronômetros parados e pausa os que ficam rodando fora do expediente.</p>
           </div>
           <label class="switch" title="Ligar ou desligar o acompanhamento">
             <input type="checkbox" id="monitorEnabled"><span class="track"></span>
@@ -216,21 +216,21 @@
           <div class="option">
             <div>
               <span class="label">Pausar automaticamente fora do expediente</span>
-              <p class="help">No intervalo e no fim do dia, pausa seus cronômetros em andamento e grava o comentário “pausa”. “Iniciar expediente”, no menu da extensão, libera os cronômetros fora do horário.</p>
+              <p class="help">No intervalo e no fim do dia, com o comentário “pausa”.</p>
             </div>
             <label class="switch"><input type="checkbox" id="autoPause"><span class="track"></span></label>
           </div>
           <div class="option">
             <div>
               <span class="label">Iniciar o expediente com o primeiro card fora do horário</span>
-              <p class="help">Um cronômetro iniciado antes da hora, no intervalo ou depois do fim conta como início do expediente e não é pausado até o fim do próximo período. Cronômetro esquecido de antes continua sendo pausado.</p>
+              <p class="help">O cronômetro iniciado fora do horário não é pausado até o fim do próximo período. Cronômetro esquecido continua sendo pausado.</p>
             </div>
             <label class="switch"><input type="checkbox" id="autoStartOnTimer"><span class="track"></span></label>
           </div>
           <div class="option cloud-option" id="cloudBlock" hidden>
             <div>
               <span class="label">Conectar ao serviço da equipe</span>
-              <p class="help">Com a conexão, seus cronômetros são pausados no fim de cada período mesmo com o navegador fechado ou o computador desligado, e seus modelos pessoais ficam iguais em todos os navegadores. Para isso, o usuário e o token da API do Kanboard ficam guardados no serviço, criptografados. Desligar apaga do serviço o token e os modelos pessoais; neste navegador, os modelos continuam.</p>
+              <p class="help">Pausa os cronômetros mesmo com o navegador fechado e mantém seus modelos em todos os navegadores. O token do Kanboard fica guardado no serviço, criptografado. Ao desligar, o token e os modelos pessoais saem do serviço.</p>
               <p class="cloud-status" id="cloudStatus" role="status" aria-live="polite"></p>
               <div class="cloud-actions">
                 <button type="button" class="btn btn-ghost btn-sm" id="cloudSyncNow">Sincronizar agora</button>

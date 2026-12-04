@@ -1,42 +1,42 @@
-name: Empacotar para a Chrome Web Store
+name: Nova versão da extensão
 
-# Gera o .zip para enviar à Chrome Web Store.
-# Rode manualmente ou crie uma tag de versão (ex.: v4.7.0).
+# Quando a versão do manifest.json muda na main, gera o .zip da Chrome Web Store
+# e cria a release v<versão> no GitHub com o arquivo anexado.
 on:
-  workflow_dispatch:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["manifest.json"]
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
     steps:
-      - name: Baixar o repositório
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Preparar o Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Conferir a versão da tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Ler a versão
+        id: versao
         run: |
-          tag="${GITHUB_REF_NAME#v}"
-          version="$(node -p "require('./manifest.json').version")"
-          if [ "$tag" != "$version" ]; then
-            echo "A tag v$tag não bate com a versão $version do manifest.json." >&2
-            exit 1
+          v="$(node -p "require('./manifest.json').version")"
+          echo "valor=$v" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" > /dev/null; then
+            echo "existe=sim" >> "$GITHUB_OUTPUT"
+            echo "A release v$v já existe. Nada a fazer."
           fi
 
       - name: Gerar o pacote
+        if: steps.versao.outputs.existe != 'sim'
         run: node scripts/build.mjs
 
-      - name: Guardar os pacotes
-        uses: actions/upload-artifact@v4
-        with:
-          name: chrome-web-store-${{ github.ref_name }}
-          path: dist/*.zip
+      - name: Criar a release
+        if: steps.versao.outputs.existe != 'sim'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v${{ steps.versao.outputs.valor }}" dist/*.zip --title "v${{ steps.versao.outputs.valor }}" --generate-notes

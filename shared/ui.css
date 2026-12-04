@@ -79,7 +79,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn-danger { background: var(--surface); border-color: #f0c4c4; color: var(--danger); }
 .btn-danger:hover:not(:disabled) { background: var(--danger-soft); }
 .btn-sm { padding: 6px 10px; font-size: 12px; }
-.btn-block { width: 100%; }
 
 .icon-btn {
   display: inline-flex;

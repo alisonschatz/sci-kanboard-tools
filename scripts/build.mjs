@@ -20,9 +20,12 @@ const DIST = join(ROOT, "dist");
 // Só isto entra no pacote. Site, scripts, testes e documentação ficam de fora.
 const INCLUDE = ["manifest.json", "background.js", "assets", "content", "modelos/padroes.json", "offscreen", "options", "popup", "service", "shared"];
 
+// Legado (versões até a 4.6.0 liam os modelos em YAML). Pode ser apagado da pasta.
+const LEGACY = ["assets/data", "shared/yaml-parser.js"];
+
 const TARGETS = {
   chrome: {
-    exclude: [],
+    exclude: LEGACY,
     manifest(m) {
       const out = structuredClone(m);
       // "scripts" e "browser_specific_settings" existem só para o Firefox carregar a pasta.

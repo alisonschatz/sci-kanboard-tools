@@ -1,76 +1,75 @@
 # SCI Kanboard Tools
 
-Extensão para o Kanboard da SCI (Manifest V3). Insere modelos de texto, abre Solicitação SCI na Intranet e avisa sobre o cronômetro dos cards.
+Extensão do Kanboard da SCI: modelos de texto, controle de cronômetro e Solicitação SCI.
+Publicada na Chrome Web Store como ferramenta interna. A mesma pasta instala no Firefox.
 
-Publicada na **Chrome Web Store** como ferramenta interna. A mesma pasta também instala no **Firefox**, sem build.
+## Como atualizar
 
-## Rodar no Chrome ou no Edge
+Tudo sai do GitHub. É só dar push na `main`:
 
-1. Abra `chrome://extensions` ou `edge://extensions`.
-2. Ative o **Modo do desenvolvedor**.
-3. Em **Carregar sem compactação**, selecione esta pasta.
-4. Na página de configurações que abrir, preencha o perfil e o token da API do Kanboard (*Meu perfil › API*).
+| O que mudou | O que acontece sozinho |
+|---|---|
+| `servidor/` ou `shared/` | Banco atualizado e serviço publicado na Cloudflare |
+| `modelos/padroes.json` | Modelos validados e publicados. A extensão de todos recebe em até 30 min |
+| `version` no `manifest.json` | `.zip` gerado e release `v<versão>` criada no GitHub |
+| Qualquer coisa | Site e `.zip` de download atualizados no GitHub Pages |
 
-## Rodar no Firefox
+O único passo manual é a loja: baixe o `.zip` da release e envie em
+[Chrome Web Store › Pacote › Enviar novo pacote](https://chrome.google.com/webstore/devconsole).
 
-1. Abra `about:debugging#/runtime/this-firefox`.
-2. Clique em **Carregar extensão temporária** e escolha o `manifest.json` desta pasta.
-3. Se o Firefox pedir, permita o acesso aos sites. Sem ele, o popup mostra "Acesso aos sites desativado".
+Mudou a regra de pausa em `shared/core/`? Ela vale no serviço e na extensão: suba também uma versão nova.
 
-O Firefox remove extensões temporárias ao fechar. Para deixar instalada de vez, use o Firefox Developer Edition ou ESR com `xpinstall.signatures.required` desligado em `about:config`.
+## Rodar localmente
 
-O aviso "Permissão inválida: offscreen" no Firefox é esperado: essa permissão é do Chrome e o Firefox só ignora.
+- **Chrome/Edge:** `chrome://extensions` › Modo do desenvolvedor › Carregar sem compactação › esta pasta.
+- **Firefox:** `about:debugging#/runtime/this-firefox` › Carregar extensão temporária › `manifest.json`.
+- **Pacote da loja:** `npm run build` → `dist/sci-kanboard-tools-<versão>.zip`.
+- **Serviço:** em `servidor/`, `npm install` e `npm run dev`.
 
-## Gerar o pacote da Chrome Web Store
+## Configuração (feita uma vez)
 
-Precisa do Node 18 ou mais novo.
+**Cloudflare** (pasta `servidor/`):
 
 ```
-npm run build
+npm install
+npx wrangler login
+npx wrangler d1 create sci-kanboard-tools   # copie o id para database_id no wrangler.toml
+npm run banco:remoto
+npm run gerar-chave                         # copie a chave
+npx wrangler secret put CHAVE_MESTRA        # cole a chave
+npm run publicar
 ```
 
-Cria `dist/sci-kanboard-tools-<versão>.zip`, com só os arquivos da extensão (sem site, scripts e documentação). A versão vem do `manifest.json`. O workflow **Empacotar para a Chrome Web Store** faz o mesmo no GitHub ao criar uma tag `v<versão>`.
+O endereço publicado (`https://sci-kanboard-tools.<conta>.workers.dev`) vai em `shared/service-config.js`.
 
-## Diferenças entre os navegadores
+**GitHub** › Settings › Secrets and variables › Actions:
 
-| | Chrome e Edge | Firefox |
-|---|---|---|
-| Fundo | service worker | página de fundo (o Firefox lê `background.scripts`) |
-| Resolver o reCAPTCHA da Intranet | automático (documento offscreen + Vosk) | manual: a aba da Intranet abre para você entrar |
-| Botão "Silenciar" na notificação | sim | não (silencie pelo popup) |
-| Acesso aos sites | concedido na instalação | a pessoa pode negar; o popup e as configurações pedem de novo |
+- `CLOUDFLARE_ACCOUNT_ID`: id da conta (painel da Cloudflare, Workers & Pages, coluna da direita).
+- `CLOUDFLARE_API_TOKEN`: token criado em *Manage Account › API Tokens* com o modelo
+  **Edit Cloudflare Workers** mais a permissão **Account › D1 › Edit**.
 
-No código, essas diferenças ficam só em `shared/platform.js`, por detecção de recurso (`SKTPlatform.features`). No `manifest.json`, `background.scripts` e `browser_specific_settings` existem só para o Firefox; o Chrome ignora e o build tira do pacote da loja.
+**GitHub Pages:** Settings › Pages › Source: **GitHub Actions**.
 
-## Modelos de texto
+## Comandos do serviço
 
-Os padrões da equipe ficam em **`modelos/padroes.json`** e são alterados por pull request no GitHub (passo a passo em [modelos/LEIAME.md](modelos/LEIAME.md)). Cada alteração é validada e publicada no serviço da equipe, e a extensão baixa a versão nova. Sem serviço, a extensão usa a cópia do arquivo que vai no pacote.
-
-Em **Configurações › Modelos de texto**, cada pessoa edita, oculta ou cria os seus. Com o serviço conectado, eles ficam iguais em todos os navegadores da pessoa; atualizar os padrões não apaga essas alterações.
-
-Para validar o arquivo: `node scripts/modelos.mjs`.
-
-## Pausa com o navegador fechado (serviço na Cloudflare)
-
-A pasta `servidor/` tem um serviço gratuito na Cloudflare que pausa os cronômetros no fim de cada período mesmo com o navegador fechado, serve os modelos padrão e guarda os modelos pessoais. A extensão funciona sem ele; a opção só aparece depois que o endereço do serviço é preenchido em `shared/service-config.js`.
-
-Passo a passo de publicação, operação e segurança: **[servidor/GUIA.md](servidor/GUIA.md)**.
+| | |
+|---|---|
+| `npm run logs` | Log ao vivo (motivo dos erros "Serviço da equipe indisponível") |
+| `npm run modelos:publicar` | Publica os modelos sem esperar o GitHub |
+| `npm run gerar-chave` | Nova chave mestra (se vazar). Depois do `secret put`, apague os cadastros: `npx wrangler d1 execute sci-kanboard-tools --remote --command "DELETE FROM chaves; DELETE FROM usuarios"`. As extensões se cadastram de novo sozinhas |
 
 ## Pastas
 
 ```
-background.js    ponto de entrada do fundo: registra modelos, solicitação, cronômetro e serviço
-shared/          código usado por mais de uma parte (mensagens, plataforma, UI, cripto)
-shared/core/     regras de horário e de pausa, usadas pela extensão e pelo serviço
-service/         lógica do fundo: sincronização, Intranet, cronômetro, captcha, serviço (cloud.js)
-content/         o que roda nas páginas (Kanboard, campos de texto, reCAPTCHA)
-offscreen/       transcrição de áudio do reCAPTCHA (só Chrome)
-popup/           menu da extensão
-options/         configurações
-assets/          ícones, modelo Vosk e snippets.yml (legado, para versões até a 4.6.0)
-modelos/         modelos padrão da equipe (padroes.json), formato e guia de edição
-servidor/        serviço na Cloudflare (Worker + D1) e o guia de implementação
-scripts/         build do pacote da Chrome Web Store
-site/            página de download e privacidade (GitHub Pages)
-loja/            textos e imagens da Chrome Web Store
+background.js   fundo da extensão
+service/        lógica do fundo (cronômetro, modelos, Intranet, serviço)
+shared/         código comum; shared/core também roda no serviço
+content/        scripts das páginas
+popup/ options/ menu e configurações
+offscreen/      reCAPTCHA da Intranet (só Chrome)
+modelos/        modelos padrão da equipe (como editar: modelos/LEIAME.md)
+servidor/       serviço na Cloudflare (Worker + D1)
+site/           página de download e privacidade
+loja/           textos e imagens da Chrome Web Store
+scripts/        build do pacote
 ```

@@ -4,22 +4,16 @@ const KEY = "monitorCache";
 
 export const TTL = {
   me: 24 * 3_600_000, // usuário logado (id e nome)
-  sprints: 6 * 3_600_000, // lista de "Minhas sprints"
-  columns: 12 * 3_600_000, // nomes das colunas mudam pouco
-  board: 3 * 60_000, // quadro enxuto da sprint escolhida
-  tracking: 3 * 60_000, // requisitos desses cards
-  spent: 30 * 60_000, // legado; a leitura atual não consulta mais o histórico
-  offHoursIdle: 5 * 60_000, // fora do expediente sem cronômetro meu: reescaneia com menos frequência
+  board: 3 * 60_000, // quadro de cada sprint
+  tracking: 3 * 60_000, // requisitos dos cards
+  offHoursIdle: 5 * 60_000, // fora do expediente sem cronômetro aberto
 };
 
 const empty = () => ({
   me: null, // { at, id, name, username }
-  sprints: null,
-  board: null, // { at, sprintId, columns, cards }
-  boards: {},
-  tracking: {}, // { [taskId]: { at, entries } } (entradas sintéticas de cronômetro)
-  spent: {}, // { [taskId]: { at, mine } }
-  myOpen: [], // taskIds com cronômetro meu aberto no último scan
+  boards: {}, // { [sprintId]: { at, columns, cards } }
+  tracking: {}, // { [taskId]: { at, entries } }
+  myOpen: [], // taskIds com cronômetro aberto no último scan
   lastScan: 0,
 });
 

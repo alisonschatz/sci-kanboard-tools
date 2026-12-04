@@ -40,7 +40,7 @@ export async function checkIntranetSession() {
     }
     return { ok: true, active: false, unexpected: true };
   } catch (e) {
-    return { ok: false, error: "Sem conexão com a Intranet. Verifique a rede ou a VPN." };
+    return { ok: false, error: "Sem conexão com a Intranet." };
   }
 }
 

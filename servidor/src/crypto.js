@@ -12,16 +12,17 @@ let cachedRaw = null;
 
 async function masterKey(env) {
   const raw = String(env.CHAVE_MESTRA ?? "").trim();
-  const config = (msg) => Object.assign(new Error(msg), { status: 503 });
-  if (!raw) throw config("O serviço está sem a CHAVE_MESTRA. Veja a fase 3.5 do guia.");
+  // Erro de configuração: a pessoa vê "serviço indisponível"; o motivo fica no log (npm run logs).
+  const config = (motivo) => Object.assign(new Error(motivo), { status: 503 });
+  if (!raw) throw config("CHAVE_MESTRA ausente.");
   if (cachedKey && cachedRaw === raw) return cachedKey;
   let bytes;
   try {
     bytes = unb64(raw);
   } catch {
-    throw config("A CHAVE_MESTRA do serviço não está em base64. Gere outra e envie de novo (fase 3.5 do guia).");
+    throw config("CHAVE_MESTRA não está em base64.");
   }
-  if (bytes.length !== 32) throw config("A CHAVE_MESTRA do serviço tem o tamanho errado. Gere outra e envie de novo (fase 3.5 do guia).");
+  if (bytes.length !== 32) throw config("CHAVE_MESTRA com tamanho errado (precisa de 32 bytes).");
   cachedKey = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
   cachedRaw = raw;
   return cachedKey;

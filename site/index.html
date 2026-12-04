@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SCI Kanboard Tools</title>
-<meta name="description" content="Extensão da equipe SCI para o Kanboard: modelos de texto, acompanhamento de cronômetro e Solicitação SCI.">
+<meta name="description" content="Extensão da equipe SCI para o Kanboard.">
 <link rel="icon" type="image/png" href="../assets/icons/icon48.png">
 <link rel="stylesheet" href="site.css">
 </head>
@@ -13,8 +13,7 @@
 <header class="topbar">
   <div class="wrap">
     <a class="brand" href="index.html"><img src="../assets/icons/icon128.png" alt="">SCI Kanboard Tools</a>
-    <nav class="topnav" aria-label="Seções">
-      <a href="#recursos">Recursos</a>
+    <nav class="topnav">
       <a href="#instalar">Instalar</a>
       <a href="privacy.html">Privacidade</a>
     </nav>
@@ -22,131 +21,63 @@
 </header>
 
 <main>
-  <section class="hero">
-    <div class="wrap">
+  <section class="hero wrap">
+    <div>
+      <h1>Kanboard sem retrabalho</h1>
+      <p class="lead">Modelos de texto, controle de cronômetro e Solicitação SCI, direto no quadro.</p>
+      <a class="btn" href="sci-kanboard-tools.zip" download>Baixar extensão</a>
+      <p class="meta" id="versionMeta">Versão {{VERSAO}} · Chrome, Edge e Firefox</p>
+    </div>
+    <img class="shot" src="img/popup.png" width="400" height="560" alt="Menu da extensão com o expediente em andamento.">
+  </section>
+
+  <section class="wrap features">
+    <article>
+      <h2>Modelos</h2>
+      <p>Digite <code>:aprovar</code> num campo e preencha o formulário. O texto sai no padrão da equipe.</p>
+    </article>
+    <article>
+      <h2>Cronômetro</h2>
+      <p>Aviso de cronômetro parado e pausa no fim do expediente, mesmo com o navegador fechado.</p>
+    </article>
+    <article>
+      <h2>Solicitação SCI</h2>
+      <p>Solicitação na Intranet sem sair do Kanboard.</p>
+    </article>
+  </section>
+
+  <section class="wrap install" id="instalar">
+    <h2>Instalar</h2>
+    <div class="cols">
       <div>
-        <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Ferramenta interna da equipe SCI</span>
-        <h1>O dia a dia no Kanboard, sem retrabalho</h1>
-        <p class="lead">Modelos de texto com a mesma estrutura para toda a equipe, cronômetros acompanhados mesmo com o navegador fechado e Solicitação SCI criada sem sair do quadro.</p>
-        <div class="actions">
-          <a class="btn btn-primary" href="sci-kanboard-tools.zip" download>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-            Baixar extensão (.zip)
-          </a>
-          <a class="btn btn-secondary" href="#instalar">Como instalar</a>
-        </div>
-        <p class="meta" id="versionMeta">Versão {{VERSAO}} · Chrome, Edge e Firefox</p>
+        <h3>Chrome e Edge</h3>
+        <ol>
+          <li>Descompacte o .zip numa pasta fixa.</li>
+          <li>Abra <code>chrome://extensions</code> ou <code>edge://extensions</code>.</li>
+          <li>Ligue o Modo do desenvolvedor.</li>
+          <li>Carregar sem compactação › escolha a pasta.</li>
+        </ol>
       </div>
-      <div class="hero-art">
-        <img src="img/popup.png" width="400" height="560" alt="Menu da extensão mostrando o expediente em andamento, um aviso de cronômetro parado e a lista de cards.">
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="recursos">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>O que a extensão faz</h2>
-        <p>Três partes que funcionam juntas no Kanboard da SCI.</p>
-      </div>
-
-      <div class="features">
-        <article class="feature">
-          <div class="feature-text">
-            <span class="feature-tag">Modelos interativos</span>
-            <h3>Um atalho, um formulário e o card pronto</h3>
-            <p>Com <code>:abrir</code>, <code>:aprovar</code> ou <code>:reprovar</code> em qualquer campo de texto, um formulário guiado monta o texto com as seções e a assinatura.</p>
-            <ul>
-              <li>Campos obrigatórios conferidos antes de inserir</li>
-              <li>Menu do botão direito com todos os modelos</li>
-              <li>Padrões da equipe sempre na versão mais recente</li>
-              <li>Modelos pessoais iguais em todos os seus navegadores</li>
-            </ul>
-          </div>
-          <div class="feature-shot"><img src="img/modelo.png" width="495" height="552" alt="Formulário do modelo Aprovação de Solicitação com ambiente, URL, acessos e validações." loading="lazy"></div>
-        </article>
-
-        <article class="feature">
-          <div class="feature-text">
-            <span class="feature-tag">Acompanhamento de cronômetro</span>
-            <h3>Cronômetros sob controle, mesmo com o navegador fechado</h3>
-            <p>A extensão mostra seus cards em andamento e pausados, avisa quando algo não bate e pausa o que ficou rodando no fim do expediente.</p>
-            <ul>
-              <li>Aviso de cronômetro parado ou rodando em card pausado</li>
-              <li>Pausa automática no intervalo e no fim do dia</li>
-              <li>Iniciar o expediente antes da hora ou encerrar o dia em um clique</li>
-              <li>Pausa com motivo, registrada no comentário do card</li>
-            </ul>
-          </div>
-          <div class="feature-shot"><img src="img/expediente.png" width="300" height="420" alt="Confirmação de Encerrar o dia, com o card em andamento que será pausado." loading="lazy"></div>
-        </article>
-
-        <article class="feature">
-          <div class="feature-text">
-            <span class="feature-tag">Solicitação SCI</span>
-            <h3>Solicitação na Intranet sem sair do Kanboard</h3>
-            <p>Um formulário no próprio quadro registra a solicitação na Intranet, com tipo, classificação, criticidade e status.</p>
-            <ul>
-              <li>Cliente, solicitante e e-mail ficam salvos para as próximas</li>
-              <li>Escolha do backlog: RHNet ou SCI Web</li>
-              <li>Sessão da Intranet mantida em segundo plano</li>
-            </ul>
-          </div>
-          <div class="feature-shot"><img src="img/solicitacao.png" width="510" height="552" alt="Formulário Nova Solicitação SCI aberto sobre o quadro do Kanboard." loading="lazy"></div>
-        </article>
+      <div>
+        <h3>Firefox</h3>
+        <ol>
+          <li>Descompacte o .zip.</li>
+          <li>Abra <code>about:debugging#/runtime/this-firefox</code>.</li>
+          <li>Carregar extensão temporária › escolha o <code>manifest.json</code>.</li>
+        </ol>
+        <p class="note">Some ao fechar o Firefox.</p>
       </div>
     </div>
-  </section>
-
-  <section class="section" id="instalar">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Como instalar</h2>
-        <p>Com o arquivo baixado acima, a instalação leva menos de um minuto.</p>
-      </div>
-
-      <div class="install">
-        <article class="card">
-          <h3>Chrome e Edge <span class="tag">Recomendado</span></h3>
-          <p>Fica instalada de vez e atualiza a cada nova versão baixada.</p>
-          <ol class="steps">
-            <li><span><strong>Descompacte o arquivo</strong>O .zip baixado vira uma pasta. Guarde num lugar fixo, como Documentos.</span></li>
-            <li><span><strong>Abra a página de extensões</strong><code>chrome://extensions</code> no Chrome ou <code>edge://extensions</code> no Edge.</span></li>
-            <li><span><strong>Ative o Modo do desenvolvedor</strong>O botão fica no canto superior direito (no Edge, no menu à esquerda).</span></li>
-            <li><span><strong>Carregue a pasta</strong>"Carregar sem compactação" e escolha a pasta do passo 1.</span></li>
-          </ol>
-        </article>
-
-        <article class="card">
-          <h3>Firefox</h3>
-          <p>Funciona com a mesma pasta, como extensão temporária.</p>
-          <ol class="steps">
-            <li><span><strong>Descompacte o arquivo</strong>O .zip baixado vira uma pasta.</span></li>
-            <li><span><strong>Abra a depuração de extensões</strong><code>about:debugging#/runtime/this-firefox</code></span></li>
-            <li><span><strong>Carregue a extensão</strong>"Carregar extensão temporária" e escolha o <code>manifest.json</code> da pasta.</span></li>
-            <li><span><strong>Permita o acesso aos sites</strong>Sem esse acesso, o menu da extensão mostra "Acesso aos sites desativado".</span></li>
-          </ol>
-          <p class="note">O Firefox remove extensões temporárias ao fechar. A instalação precisa ser repetida a cada abertura.</p>
-        </article>
-      </div>
-
-      <div class="callout">
-        <img src="../assets/icons/icon128.png" alt="">
-        <span>Na primeira abertura, as configurações da extensão abrem sozinhas. Com o perfil e a conta do Kanboard preenchidos (usuário e token em <em>Meu perfil › API</em>), tudo começa a funcionar.</span>
-      </div>
-    </div>
+    <p class="note">Depois, preencha o perfil e o token do Kanboard (Meu perfil › API) nas configurações.</p>
   </section>
 </main>
 
-<footer class="footer">
-  <div class="wrap">
-    <span>SCI Kanboard Tools · ferramenta interna da equipe SCI</span>
-    <a href="privacy.html">Política de privacidade</a>
-  </div>
+<footer class="footer wrap">
+  <span>Ferramenta interna da equipe SCI</span>
+  <a href="privacy.html">Privacidade</a>
 </footer>
 
 <script>
-  // Fora do GitHub Pages (arquivo aberto direto), a versão não é preenchida: esconde a marcação.
   const meta = document.getElementById('versionMeta');
   if (meta.textContent.includes('{{')) meta.textContent = 'Chrome, Edge e Firefox';
 </script>

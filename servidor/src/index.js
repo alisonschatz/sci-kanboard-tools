@@ -183,7 +183,7 @@ async function route(request, env) {
     const body = await readBody(request);
     const usuario = String(body.usuario ?? "").trim();
     const token = String(body.token ?? "").trim();
-    if (!usuario || !token) return fail(request, 400, "Informe o usuário e o token da API do Kanboard.");
+    if (!usuario || !token) return fail(request, 400, "Usuário ou token do Kanboard não informado.");
     const account = await checkToken(usuario, token);
     const cfg = cleanConfig(body.config, env);
     const override = cleanOverride(body.expediente, now);
@@ -202,12 +202,12 @@ async function route(request, env) {
   }
 
   const user = await authUser(request, env);
-  if (!user) return fail(request, 401, "Cadastro não encontrado. Conecte a extensão ao serviço de novo.");
+  if (!user) return fail(request, 401, "Cadastro não encontrado no serviço.");
 
   if (path === "/v1/token" && request.method === "PUT") {
     const body = await readBody(request);
     const token = String(body.token ?? "").trim();
-    if (!token) return fail(request, 400, "Informe o token.");
+    if (!token) return fail(request, 400, "Token não informado.");
     const account = await checkToken(user.usuario, token);
     if (String(account.id) !== String(user.id)) return fail(request, 403, "Esse token é de outra pessoa.");
     await env.DB.prepare("UPDATE usuarios SET token_cifrado = ?, ultimo_erro = NULL, atualizado_em = ? WHERE id = ?")
@@ -259,7 +259,7 @@ async function route(request, env) {
     const atual = await env.DB.prepare("SELECT atualizado_em FROM modelos_pessoais WHERE usuario_id = ?").bind(user.id).first();
     // Vale a alteração mais recente: um navegador desatualizado não sobrescreve o que outro já salvou.
     if (atual && atual.atualizado_em > atualizadoEm) {
-      return json(request, 409, { ok: false, erro: "Há uma versão mais recente dos seus modelos no serviço.", atualizadoEm: atual.atualizado_em });
+      return json(request, 409, { ok: false, erro: "Os modelos no serviço são mais recentes.", atualizadoEm: atual.atualizado_em });
     }
     await env.DB.prepare(
       `INSERT INTO modelos_pessoais (usuario_id, biblioteca, atualizado_em) VALUES (?1, ?2, ?3)
@@ -337,7 +337,7 @@ export async function runSchedule(env, now = Date.now()) {
       const desistir = tokenRecusado || tentativas >= MAX_TENTATIVAS;
       await env.DB.prepare("UPDATE usuarios SET pendente = ?, tentativas = ?, ultimo_erro = ? WHERE id = ?")
         .bind(desistir ? 0 : 1, tentativas,
-          tokenRecusado ? "O Kanboard recusou o token. Atualize o token nas configurações da extensão." : String(e?.message ?? e),
+          tokenRecusado ? "O Kanboard recusou o token salvo." : String(e?.message ?? e),
           row.id).run();
     }
   }
@@ -351,11 +351,11 @@ export default {
       return await route(request, env);
     } catch (e) {
       const status = e?.status || (e?.message === "token-invalido" ? 401 : 500);
-      const erro = status === 500
-        ? `Erro interno do serviço (${String(e?.message ?? e).slice(0, 120)}).`
-        : e.message === "token-invalido" ? "O Kanboard não aceitou o token." : e.message;
-      if (status >= 500) console.error(e);
-      return fail(request, status, erro);
+      if (status >= 500) {
+        console.error(e); // motivo técnico: npm run logs
+        return fail(request, status, "Serviço da equipe indisponível no momento.");
+      }
+      return fail(request, status, e.message === "token-invalido" ? "O Kanboard não aceitou o token." : e.message);
     }
   },
 

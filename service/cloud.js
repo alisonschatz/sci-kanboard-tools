@@ -65,7 +65,7 @@ async function call(method, path, { body, key } = {}) {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (e) {
-    throw new Error(e?.name === "TimeoutError" ? "O serviço da equipe demorou demais para responder." : "Sem conexão com o serviço da equipe.");
+    throw new Error(e?.name === "TimeoutError" ? "O serviço da equipe não respondeu." : "Sem conexão com o serviço da equipe.");
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.ok === false) {
@@ -179,7 +179,7 @@ async function syncLibrary(key) {
 /** Cadastra esta extensão no serviço com o usuário e o token salvos nas configurações. */
 async function connect() {
   const creds = await getCreds();
-  if (!creds) throw new Error("Conecte a conta do Kanboard antes de ativar o serviço.");
+  if (!creds) throw new Error("Conta do Kanboard não conectada.");
   const data = await call("POST", "/v1/cadastro", {
     body: { usuario: creds.user, token: creds.token, config: await configPayload(), expediente: await overridePayload() },
   });

@@ -262,7 +262,7 @@ function renderSnippets() {
     empty.hidden = false;
     empty.innerHTML = snippets.length
       ? `<strong>Nenhum modelo encontrado</strong>Nada corresponde a “${escapeHtml($('search').value.trim())}”. Busque pelo nome ou pelo atalho, como :erro.<div class="empty-action"><button type="button" class="btn btn-secondary btn-sm" id="emptyCreate">Criar modelo</button></div>`
-      : '<strong>Nenhum modelo ainda</strong>Atualize os padrões da equipe ou crie o seu.<div class="empty-action"><button type="button" class="btn btn-secondary btn-sm" id="emptyCreate">Criar modelo</button></div>';
+      : '<strong>Nenhum modelo ainda</strong>Os padrões da equipe ainda não chegaram.<div class="empty-action"><button type="button" class="btn btn-secondary btn-sm" id="emptyCreate">Criar modelo</button></div>';
     empty.querySelector('#emptyCreate')?.addEventListener('click', () => openOptions('modelos'));
     return;
   }
@@ -495,7 +495,7 @@ function renderMonitor() {
     const since = pause?.since ? `desde ${clockTime(pause.since)}` : '';
     $('statusDetail').textContent = pause?.reason ? `${pause.reason} · ${since}` : `Pausado ${since}`.trim();
   } else if (s.state === 'error') {
-    $('statusDetail').textContent = s.error || 'O Kanboard não respondeu. Verifique a rede ou a VPN.';
+    $('statusDetail').textContent = s.error || 'O Kanboard não respondeu.';
   } else {
     $('statusDetail').textContent = DETAILS[s.state] || '';
   }
@@ -610,8 +610,8 @@ async function endDay() {
   const res = await send({ action: Message.monitorWorkEnd });
   if (res?.ok && res.status) monitorStatus = res.status;
   renderMonitor();
-  if (!res?.ok) flashStatusError(res?.error || 'Não foi possível encerrar o dia. Tente de novo.');
-  else if (res.failed > 0) flashStatusError(`${res.failed} ${res.failed === 1 ? 'card não pausou' : 'cards não pausaram'}. Pause no Kanboard.`);
+  if (!res?.ok) flashStatusError(res?.error || 'Não foi possível encerrar o dia.');
+  else if (res.failed > 0) flashStatusError(`${res.failed} ${res.failed === 1 ? 'card não pausou' : 'cards não pausaram'}.`);
 }
 
 async function startWork() {
@@ -620,7 +620,7 @@ async function startWork() {
   const res = await send({ action: Message.monitorWorkStart });
   if (res?.ok && res.status) monitorStatus = res.status;
   renderMonitor();
-  if (!res?.ok) flashStatusError(res?.error || 'Não foi possível iniciar o expediente. Tente de novo.');
+  if (!res?.ok) flashStatusError(res?.error || 'Não foi possível iniciar o expediente.');
 }
 
 const ICON_SM = (svg) => svg.replace(/width="\d+" height="\d+"/, 'width="14" height="14"');
@@ -663,7 +663,7 @@ async function doPause(card, btn, comment) {
   btn.disabled = false;
   btn.querySelector('span').textContent = 'Pausar';
   meta.classList.add('is-error');
-  meta.textContent = res?.error || 'Não foi possível pausar. Tente de novo ou pause no Kanboard.';
+  meta.textContent = res?.error || 'Não foi possível pausar.';
   setTimeout(() => { if (card.isConnected) { meta.classList.remove('is-error'); meta.textContent = previous; } }, 5000);
 }
 
@@ -690,10 +690,10 @@ async function pauseDay(reason) {
       monitorStatus.alerts = [];
     }
     renderMonitor();
-    if (res.failed > 0) flashStatusError(`${res.failed} ${res.failed === 1 ? 'card não pausou' : 'cards não pausaram'}. Pause no Kanboard.`);
+    if (res.failed > 0) flashStatusError(`${res.failed} ${res.failed === 1 ? 'card não pausou' : 'cards não pausaram'}.`);
   } else {
     renderMonitor();
-    flashStatusError(res?.error || 'Não foi possível pausar o expediente. Tente de novo.');
+    flashStatusError(res?.error || 'Não foi possível pausar o expediente.');
   }
 }
 
@@ -706,7 +706,7 @@ async function resumeDay() {
   action.disabled = false;
   if (res?.ok && res.status) monitorStatus = res.status;
   renderMonitor();
-  if (!res?.ok) flashStatusError(res?.error || 'Não foi possível retomar. Tente de novo.');
+  if (!res?.ok) flashStatusError(res?.error || 'Não foi possível retomar.');
 }
 
 function renderCheckedAt() {

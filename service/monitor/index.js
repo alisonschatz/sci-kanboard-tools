@@ -53,6 +53,7 @@ const MYPAUSED_KEY = "monitorMyPaused";
 const OVERRIDE_KEY = "monitorWorkOverride";
 const END_COMMENT = "pausa: fim do expediente";
 const START_GRACE_MS = 10 * 60_000;
+const CACHE_SCOPE = "mine-v10";
 
 export const cardUrl = (ref) => {
   const [sprint, task] = (ref ?? "").split("/");
@@ -201,13 +202,13 @@ async function apiFailure(e, status, cfg) {
   if (await keepIfSlow(e, status)) return;
   status.state = "error";
   if (e?.message === "token-invalido") {
-    status.error = "O Kanboard recusou seu usuário ou token da API. Atualize-os nas Configurações.";
+    status.error = "O Kanboard recusou o usuário ou o token da API.";
     if (cfg.alertsEnabled && await shouldNotify("token", cfg))
       notify("token", "Acesso ao Kanboard recusado", status.error, "", { snoozable: false });
   } else if (/Failed to fetch|NetworkError|demorou demais/i.test(errorText(e))) {
     status.error = /demorou demais/i.test(errorText(e))
       ? errorText(e)
-      : "Não foi possível conectar ao Kanboard. Verifique sua conexão ou a VPN.";
+      : "Sem conexão com o Kanboard.";
   } else {
     status.error = errorText(e);
   }
@@ -256,14 +257,10 @@ async function runCheck(status, report, force) {
     return;
   }
 
-  const cache = await loadCache();
-  if (cache.scope !== "mine-v9") {
-    cache.boards = {};
-    cache.tracking = {};
-    cache.myOpen = [];
-    cache.spent = {};
-    cache.board = null;
-    cache.scope = "mine-v9";
+  let cache = await loadCache();
+  if (cache.scope !== CACHE_SCOPE) {
+    // Formato antigo: começa do zero, guardando só o usuário.
+    cache = { me: cache.me, boards: {}, tracking: {}, myOpen: [], lastScan: 0, scope: CACHE_SCOPE };
   }
   const stats = { hits: 0, fetched: 0 };
   report.cache = stats;
@@ -629,7 +626,7 @@ async function submitPause(href, comment = PAUSE_COMMENT) {
   });
   const html = await modal.text();
   if (isLoginPage(modal.url, html)) {
-    return { ok: false, error: "Abra o Kanboard neste navegador e entre na sua conta para pausar." };
+    return { ok: false, error: "Sem sessão do Kanboard neste navegador para pausar." };
   }
   const form = parseConfirmForm(html, comment);
   if (!form) return { ok: false, error: "Formulário de confirmação da pausa não encontrado." };
@@ -648,7 +645,7 @@ async function submitPause(href, comment = PAUSE_COMMENT) {
   });
   const body = await res.text();
   if (isLoginPage(res.url, body)) {
-    return { ok: false, error: "Abra o Kanboard neste navegador e entre na sua conta para pausar." };
+    return { ok: false, error: "Sem sessão do Kanboard neste navegador para pausar." };
   }
   if (!res.ok) return { ok: false, error: `O Kanboard respondeu com erro ${res.status}.` };
   return { ok: true };
@@ -661,7 +658,7 @@ async function pauseOnPage(projectId, taskId, subtaskIds, comment = PAUSE_COMMEN
     html = await getHtml(`/sprint/${projectId}/solicitacao/${taskId}`);
   } catch (e) {
     const error = e.message === "login"
-      ? "Abra o Kanboard neste navegador e entre na sua conta para pausar."
+      ? "Sem sessão do Kanboard neste navegador para pausar."
       : errorText(e);
     return { ok: false, stoppedIds: [], error };
   }
@@ -754,7 +751,7 @@ async function pauseOffHours({ cfg, creds, me, toPause, cache, status, report })
       notify(
         `offhours:${item.ref}`,
         "Cronômetro rodando fora do expediente",
-        `${label} continua contando tempo e a extensão não conseguiu pausar.`,
+        `${label} continua contando tempo.`,
         item.ref,
         { snoozable: false, action: "start-work" },
       );
@@ -785,7 +782,7 @@ async function pauseOffHours({ cfg, creds, me, toPause, cache, status, report })
     if (cfg.alertsEnabled) notify(
       `paused:${Date.now()}`,
       paused.length === 1 ? "Cronômetro pausado fora do expediente" : "Cronômetros pausados fora do expediente",
-      `${paused.map((item) => item.title).join("\n")}\nCom “Iniciar expediente” no menu da extensão, os cronômetros não são mais pausados até o fim do próximo período.`,
+      `${paused.map((item) => item.title).join("\n")}\n“Iniciar expediente”, no menu da extensão, libera os cronômetros.`,
       paused[0].ref,
       { snoozable: false, action: "start-work" },
     );
@@ -1084,7 +1081,7 @@ export async function testConnection(candidate) {
   } catch (e) {
     if (e.message === "token-invalido") return { ok: false, error: "Usuário ou token recusado pelo Kanboard." };
     if (/Failed to fetch|NetworkError/i.test(errorText(e)))
-      return { ok: false, error: "Não foi possível conectar ao Kanboard. Verifique sua conexão ou a VPN." };
+      return { ok: false, error: "Sem conexão com o Kanboard." };
     return { ok: false, error: errorText(e) };
   }
 }

@@ -132,16 +132,13 @@ const timeOf = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit',
 const dayOf = (t) => (sameDay(t, Date.now()) ? 'hoje' : sameDay(t, Date.now() - 86400000) ? 'ontem' : new Date(t).toLocaleDateString('pt-BR'));
 
 function cloudText(s) {
-  if (!s.enabled) return { kind: '', text: 'Desligado. Nenhum dado seu fica no serviço.' };
+  if (!s.enabled) return { kind: '', text: 'Desligado.' };
   if (s.lastError) return { kind: 'error', text: s.lastError };
-  if (!s.connected) return { kind: '', text: 'Conecta assim que a conta do Kanboard estiver salva.' };
+  if (!s.connected) return { kind: '', text: 'Conecta quando a conta do Kanboard estiver salva.' };
   const parts = [`Conectado${s.name ? ` como ${s.name}` : ''}`];
   if (s.lastSync) parts.push(`sincronizado ${UI.relativeTime(s.lastSync)}`);
-  let text = parts.join(' · ') + '.';
-  const n = s.lastPause?.itens?.length ?? 0;
-  if (s.librarySynced) text += ' Modelos pessoais sincronizados.';
-  if (s.lastPause?.at && n) text += ` Última pausa pelo serviço: ${dayOf(s.lastPause.at)} às ${timeOf(s.lastPause.at)} (${n} ${n === 1 ? 'cronômetro' : 'cronômetros'}).`;
-  return { kind: 'ok', text };
+  if (s.lastPause?.at && s.lastPause.itens?.length) parts.push(`última pausa ${dayOf(s.lastPause.at)} às ${timeOf(s.lastPause.at)}`);
+  return { kind: 'ok', text: parts.join(' · ') };
 }
 
 async function renderCloud() {
@@ -169,7 +166,7 @@ async function cloudSyncNow() {
 async function cloudRemove() {
   const answer = await Dialog.fire({
     title: 'Remover seus dados do serviço?',
-    text: 'O usuário, o token do Kanboard e os modelos pessoais são apagados do serviço da equipe, e a pausa com o navegador fechado é desligada. Neste navegador, a extensão e os seus modelos continuam funcionando.',
+    text: 'O token e os modelos pessoais saem do serviço. Neste navegador, tudo continua.',
     icon: 'warning',
     showCancelButton: true,
     confirmButtonText: 'Remover',
@@ -184,7 +181,7 @@ async function cloudRemove() {
     if (!wasDirty) saved = snapshot(); // a remoção já foi salva: sem aviso de alterações pendentes
     Toast.fire({ icon: 'success', title: 'Dados removidos do serviço' });
   } else {
-    Toast.fire({ icon: 'error', title: r?.error || 'Não foi possível remover agora.' });
+    Toast.fire({ icon: 'error', title: r?.error || 'Não foi possível remover.' });
   }
   renderCloud();
 }
@@ -234,7 +231,7 @@ function renderChecklist() {
   $('setup').hidden = pending.length === 0;
   if (!pending.length) return;
   const done = SETUP_STEPS.length - pending.length;
-  $('setupLead').textContent = `${done} de ${SETUP_STEPS.length} concluídos. Os dados ficam salvos só neste navegador.`;
+  $('setupLead').textContent = `${done} de ${SETUP_STEPS.length} concluídos.`;
   $('setupList').innerHTML = SETUP_STEPS.map((s, i) => `
     <li class="setup-step ${s.done() ? 'done' : ''}">
       <span class="setup-mark">${s.done() ? '✓' : i + 1}</span>
@@ -585,7 +582,7 @@ async function testIntranet() {
   const r = await send({ action: Message.intranetTest });
   btn.disabled = false;
   if (!r?.ok) {
-    setIntranetStatus('error', r?.error || 'Sem conexão com a Intranet. Verifique a rede ou a VPN.');
+    setIntranetStatus('error', r?.error || 'Sem conexão com a Intranet.');
     return;
   }
   if (r.active) {

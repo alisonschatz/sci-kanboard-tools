@@ -199,7 +199,7 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     if (filter === 'edited') return 'Nenhum padrão da equipe foi editado.';
     if (filter === 'hidden') return 'Nenhum modelo oculto.';
     if (filter === 'all' && tally.hidden && !tally.all) return 'Todos os modelos estão ocultos. Abra o filtro Ocultos para mostrar de novo.';
-    if (!tally.all) return 'Nenhum modelo carregado. Atualize os padrões da equipe ou crie o seu.';
+    if (!tally.all) return 'Nenhum modelo carregado.';
     return 'Nenhum modelo neste filtro.';
   }
 
