@@ -351,8 +351,10 @@ export default {
       return await route(request, env);
     } catch (e) {
       const status = e?.status || (e?.message === "token-invalido" ? 401 : 500);
-      const erro = status === 500 ? "Erro interno do serviço." : e.message === "token-invalido" ? "O Kanboard não aceitou o token." : e.message;
-      if (status === 500) console.error(e);
+      const erro = status === 500
+        ? `Erro interno do serviço (${String(e?.message ?? e).slice(0, 120)}).`
+        : e.message === "token-invalido" ? "O Kanboard não aceitou o token." : e.message;
+      if (status >= 500) console.error(e);
       return fail(request, status, erro);
     }
   },
