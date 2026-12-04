@@ -23,9 +23,46 @@ const PAUSE_REASONS = ['Almoço', 'Reunião', 'Intervalo', 'Fim do expediente'];
 const REQUEST_DEFAULTS_KEY = 'kanboardRequestDefaults';
 
 /** HTML dos chips de motivo, compartilhado pela pausa do card e pela do expediente. */
-function pauseReasonChips() {
-  return PAUSE_REASONS.map((r) => `<button type="button" class="chip" data-reason="${r}">${r}</button>`).join('')
+function pauseReasonChips({ withEnd = true } = {}) {
+  return PAUSE_REASONS.filter((r) => withEnd || r !== 'Fim do expediente')
+    .map((r) => `<button type="button" class="chip" data-reason="${r}">${r}</button>`).join('')
     + '<button type="button" class="chip chip-quiet" data-reason="">Sem motivo</button>';
+}
+
+const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+/** "às 13:30", "amanhã às 08:00", "segunda às 08:00". */
+function whenText(t) {
+  if (!t) return '';
+  const d = new Date(t);
+  const today = new Date();
+  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(today).setHours(0, 0, 0, 0)) / 86400000);
+  const time = clockTime(t);
+  if (days <= 0) return `às ${time}`;
+  if (days === 1) return `amanhã às ${time}`;
+  if (days < 7) return `${WEEKDAYS[d.getDay()]} às ${time}`;
+  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${time}`;
+}
+
+/** Linha de detalhe do cartão de status, conforme o estado e o horário. */
+function scheduleDetail(s) {
+  const sch = s.schedule || {};
+  const ov = s.override;
+  const back = sch.nextStart ? `Volta ${whenText(sch.nextStart)}` : '';
+  switch (s.state) {
+    case 'working':
+      if (ov?.mode === 'on') {
+        const since = `Desde ${clockTime(ov.since)}`;
+        return sch.until ? `${since} · até ${clockTime(sch.until)}` : since;
+      }
+      return sch.until ? `Até ${clockTime(sch.until)}` : (sch.reason || '');
+    case 'off':
+      return back || sch.reason || '';
+    case 'ended':
+      return [ov?.since ? `Encerrado às ${clockTime(ov.since)}` : '', back.toLowerCase()].filter(Boolean).join(' · ');
+    default:
+      return '';
+  }
 }
 
 /** "EM DESENVOLVIMENTO" → "Em desenvolvimento". Nomes já em caixa mista ficam como estão. */
@@ -50,7 +87,7 @@ async function init() {
   document.querySelectorAll('.project-go').forEach(el => { el.innerHTML = icons.external; });
 
   const chips = $('dayPauseChips');
-  chips.innerHTML = pauseReasonChips();
+  chips.innerHTML = pauseReasonChips({ withEnd: false });
   chips.querySelectorAll('.chip').forEach(chip => chip.addEventListener('click', () => pauseDay(chip.dataset.reason)));
 
   const data = await chrome.storage.local.get([
@@ -96,6 +133,8 @@ function bindEvents() {
   });
   $('syncNow').addEventListener('click', syncNow);
   $('checkNow').addEventListener('click', checkNow);
+  $('endConfirmYes').addEventListener('click', endDay);
+  $('endConfirmNo').addEventListener('click', () => { $('endConfirm').hidden = true; $('endDayBtn')?.focus(); });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (view !== 'home') { e.preventDefault(); showView('home'); return; }
@@ -309,6 +348,7 @@ const STATES = {
   working: { cls: 'working', title: 'Em expediente' },
   off: { cls: 'off', title: 'Fora do expediente' },
   'day-paused': { cls: 'off', title: 'Expediente pausado' },
+  ended: { cls: 'off', title: 'Expediente encerrado' },
   disabled: { cls: '', title: 'Acompanhamento desligado' },
   'not-configured': { cls: 'setup', title: 'Conecte sua conta do Kanboard' },
   error: { cls: 'error', title: 'Não foi possível verificar seus cards' },
@@ -334,21 +374,35 @@ function statusActionsFor(s) {
   const snooze = {
     id: 'snoozeBtn',
     kind: 'ghost',
+    iconOnly: true,
     icon: snoozed ? icons.bell : icons.bellOff,
-    label: snoozed ? 'Reativar avisos' : 'Silenciar 1 h',
-    title: snoozed ? 'Volta a mostrar as notificações agora.' : 'Silencia as notificações por 1 hora. A pausa automática continua valendo.',
+    label: snoozed ? 'Reativar avisos' : 'Silenciar avisos por 1 hora',
+    title: snoozed ? 'Reativar avisos agora' : 'Silenciar avisos por 1 hora. A pausa automática continua valendo.',
     onClick: toggleSnooze
+  };
+  const endDay = {
+    id: 'endDayBtn', kind: 'secondary', icon: icons.moon, label: 'Encerrar o dia',
+    title: 'Pausa os cards em andamento e desliga os avisos até o próximo expediente.',
+    onClick: askEndDay
   };
   switch (s.state) {
     case 'working':
-      return [{ id: 'statusAction', kind: 'secondary', icon: icons.pause, label: 'Pausar expediente',
-        title: 'Pausa todos os cronômetros em andamento e silencia os avisos até você retomar.',
-        onClick: toggleDayPicker }, snooze];
+      return [{ id: 'statusAction', kind: 'secondary', icon: icons.pause, label: 'Pausar',
+        title: 'Pausa os cronômetros em andamento, com o motivo, e silencia os avisos até a retomada.',
+        onClick: toggleDayPicker }, endDay, snooze];
     case 'off':
-      return [snooze];
+      return [{ id: 'statusAction', kind: 'primary', icon: icons.play, label: 'Iniciar expediente',
+        title: s.schedule?.nextStart
+          ? `Começa agora, antes de ${clockTime(s.schedule.nextStart)}. Os cronômetros não são pausados até o fim do próximo período.`
+          : 'Começa agora. Os cronômetros não são pausados até o fim do dia.',
+        onClick: startWork }, snooze];
     case 'day-paused':
       return [{ id: 'statusAction', kind: 'primary', icon: icons.play, label: 'Retomar expediente',
-        title: 'Volta a acompanhar. Os cronômetros dos cards você retoma no Kanboard.', onClick: resumeDay }];
+        title: 'Volta a acompanhar. Os cronômetros dos cards são retomados no Kanboard.', onClick: resumeDay },
+        { ...endDay, kind: 'ghost' }];
+    case 'ended':
+      return [{ id: 'statusAction', kind: 'primary', icon: icons.play, label: 'Retomar expediente',
+        title: 'Desfaz o encerramento e volta a acompanhar agora.', onClick: startWork }];
     case 'no-access':
       return [{ id: 'statusAction', kind: 'primary', label: 'Permitir acesso', onClick: grantAccess }];
     case 'not-configured':
@@ -371,14 +425,15 @@ function renderStatusActions(s) {
   const host = $('statusActions');
   const actions = statusActionsFor(s);
   host.hidden = actions.length === 0;
-  host.classList.toggle('single', actions.length === 1 && actions[0].kind === 'primary');
+  host.classList.toggle('single', actions.filter((a) => !a.iconOnly).length === 1 && actions[0].kind === 'primary');
   host.innerHTML = '';
   actions.forEach(a => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = a.id;
-    btn.className = `btn btn-${a.kind} btn-sm`;
-    btn.innerHTML = `${a.icon ? a.icon.replace(/width="\d+" height="\d+"/, 'width="14" height="14"') : ''}<span>${escapeHtml(a.label)}</span>`;
+    btn.className = `btn btn-${a.kind} btn-sm${a.iconOnly ? ' btn-icon' : ''}`;
+    btn.innerHTML = `${a.icon ? a.icon.replace(/width="\d+" height="\d+"/, 'width="14" height="14"') : ''}<span${a.iconOnly ? ' class="sr-only"' : ''}>${escapeHtml(a.label)}</span>`;
+    if (a.iconOnly) btn.setAttribute('aria-label', a.label);
     if (a.title) btn.title = a.title;
     btn.addEventListener('click', a.onClick);
     host.appendChild(btn);
@@ -388,9 +443,10 @@ function renderStatusActions(s) {
 function toggleDayPicker() {
   const why = $('dayPauseWhy');
   const btn = $('statusAction');
+  $('endConfirm').hidden = true;
   why.hidden = !why.hidden;
   btn.classList.toggle('is-open', !why.hidden);
-  btn.innerHTML = `${ICON_SM(why.hidden ? icons.pause : icons.close)}<span>${why.hidden ? 'Pausar expediente' : 'Cancelar'}</span>`;
+  btn.innerHTML = `${ICON_SM(why.hidden ? icons.pause : icons.close)}<span>${why.hidden ? 'Pausar' : 'Cancelar'}</span>`;
   btn.setAttribute('aria-expanded', String(!why.hidden));
   document.querySelectorAll('.ui-tip').forEach(t => t.classList.remove('show'));
   if (!why.hidden) why.querySelector('.chip')?.focus();
@@ -400,6 +456,7 @@ function toggleDayPicker() {
 function closeReasonPickers() {
   let closed = false;
   if (!$('dayPauseWhy').hidden) { toggleDayPicker(); closed = true; }
+  if (!$('endConfirm').hidden) { $('endConfirm').hidden = true; closed = true; }
   document.querySelectorAll('.card .pause-why').forEach(row => {
     const btn = row.closest('.card').querySelector('.card-pause');
     row.remove();
@@ -428,8 +485,8 @@ function renderMonitor() {
   $('statusCard').className = `status-card ${meta.cls}`;
   $('statusTitle').textContent = meta.title;
 
-  if (['working', 'off'].includes(s.state)) {
-    $('statusDetail').textContent = s.schedule?.reason || '';
+  if (['working', 'off', 'ended'].includes(s.state)) {
+    $('statusDetail').textContent = scheduleDetail(s);
   } else if (s.state === 'day-paused') {
     const pause = s.dayPause;
     const since = pause?.since ? `desde ${clockTime(pause.since)}` : '';
@@ -441,15 +498,20 @@ function renderMonitor() {
   }
 
   const snoozed = (s.snoozedUntil || 0) > Date.now() && ['working', 'off'].includes(s.state);
-  $('statusNote').hidden = !snoozed;
-  if (snoozed) $('statusNote').textContent = `Notificações silenciadas até ${clockTime(s.snoozedUntil)}.`;
+  const autoStarted = s.state === 'working' && s.override?.mode === 'on' && s.override.auto;
+  const notes = [];
+  if (autoStarted) notes.push('Iniciado com o primeiro card fora do horário.');
+  if (snoozed) notes.push(`Notificações silenciadas até ${clockTime(s.snoozedUntil)}.`);
+  $('statusNote').hidden = notes.length === 0;
+  $('statusNote').textContent = notes.join(' ');
 
   $('dayPauseWhy').hidden = true;
+  $('endConfirm').hidden = true;
   renderStatusActions(s);
   $('welcome').hidden = s.state !== 'not-configured';
   $('checkNow').hidden = ['not-configured', 'disabled', 'choose-sprint', 'no-access'].includes(s.state);
 
-  const live = ['working', 'off', 'day-paused'].includes(s.state);
+  const live = ['working', 'off', 'day-paused', 'ended'].includes(s.state);
   const alerts = live ? (s.alerts || []) : [];
   $('alertsBlock').hidden = alerts.length === 0;
   $('alertsList').innerHTML = alerts.map(a => `
@@ -479,7 +541,11 @@ function renderMonitor() {
             <span class="card-where">${escapeHtml(cardWhere(c))}</span>
           </span>
         </span>
-        ${c.running ? `<button type="button" class="btn btn-ghost btn-sm card-pause" title="Pausar o cronômetro deste card" aria-expanded="false">${icons.pause.replace(/width="\d+" height="\d+"/, 'width="14" height="14"')}<span>Pausar</span></button>` : `<span class="card-go" aria-hidden="true">${icons.external}</span>`}
+        ${c.running
+          ? `<button type="button" class="btn btn-ghost btn-sm card-pause" title="Pausar o cronômetro deste card" aria-expanded="false">${icons.pause.replace(/width="\d+" height="\d+"/, 'width="14" height="14"')}<span>Pausar</span></button>`
+          : c.paused
+            ? `<button type="button" class="icon-btn card-dismiss" title="Tirar da lista. O card não muda no Kanboard." aria-label="Tirar #${escapeHtml(c.taskId)} da lista">${ICON_SM(icons.close)}</button>`
+            : `<span class="card-go" aria-hidden="true">${icons.external}</span>`}
       </li>`).join('')
     : '<li class="card-empty"><strong>Nenhum card em andamento ou pausado</strong>Quando você começar um card nas sprints acompanhadas, ele aparece aqui.</li>';
   list.querySelectorAll('.card').forEach(el => {
@@ -490,6 +556,10 @@ function renderMonitor() {
     e.stopPropagation();
     pauseFromList(btn);
   }));
+  list.querySelectorAll('.card-dismiss').forEach(btn => btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    dismissCard(btn.closest('.card'));
+  }));
 
   renderCheckedAt();
 }
@@ -499,7 +569,55 @@ function cardWhere(c) {
   const fold = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   let column = tidyColumn(c.column);
   if (c.paused && /^(pausad|parad)/.test(fold(column))) column = '';
-  return [column, c.subtask].filter(Boolean).join(' · ');
+  const since = c.paused && c.pausedAt ? relativeTime(c.pausedAt) : '';
+  return [since, column, c.subtask].filter(Boolean).join(' · ');
+}
+
+/** Tira o card pausado da lista. Some na hora; se falhar, volta. */
+async function dismissCard(card) {
+  const ref = card.dataset.ref;
+  card.classList.add('is-leaving');
+  const res = await send({ action: Message.monitorDismissPaused, ref });
+  if (res?.ok) {
+    if (monitorStatus?.cards) monitorStatus.cards = monitorStatus.cards.filter((c) => !(c.ref === ref && c.paused && !c.running));
+    renderMonitor();
+  } else {
+    card.classList.remove('is-leaving');
+  }
+}
+
+/** "Encerrar o dia": com card em andamento, confirma antes (pausa os cronômetros no Kanboard). */
+function askEndDay() {
+  const running = (monitorStatus?.cards || []).filter((c) => c.running).length;
+  $('dayPauseWhy').hidden = true;
+  if (!running) { endDay(); return; }
+  const box = $('endConfirm');
+  if (!box.hidden) { box.hidden = true; return; }
+  box.querySelector('p').textContent = running === 1
+    ? '1 card em andamento será pausado. Os avisos ficam desligados até o próximo expediente.'
+    : `${running} cards em andamento serão pausados. Os avisos ficam desligados até o próximo expediente.`;
+  box.hidden = false;
+  box.querySelector('.btn-primary').focus();
+}
+
+async function endDay() {
+  $('endConfirm').hidden = true;
+  const btn = $('endDayBtn');
+  if (btn) { btn.disabled = true; btn.querySelector('span').textContent = 'Encerrando…'; }
+  const res = await send({ action: Message.monitorWorkEnd });
+  if (res?.ok && res.status) monitorStatus = res.status;
+  renderMonitor();
+  if (!res?.ok) flashStatusError(res?.error || 'Não foi possível encerrar o dia. Tente de novo.');
+  else if (res.failed > 0) flashStatusError(`${res.failed} ${res.failed === 1 ? 'card não pausou' : 'cards não pausaram'}. Pause no Kanboard.`);
+}
+
+async function startWork() {
+  const btn = $('statusAction');
+  if (btn) { btn.disabled = true; btn.querySelector('span').textContent = 'Iniciando…'; }
+  const res = await send({ action: Message.monitorWorkStart });
+  if (res?.ok && res.status) monitorStatus = res.status;
+  renderMonitor();
+  if (!res?.ok) flashStatusError(res?.error || 'Não foi possível iniciar o expediente. Tente de novo.');
 }
 
 const ICON_SM = (svg) => svg.replace(/width="\d+" height="\d+"/, 'width="14" height="14"');

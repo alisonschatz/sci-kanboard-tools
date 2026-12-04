@@ -13,6 +13,8 @@ export const DEFAULTS = {
   // Avisos por notificação e pausa automática são independentes.
   alertsEnabled: true,
   autoPause: true,
+  // Cronômetro iniciado fora do horário conta como início do expediente (não é pausado).
+  autoStartOnTimer: true,
   days: [1, 2, 3, 4, 5],
   workIntervals: [
     { start: "08:00", end: "12:15" },
@@ -69,6 +71,7 @@ export function normalizeSettings(saved) {
     checkEveryMinutes: positive(s.checkEveryMinutes, DEFAULTS.checkEveryMinutes),
     alertsEnabled: bool(s.alertsEnabled, DEFAULTS.alertsEnabled),
     autoPause: bool(s.autoPause, DEFAULTS.autoPause),
+    autoStartOnTimer: bool(s.autoStartOnTimer, DEFAULTS.autoStartOnTimer),
     myName: str(s.myName, DEFAULTS.myName),
     sprintIds: str(s.sprintIds, DEFAULTS.sprintIds),
     workingColumnPattern: str(s.workingColumnPattern, "") || DEFAULTS.workingColumnPattern,

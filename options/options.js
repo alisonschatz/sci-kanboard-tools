@@ -17,7 +17,7 @@ let libraryApi = { isDirty: () => false, isEditing: () => false, save() {}, refr
 const INTRANET_KEY = 'intranet';
 
 const FIELDS = ['userName', 'userRole', 'userSector', 'kbUser', 'monitorEnabled',
-  's1', 'e1', 's2', 'e2', 'alertsEnabled', 'autoPause', 'renotify', 'sprintIds', 'myName', 'reqCliente', 'reqNome', 'reqEmail',
+  's1', 'e1', 's2', 'e2', 'alertsEnabled', 'autoPause', 'autoStartOnTimer', 'renotify', 'sprintIds', 'myName', 'reqCliente', 'reqNome', 'reqEmail',
   'intranetKeepAlive', 'intranetUser'];
 
 const secrets = {};
@@ -263,6 +263,7 @@ async function load() {
   document.querySelectorAll('[data-day]').forEach(el => { el.checked = settings.days.includes(Number(el.dataset.day)); });
   $('alertsEnabled').checked = settings.alertsEnabled;
   $('autoPause').checked = settings.autoPause;
+  $('autoStartOnTimer').checked = settings.autoStartOnTimer;
   setRenotify(settings.renotifyEveryMinutes);
   $('sprintIds').value = settings.sprintIds;
   $('myName').value = settings.myName;
@@ -413,6 +414,7 @@ async function save() {
     days,
     alertsEnabled: $('alertsEnabled').checked,
     autoPause: $('autoPause').checked,
+    autoStartOnTimer: $('autoStartOnTimer').checked,
     renotifyEveryMinutes: Number($('renotify').value) || DEFAULTS.renotifyEveryMinutes,
     sprintIds: $('sprintIds').value.trim(),
     myName: $('myName').value.trim()

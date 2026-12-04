@@ -189,6 +189,21 @@ export async function stopSubtaskTimers(creds, userId, subtaskIds) {
   }));
 }
 
+/** getSubtask de vários requisitos numa chamada. Map id -> requisito, ou null se não existe mais. */
+export async function getSubtasksByIds(creds, subtaskIds, stats) {
+  const ids = [...new Set((subtaskIds ?? []).map(String).filter((id) => /^\d+$/.test(id)))];
+  const out = new Map();
+  if (!ids.length) return out;
+  const res = await rpc(creds, ids.map((id) => ({ method: "getSubtask", params: { subtask_id: Number(id) } })), stats);
+  ids.forEach((id, i) => {
+    if (res[i]?.error) return; // sem resposta: não decide nada sobre esse requisito
+    const sub = res[i]?.result;
+    if (sub && typeof sub === "object") out.set(id, sub);
+    else if (sub === null || sub === false) out.set(id, null); // o Kanboard não achou o requisito
+  });
+  return out;
+}
+
 /** Ids dos requisitos deste card cujo cronômetro é do usuário logado. */
 export async function openTimerIds(creds, taskId, userId) {
   const subs = await rpcOne(creds, "getAllSubtasks", { task_id: Number(taskId) });

@@ -216,9 +216,16 @@
           <div class="option">
             <div>
               <span class="label">Pausar automaticamente fora do expediente</span>
-              <p class="help">No intervalo e no fim do dia, pausa seus cronômetros em andamento e grava o comentário “pausa”.</p>
+              <p class="help">No intervalo e no fim do dia, pausa seus cronômetros em andamento e grava o comentário “pausa”. “Iniciar expediente”, no menu da extensão, libera os cronômetros fora do horário.</p>
             </div>
             <label class="switch"><input type="checkbox" id="autoPause"><span class="track"></span></label>
+          </div>
+          <div class="option">
+            <div>
+              <span class="label">Iniciar o expediente com o primeiro card fora do horário</span>
+              <p class="help">Um cronômetro iniciado antes da hora, no intervalo ou depois do fim conta como início do expediente e não é pausado até o fim do próximo período. Cronômetro esquecido de antes continua sendo pausado.</p>
+            </div>
+            <label class="switch"><input type="checkbox" id="autoStartOnTimer"><span class="track"></span></label>
           </div>
 
           <details class="advanced">

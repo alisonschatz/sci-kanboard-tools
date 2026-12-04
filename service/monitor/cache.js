@@ -9,7 +9,7 @@ export const TTL = {
   board: 3 * 60_000, // quadro enxuto da sprint escolhida
   tracking: 3 * 60_000, // requisitos desses cards
   spent: 30 * 60_000, // legado; a leitura atual não consulta mais o histórico
-  offHoursIdle: 15 * 60_000, // fora do expediente sem cronômetro meu: reescaneia raramente
+  offHoursIdle: 5 * 60_000, // fora do expediente sem cronômetro meu: reescaneia com menos frequência
 };
 
 const empty = () => ({
@@ -24,7 +24,7 @@ const empty = () => ({
 });
 
 export async function loadCache() {
-  const { cache } = await chrome.storage.local.get(KEY);
+  const { [KEY]: cache } = await chrome.storage.local.get(KEY);
   return { ...empty(), ...(cache ?? {}) };
 }
 

@@ -207,6 +207,72 @@ export function isWorkTime(date, cfg) {
   return cfg.workIntervals.some((i) => now >= toMin(i.start) && now < toMin(i.end));
 }
 
+/** Fim do dia (23:59:59.999) da data informada. */
+export function endOfDay(date) {
+  const d = new Date(date);
+  d.setHours(23, 59, 59, 999);
+  return d.getTime();
+}
+
+const at = (date, hhmm) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  const d = new Date(date);
+  d.setHours(h, m, 0, 0);
+  return d.getTime();
+};
+
+/**
+ * Onde o horário está agora: fim do trecho atual (se em trabalho) e o próximo início.
+ * Retorna { inWork, currentStart, currentEnd, nextStart } com timestamps ou null.
+ */
+export function workWindow(date, cfg) {
+  const now = new Date(date).getTime();
+  let currentEnd = null;
+  let currentStart = null;
+  if (cfg.days.includes(new Date(now).getDay())) {
+    for (const i of cfg.workIntervals) {
+      if (now >= at(now, i.start) && now < at(now, i.end)) {
+        currentStart = at(now, i.start);
+        currentEnd = at(now, i.end);
+      }
+    }
+  }
+  let nextStart = null;
+  for (let offset = 0; offset <= 7 && nextStart === null; offset++) {
+    const day = new Date(now);
+    day.setDate(day.getDate() + offset);
+    if (!cfg.days.includes(day.getDay())) continue;
+    const starts = cfg.workIntervals.map((i) => at(day, i.start)).filter((t) => t > now).sort((x, y) => x - y);
+    if (starts.length) nextStart = starts[0];
+  }
+  return { inWork: currentEnd !== null, currentStart, currentEnd, nextStart };
+}
+
+/**
+ * Até quando vale um expediente iniciado à mão agora: o fim do próximo trecho de
+ * hoje (antes do horário, ou no intervalo) ou o fim do dia, se não houver mais trechos.
+ */
+export function startedWorkUntil(date, cfg) {
+  const now = new Date(date).getTime();
+  if (cfg.days.includes(new Date(now).getDay())) {
+    const ends = cfg.workIntervals.map((i) => at(now, i.end)).filter((t) => t > now).sort((x, y) => x - y);
+    if (ends.length) return ends[0];
+  }
+  return endOfDay(now);
+}
+
+/**
+ * Expediente efetivo: o horário configurado, ajustado pelo que a pessoa pediu no popup.
+ * override: { mode: "on" | "off", until } — "on" inicia fora do horário, "off" encerra o dia.
+ */
+export function effectiveWorkTime(date, cfg, override) {
+  const now = new Date(date).getTime();
+  const active = override && override.until > now ? override : null;
+  if (active?.mode === "off") return false;
+  if (active?.mode === "on") return true;
+  return isWorkTime(new Date(now), cfg);
+}
+
 export const isMe = (user, myName) => {
   if (!myName || !user) return false;
   const a = normalize(user);
