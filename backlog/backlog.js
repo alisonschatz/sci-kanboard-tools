@@ -1,7 +1,10 @@
 // Backlog técnico: sugestões do time, voto MoSCoW com custo e benefício,
 // decisão do tech lead por trimestre e criação do card no Kanboard.
 
-import { MOSCOW, ORDEM_MOSCOW, pontuar, decimal, trimestres, nomeTrimestre, trimestreAtual } from './score.js';
+import {
+  MOSCOW, ORDEM_MOSCOW, pontuar, decimal, trimestres, nomeTrimestre, trimestreAtual,
+  classificar, estimativaDe, faixaDe, corDe, faixaTexto, pct, capacidade, noPeriodo,
+} from './score.js';
 
 const { Dialog, Toast, icons, escapeHtml: esc } = UI;
 const Message = globalThis.SKTMessage;
@@ -23,6 +26,8 @@ const corVars = (cor) => `--tc: var(--c-${cor}); --tc-soft: var(--c-${cor}-soft)
 const state = {
   data: null,
   error: null,
+  view: 'lista', // lista | capacidade
+  periodo: '',
   status: 'votacao',
   team: '',
   quarter: '',
@@ -63,6 +68,7 @@ async function load({ quiet = false } = {}) {
 // ── Dados derivados ──────────────────────────────────────────────────────
 
 const eu = () => state.data?.eu ?? { id: 0, admin: false, times: [] };
+const cfg = () => state.data?.config ?? { complexidades: [], semanasPorDev: 46, diasPorSemana: 5 };
 const timeById = (id) => state.data?.times.find((t) => t.id === id);
 const catById = (id) => state.data?.categorias.find((c) => c.id === id);
 const podeVotar = (t) => t.status === 'votacao' && eu().times.includes(t.timeId);
@@ -117,7 +123,17 @@ function render() {
   for (const s of Object.keys(STATUS)) {
     document.querySelector(`[data-count="${s}"]`).textContent = base.filter((t) => t.status === s).length;
   }
-  document.querySelectorAll('#statusNav button').forEach((b) => b.classList.toggle('active', b.dataset.status === state.status));
+  const lista = state.view === 'lista';
+  document.querySelectorAll('#statusNav button').forEach((b) => b.classList.toggle('active', lista && b.dataset.status === state.status));
+  $('capacityNav').classList.toggle('active', !lista);
+  $('toolbar').hidden = !lista;
+  if (!lista) {
+    $('quarterBox').hidden = true;
+    $('pageTitle').textContent = 'Capacidade';
+    $('pageLead').textContent = 'Tempo de manutenção técnica por time, comparado à capacidade e ao orçamento do trimestre.';
+    renderCapacity();
+    return;
+  }
   $('pageTitle').textContent = STATUS[state.status].titulo;
   $('pageLead').textContent = STATUS[state.status].lead;
 
@@ -201,6 +217,7 @@ function topicHtml(t, sc) {
     cat ? `<span class="tag tag-color" style="${corVars(cat.cor)}">${esc(cat.nome)}</span>` : '',
     time && !state.team ? `<span class="tag tag-color" style="${corVars(time.cor)}">${esc(time.nome)}</span>` : '',
     t.trimestre ? `<span class="tag tag-quarter">${nomeTrimestre(t.trimestre)}</span>` : '',
+    cxTag(t),
     t.card ? `<button type="button" class="tag tag-card" data-act="card-open" data-id="${t.id}" title="Abrir no Kanboard">Card #${t.card.tarefa} ${icons.external}</button>` : '',
   ].join('');
 
@@ -229,6 +246,9 @@ function topicHtml(t, sc) {
       acoes.push(`<button type="button" class="btn btn-ghost btn-sm" data-act="reopen" data-id="${t.id}">Voltar para votação</button>`);
     }
   }
+  if (me.admin && t.status !== 'descartado') {
+    acoes.push(`<button type="button" class="btn btn-ghost btn-sm" data-act="estimate" data-id="${t.id}">${t.estimativa ? 'Estimativa' : 'Estimar'}</button>`);
+  }
   if (podeEditar(t)) acoes.push(`<button type="button" class="btn btn-ghost btn-sm" data-act="edit" data-id="${t.id}">Editar</button>`);
 
   return `<article class="topic${state.open.has(t.id) ? ' open' : ''}" data-topic="${t.id}">
@@ -244,6 +264,13 @@ function topicHtml(t, sc) {
       </div>
     </div>
   </article>`;
+}
+
+function cxTag(t) {
+  const e = estimativaDe(t, cfg());
+  if (!e?.final) return '';
+  const title = `${decimal(e.semMin)} a ${decimal(e.semMax)} semanas (${esc(String(e.diasMin))} a ${esc(String(e.diasMax))} dias)${e.manual ? ' · ajustada pelo admin' : ''}`;
+  return `<span class="tag tag-cx" style="background:${corDe(e.final, cfg())}" title="${title}">${esc(e.final)}${e.marcada && !e.manual ? '*' : ''} · ${decimal(e.media)} sem</span>`;
 }
 
 // ── Painel lateral ───────────────────────────────────────────────────────
@@ -476,11 +503,33 @@ function startForm(t) {
       ${sc.votos ? `<p class="help">${MOSCOW[sc.moscow].nome} · ${sc.votos} ${sc.votos === 1 ? 'voto' : 'votos'} · custo-benefício ${decimal(sc.razao)}</p>` : '<p class="help">Sem votos ainda.</p>'}
       <div class="field"><label for="dTri">Trimestre</label>
         <select class="input" id="dTri">${opcoes.map((q) => `<option value="${q}"${q === padrao ? ' selected' : ''}>${nomeTrimestre(q)}</option>`).join('')}</select></div>
+      <div class="budget" id="dBudget" aria-live="polite"></div>
       ${cardFields(true)}`,
     foot: `<button type="button" class="btn btn-secondary" data-close>Cancelar</button>
       <button type="button" class="btn btn-primary" id="dSave">Mover</button>`,
     mount() {
       mountCardFields();
+      const time = timeById(t.timeId);
+      const budget = () => {
+        const el = $('dBudget');
+        if (!time) { el.innerHTML = ''; return; }
+        const q = $('dTri').value;
+        const u = uso(time, q, { ...t, trimestre: q });
+        const e = estimativaDe(t, cfg());
+        const linhas = [];
+        linhas.push(e ? `Estimativa: <strong>${esc(e.final)}</strong> · ${decimal(e.media)} semanas.` : 'Tópico sem estimativa.');
+        if (u.orcamento) {
+          const passou = u.media > u.orcamento.max;
+          linhas.push(`${esc(time.nome)} em ${nomeTrimestre(q)}: ${decimal(u.media)} de até ${decimal(u.orcamento.max)} semanas do orçamento ${esc(u.orcamento.sigla)}${passou ? `, <strong>${decimal(u.media - u.orcamento.max)} semanas acima</strong>` : ''}.`);
+          el.className = `budget${passou ? ' over' : ''}`;
+        } else {
+          el.className = 'budget';
+        }
+        if (u.base) linhas.push(`${pct((u.media / u.base) * 100)} da capacidade do trimestre (${decimal(u.base)} semanas).`);
+        el.innerHTML = linhas.map((l) => `<p>${l}</p>`).join('');
+      };
+      $('dTri').addEventListener('change', budget);
+      budget();
       const save = $('dSave');
       save.addEventListener('click', () => busy(save, async () => {
         const trimestre = $('dTri').value;
@@ -546,14 +595,170 @@ async function action(fn, okMsg, failPrefix = null) {
   return true;
 }
 
+// ── Estimativa e complexidade ────────────────────────────────────────────
+
+function legendTable(destaque = null) {
+  const escala = [...cfg().complexidades].sort((a, b) => a.max - b.max);
+  return `<table class="cx-table">
+    <thead><tr><th>Complexidade</th><th>Semanas</th><th>Erro aceito</th></tr></thead>
+    <tbody>${escala.map((c) => `<tr class="${c.sigla === destaque ? 'on' : ''}">
+      <td><span class="cx-chip" style="background:${corDe(c.sigla, cfg())}">${esc(c.sigla)}</span></td>
+      <td>${faixaTexto(c)}</td><td>±${c.erro}%</td></tr>`).join('')}</tbody>
+  </table>`;
+}
+
+function estimateForm(t) {
+  const e = t.estimativa;
+  const escala = [...cfg().complexidades].sort((a, b) => a.max - b.max);
+  openDrawer({
+    title: 'Estimativa',
+    lead: t.titulo,
+    body: `
+      <div class="row2">
+        <div class="field"><label for="eMin">Dias, mínimo</label><input class="input" id="eMin" type="number" min="0.5" step="0.5" value="${e?.diasMin ?? ''}"></div>
+        <div class="field"><label for="eMax">Dias, máximo</label><input class="input" id="eMax" type="number" min="0.5" step="0.5" value="${e?.diasMax ?? ''}"></div>
+      </div>
+      <div class="estimate" id="eResult" aria-live="polite"></div>
+      <div class="field"><label for="eCx">Complexidade</label>
+        <select class="input" id="eCx"><option value="">Automática</option>${escala.map((c) => `<option value="${esc(c.sigla)}" data-dot="${corDe(c.sigla, cfg())}"${e?.complexidade === c.sigla ? ' selected' : ''}>${esc(c.sigla)}</option>`).join('')}</select>
+        <span class="help">Automática segue a escala abaixo, pela média da estimativa.</span></div>
+      <div id="eLegend"></div>`,
+    foot: `${e ? '<button type="button" class="btn btn-danger" id="eClear">Remover</button>' : ''}
+      <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
+      <button type="button" class="btn btn-primary" id="eSave">Salvar</button>`,
+    mount() {
+      const save = $('eSave');
+      const update = () => {
+        const min = Number($('eMin').value);
+        const max = Number($('eMax').value);
+        const ok = min > 0 && max >= min;
+        save.disabled = !ok;
+        if (!ok) {
+          $('eResult').innerHTML = min && max && max < min ? '<p class="help warn">O máximo é menor que o mínimo.</p>' : '';
+          $('eLegend').innerHTML = legendTable();
+          return;
+        }
+        const c = classificar(min, max, cfg());
+        const final = $('eCx').value || c.sigla;
+        const f = faixaDe(c.sigla, cfg());
+        const notas = [];
+        if (c.lacuna) notas.push(`A média cai entre duas faixas e ficou na maior (${esc(c.sigla)}).`);
+        if (c.acima) notas.push('A média passa da maior faixa da escala.');
+        if (c.variacaoAlta) notas.push(`A estimativa varia ±${decimal(c.variacao)}%, acima do erro aceito para ${esc(c.sigla)} (±${f.erro}%).`);
+        $('eResult').innerHTML = `
+          <div class="estimate-main"><span class="cx-chip big" style="background:${corDe(final, cfg())}">${esc(final)}${c.marcada && !$('eCx').value ? '*' : ''}</span>
+            <div><strong>${decimal(c.semMin)} a ${decimal(c.semMax)} semanas</strong><span>média de ${decimal(c.media)} semanas · ${cfg().diasPorSemana} dias úteis por semana</span></div></div>
+          ${notas.map((n) => `<p class="help warn">${n}</p>`).join('')}`;
+        $('eLegend').innerHTML = legendTable(final);
+      };
+      ['eMin', 'eMax'].forEach((id) => $(id).addEventListener('input', update));
+      $('eCx').addEventListener('change', update);
+      update();
+      save.addEventListener('click', () => busy(save, async () => {
+        const estimativa = { diasMin: Number($('eMin').value), diasMax: Number($('eMax').value), complexidade: $('eCx').value || null };
+        const ok = await action(() => api('PUT', `/v1/backlog/topicos/${t.id}`, { estimativa }), 'Estimativa salva');
+        if (ok) closeDrawer();
+      }));
+      $('eClear')?.addEventListener('click', async () => {
+        const ok = await action(() => api('PUT', `/v1/backlog/topicos/${t.id}`, { estimativa: null }), 'Estimativa removida');
+        if (ok) closeDrawer();
+      });
+    },
+  });
+}
+
+// ── Capacidade ───────────────────────────────────────────────────────────
+
+/** Uso de um time num período (trimestre "2027-T1" ou ano "2027"). */
+function uso(time, periodo, extra = null) {
+  const c = cfg();
+  const cap = capacidade(time, c);
+  const trimestral = periodo.includes('-T');
+  const base = trimestral ? cap.trimestre : cap.anual;
+  const itens = state.data.topicos
+    .filter((t) => t.timeId === time.id && ['andamento', 'implementado'].includes(t.status) && noPeriodo(t.trimestre, periodo))
+    .concat(extra ? [extra] : [])
+    .map((t) => ({ t, e: estimativaDe(t, c) }));
+  const estimados = itens.filter((x) => x.e);
+  const soma = (k) => estimados.reduce((s, x) => s + x.e[k], 0);
+  const orc = faixaDe(time.orcamento, c);
+  const mult = trimestral ? 1 : 4;
+  return {
+    cap, base, itens, estimados,
+    semMin: soma('semMin'), semMax: soma('semMax'), media: soma('media'),
+    semEstimativa: itens.length - estimados.length,
+    orcamento: orc ? { sigla: orc.sigla, min: orc.min * mult, max: orc.max * mult } : null,
+  };
+}
+
+const periodoNome = (p) => (p.includes('-T') ? nomeTrimestre(p) : p);
+
+function periodos() {
+  const qs = trimestres();
+  const anos = [...new Set(qs.map((q) => q.slice(0, 4)))];
+  return anos.flatMap((a) => [a, ...qs.filter((q) => q.startsWith(a))]);
+}
+
+function renderCapacity() {
+  if (!state.periodo) state.periodo = trimestreAtual();
+  const times = state.data.times.filter((t) => t.ativo && (!state.team || t.id === Number(state.team)));
+  const opts = periodos().map((p) => `<option value="${p}"${p === state.periodo ? ' selected' : ''}>${p.includes('-T') ? nomeTrimestre(p) : `Ano de ${p}`}</option>`).join('');
+  const trimestral = state.periodo.includes('-T');
+  const blocos = times.map((time) => {
+    const u = uso(time, state.periodo);
+    const semDevs = !time.devs;
+    const p = (v) => (u.base ? pct((v / u.base) * 100) : '–');
+    const barra = u.orcamento ? Math.min(100, (u.media / u.orcamento.max) * 100) : (u.base ? Math.min(100, (u.media / u.base) * 100) : 0);
+    const passou = u.orcamento && u.media > u.orcamento.max;
+    const linhas = u.itens.map(({ t, e }) => `<tr>
+        <td>${esc(t.titulo)}${t.status === 'implementado' ? ' <span class="tag success">implementado</span>' : ''}</td>
+        <td>${e ? `<span class="cx-chip" style="background:${corDe(e.final, cfg())}">${esc(e.final)}${e.marcada && !e.manual ? '*' : ''}</span>` : '<span class="muted">sem estimativa</span>'}</td>
+        <td>${e ? `${decimal(e.semMin)} a ${decimal(e.semMax)} (${decimal(e.media)})` : '–'}</td>
+        <td>${e && u.base ? `${p(e.semMin)} a ${p(e.semMax)}` : '–'}</td>
+        <td>${e && u.base ? p(e.media) : '–'}</td></tr>`).join('');
+    return `<section class="cap-card">
+      <header class="cap-head">
+        <div><h2><span class="dot" style="${corVars(time.cor)}"></span>${esc(time.nome)}</h2>
+          <p>${semDevs ? 'Número de devs não configurado' : `${time.devs} ${time.devs === 1 ? 'dev' : 'devs'} · ${decimal(u.base)} semanas ${trimestral ? 'no trimestre' : 'no ano'}`}${u.orcamento ? ` · orçamento ${esc(u.orcamento.sigla)}${trimestral ? ' por trimestre' : ' por trimestre (×4 no ano)'}: até ${decimal(u.orcamento.max)} semanas` : ''}</p></div>
+        <div class="cap-total"><strong>${decimal(u.media)} sem</strong><span>${u.base ? `${p(u.media)} da capacidade` : 'em manutenção'}</span></div>
+      </header>
+      <div class="meter${passou ? ' over' : ''}" role="img" aria-label="${decimal(u.media)} semanas${u.orcamento ? ` de ${decimal(u.orcamento.max)} do orçamento` : ''}"><span style="width:${barra}%"></span></div>
+      <p class="cap-note">${u.orcamento
+        ? (passou ? `Passa do orçamento em ${decimal(u.media - u.orcamento.max)} semanas.` : `Sobram ${decimal(u.orcamento.max - u.media)} semanas do orçamento.`)
+        : 'Sem orçamento de manutenção configurado.'}${u.base ? ` Sobram ${decimal(Math.max(0, u.base - u.media))} semanas, ${p(Math.max(0, u.base - u.media))} da capacidade, para outras demandas.` : ''}${u.semEstimativa ? ` ${u.semEstimativa} ${u.semEstimativa === 1 ? 'tópico sem estimativa' : 'tópicos sem estimativa'}.` : ''}</p>
+      ${u.itens.length ? `<table class="cap-table">
+        <thead><tr><th>Tópico</th><th>Complexidade</th><th>Semanas (média)</th><th>% da capacidade</th><th>% média</th></tr></thead>
+        <tbody>${linhas}</tbody>
+        <tfoot><tr><td>Total</td><td></td><td>${decimal(u.semMin)} a ${decimal(u.semMax)} (${decimal(u.media)})</td><td>${u.base ? `${p(u.semMin)} a ${p(u.semMax)}` : '–'}</td><td>${u.base ? p(u.media) : '–'}</td></tr></tfoot>
+      </table>` : `<p class="muted">Nenhum tópico em andamento ou implementado em ${periodoNome(state.periodo)}.</p>`}
+    </section>`;
+  }).join('');
+
+  $('list').innerHTML = `
+    <div class="cap-bar">
+      <div class="field"><label for="periodFilter">Período</label><select class="input" id="periodFilter">${opts}</select></div>
+      ${eu().admin ? '<button type="button" class="btn btn-secondary btn-sm" data-settings>Configurar capacidade</button>' : ''}
+    </div>
+    ${blocos || '<div class="empty"><strong>Nenhum time ativo</strong></div>'}
+    <section class="cap-card"><h2 class="cap-legend-title">Escala de complexidade</h2>
+      <p class="help">Estimativa em dias convertida em semanas de ${cfg().diasPorSemana} dias úteis. A classe sai pela média; quando a média cai entre duas faixas, fica na maior, marcada com *.</p>
+      ${legendTable()}</section>`;
+  $('periodFilter').addEventListener('change', (e) => { state.periodo = e.target.value; renderCapacity(); });
+}
+
 // ── Configurações (admin) ────────────────────────────────────────────────
 
 function settingsForm() {
   const d = state.data;
-  const cfg = {
+  const conf = {
     admins: d.admins.map((a) => ({ ...a })),
     times: d.times.map((t) => ({ ...t, membros: t.membros.map((m) => ({ ...m })) })),
     categorias: d.categorias.map((c) => ({ ...c })),
+    capacidade: {
+      semanasPorDev: d.config.semanasPorDev,
+      diasPorSemana: d.config.diasPorSemana,
+      complexidades: d.config.complexidades.map((c) => ({ ...c })),
+    },
   };
   const pessoas = d.pessoas ?? [];
   const corOpts = (sel) => CORES.map(([v, n]) => `<option value="${v}" data-dot="var(--c-${v})"${v === sel ? ' selected' : ''}>${n}</option>`).join('');
@@ -569,9 +774,9 @@ function settingsForm() {
       <section class="cfg-section">
         <h3>Admins</h3>
         <p class="help">Movem tópicos, definem o trimestre, criam cards e cuidam destas configurações.</p>
-        <select class="input" data-add="admin">${pessoaOpts(cfg.admins)}</select>
-        <div class="items">${cfg.admins.map((a, i) => `<div class="item"><span class="grow">${esc(a.nome)}</span>
-          ${cfg.admins.length > 1 ? `<button type="button" class="icon-btn" data-del="admin" data-i="${i}" aria-label="Remover ${esc(a.nome)}">${icons.close}</button>` : ''}</div>`).join('')}</div>
+        <select class="input" data-add="admin">${pessoaOpts(conf.admins)}</select>
+        <div class="items">${conf.admins.map((a, i) => `<div class="item"><span class="grow">${esc(a.nome)}</span>
+          ${conf.admins.length > 1 ? `<button type="button" class="icon-btn" data-del="admin" data-i="${i}" aria-label="Remover ${esc(a.nome)}">${icons.close}</button>` : ''}</div>`).join('')}</div>
       </section>
 
       <section class="cfg-section">
@@ -580,13 +785,37 @@ function settingsForm() {
         <div class="add-row"><input class="input" id="newTeam" placeholder="Novo time" maxlength="60">
           <select class="input" id="newTeamColor">${corOpts('roxo')}</select>
           <button type="button" class="btn btn-secondary" data-add="team" aria-label="Adicionar time">${icons.plus}</button></div>
-        <div class="items">${cfg.times.map((t, i) => `<div class="item team" style="${corVars(t.cor)}">
+        <div class="items">${conf.times.map((t, i) => `<div class="item team" style="${corVars(t.cor)}">
           <div class="team-top"><span class="dot"></span><span class="grow"><input value="${esc(t.nome)}" data-edit="team" data-i="${i}" aria-label="Nome do time"></span>
             <small>${t.membros.length} ${t.membros.length === 1 ? 'pessoa' : 'pessoas'}</small>
             <label class="switch" title="${t.ativo ? 'Ativo' : 'Inativo'}"><input type="checkbox" data-toggle="team" data-i="${i}"${t.ativo ? ' checked' : ''}><span class="track"></span></label></div>
           <div class="members">${t.membros.map((m, j) => `<span class="tag">${esc(m.nome)}<button type="button" data-del="member" data-i="${i}" data-j="${j}" aria-label="Tirar ${esc(m.nome)}">${icons.close}</button></span>`).join('')}</div>
           <select class="input" data-add="member" data-i="${i}">${pessoaOpts(t.membros)}</select>
+          <div class="team-cap">
+            <label>Devs <input class="input" type="number" min="0" max="200" value="${t.devs ?? 0}" data-edit="devs" data-i="${i}"></label>
+            <label>Orçamento por trimestre <select class="input" data-edit="orc" data-i="${i}"><option value="">Nenhum</option>${conf.capacidade.complexidades.map((c) => `<option value="${esc(c.sigla)}" data-dot="${corDe(c.sigla, { complexidades: conf.capacidade.complexidades })}"${c.sigla === t.orcamento ? ' selected' : ''}>${esc(c.sigla)} · até ${c.max} sem</option>`).join('')}</select></label>
+          </div>
         </div>`).join('')}</div>
+      </section>
+
+      <section class="cfg-section">
+        <h3>Capacidade</h3>
+        <p class="help">Capacidade do time = devs × semanas úteis por dev no ano. O trimestre usa um quarto disso.</p>
+        <div class="row2">
+          <div class="field"><label for="cSemanas">Semanas úteis por dev no ano</label><input class="input" id="cSemanas" type="number" min="1" max="52" value="${conf.capacidade.semanasPorDev}" data-cap="semanasPorDev"></div>
+          <div class="field"><label for="cDias">Dias úteis por semana</label><input class="input" id="cDias" type="number" min="1" max="7" value="${conf.capacidade.diasPorSemana}" data-cap="diasPorSemana"></div>
+        </div>
+        <span class="label">Escala de complexidade</span>
+        <table class="cx-edit">
+          <thead><tr><th>Sigla</th><th>Semanas, de</th><th>até</th><th>Erro %</th><th></th></tr></thead>
+          <tbody>${conf.capacidade.complexidades.map((c, i) => `<tr>
+            <td><input class="input" value="${esc(c.sigla)}" maxlength="4" data-cx="sigla" data-i="${i}" aria-label="Sigla"></td>
+            <td><input class="input" type="number" min="0" step="0.5" value="${c.min}" data-cx="min" data-i="${i}" aria-label="Semanas, de"></td>
+            <td><input class="input" type="number" min="0" step="0.5" value="${c.max}" data-cx="max" data-i="${i}" aria-label="Semanas, até"></td>
+            <td><input class="input" type="number" min="0" max="100" value="${c.erro}" data-cx="erro" data-i="${i}" aria-label="Erro aceito"></td>
+            <td>${conf.capacidade.complexidades.length > 1 ? `<button type="button" class="icon-btn" data-del="cx" data-i="${i}" aria-label="Remover ${esc(c.sigla)}">${icons.close}</button>` : ''}</td></tr>`).join('')}</tbody>
+        </table>
+        <button type="button" class="btn btn-ghost btn-sm add-cx" data-add="cx">Adicionar faixa</button>
       </section>
 
       <section class="cfg-section">
@@ -595,7 +824,7 @@ function settingsForm() {
         <div class="add-row"><input class="input" id="newCat" placeholder="Nova categoria" maxlength="40">
           <select class="input" id="newCatColor">${corOpts('cinza')}</select>
           <button type="button" class="btn btn-secondary" data-add="cat" aria-label="Adicionar categoria">${icons.plus}</button></div>
-        <div class="items">${cfg.categorias.map((c, i) => `<div class="item" style="${corVars(c.cor)}"><span class="dot"></span>
+        <div class="items">${conf.categorias.map((c, i) => `<div class="item" style="${corVars(c.cor)}"><span class="dot"></span>
           <span class="grow"><input value="${esc(c.nome)}" data-edit="cat" data-i="${i}" aria-label="Nome da categoria"></span>
           <label class="switch" title="${c.ativo ? 'Ativa' : 'Desligada'}"><input type="checkbox" data-toggle="cat" data-i="${i}"${c.ativo ? ' checked' : ''}><span class="track"></span></label></div>`).join('')}</div>
       </section>`;
@@ -603,7 +832,7 @@ function settingsForm() {
 
   openDrawer({
     title: 'Configurações',
-    lead: 'Admins, times e categorias. Na lista de pessoas aparece quem já entrou na extensão.',
+    lead: 'Admins, times, capacidade e categorias. Na lista de pessoas aparece quem já entrou na extensão.',
     body: '',
     foot: `<button type="button" class="btn btn-secondary" data-close>Cancelar</button>
       <button type="button" class="btn btn-primary" id="cSave">Salvar</button>`,
@@ -614,32 +843,46 @@ function settingsForm() {
       const onChange = (e) => {
         const el = e.target;
         const i = Number(el.dataset.i);
-        if (el.dataset.add === 'admin' && el.value) { cfg.admins.push({ id: pessoa(el.value).id, nome: pessoa(el.value).nome }); draw(); }
-        if (el.dataset.add === 'member' && el.value) { cfg.times[i].membros.push({ id: pessoa(el.value).id, nome: pessoa(el.value).nome }); draw(); }
-        if (el.dataset.toggle === 'team') cfg.times[i].ativo = el.checked;
-        if (el.dataset.toggle === 'cat') cfg.categorias[i].ativo = el.checked;
+        if (el.dataset.add === 'admin' && el.value) { conf.admins.push({ id: pessoa(el.value).id, nome: pessoa(el.value).nome }); draw(); }
+        if (el.dataset.add === 'member' && el.value) { conf.times[i].membros.push({ id: pessoa(el.value).id, nome: pessoa(el.value).nome }); draw(); }
+        if (el.dataset.toggle === 'team') conf.times[i].ativo = el.checked;
+        if (el.dataset.edit === 'orc') conf.times[i].orcamento = el.value || null;
+        if (el.dataset.toggle === 'cat') conf.categorias[i].ativo = el.checked;
       };
       const onInput = (e) => {
         const el = e.target;
-        if (el.dataset.edit === 'team') cfg.times[Number(el.dataset.i)].nome = el.value;
-        if (el.dataset.edit === 'cat') cfg.categorias[Number(el.dataset.i)].nome = el.value;
+        if (el.dataset.edit === 'team') conf.times[Number(el.dataset.i)].nome = el.value;
+        if (el.dataset.edit === 'cat') conf.categorias[Number(el.dataset.i)].nome = el.value;
+        if (el.dataset.edit === 'devs') conf.times[Number(el.dataset.i)].devs = Number(el.value) || 0;
+        if (el.dataset.cap) conf.capacidade[el.dataset.cap] = Number(el.value) || 0;
+        if (el.dataset.cx) {
+          const c = conf.capacidade.complexidades[Number(el.dataset.i)];
+          c[el.dataset.cx] = el.dataset.cx === 'sigla' ? el.value.trim().toUpperCase() : Number(el.value);
+        }
       };
       const onClick = (e) => {
         const b = e.target.closest('button');
         if (!b) return;
         const i = Number(b.dataset.i);
-        if (b.dataset.del === 'admin') { cfg.admins.splice(i, 1); draw(); }
-        if (b.dataset.del === 'member') { cfg.times[i].membros.splice(Number(b.dataset.j), 1); draw(); }
+        if (b.dataset.del === 'admin') { conf.admins.splice(i, 1); draw(); }
+        if (b.dataset.del === 'member') { conf.times[i].membros.splice(Number(b.dataset.j), 1); draw(); }
+        if (b.dataset.del === 'cx') { conf.capacidade.complexidades.splice(i, 1); draw(); }
+        if (b.dataset.add === 'cx') {
+          const ultima = conf.capacidade.complexidades.at(-1);
+          const de = ultima ? ultima.max + 1 : 0;
+          conf.capacidade.complexidades.push({ sigla: '', min: de, max: de + 5, erro: 20 });
+          draw();
+        }
         if (b.dataset.add === 'team') {
           const nome = $('newTeam').value.trim();
           if (!nome) return $('newTeam').focus();
-          cfg.times.push({ nome, cor: $('newTeamColor').value, ativo: true, membros: [] });
+          conf.times.push({ nome, cor: $('newTeamColor').value, ativo: true, membros: [] });
           draw();
         }
         if (b.dataset.add === 'cat') {
           const nome = $('newCat').value.trim();
           if (!nome) return $('newCat').focus();
-          cfg.categorias.push({ nome, cor: $('newCatColor').value, ativo: true });
+          conf.categorias.push({ nome, cor: $('newCatColor').value, ativo: true });
           draw();
         }
       };
@@ -648,7 +891,7 @@ function settingsForm() {
       body.addEventListener('click', onClick);
       const save = $('cSave');
       save.addEventListener('click', () => busy(save, async () => {
-        const ok = await action(() => api('PUT', '/v1/backlog/config', cfg), 'Configurações salvas');
+        const ok = await action(() => api('PUT', '/v1/backlog/config', conf), 'Configurações salvas');
         if (ok) closeDrawer();
       }));
       return () => {
@@ -684,9 +927,11 @@ function bind() {
   $('quarterFilter').addEventListener('change', (e) => { state.quarter = e.target.value; renderList(); });
   $('search').addEventListener('input', (e) => { state.search = e.target.value; renderList(); });
 
+  $('capacityNav').addEventListener('click', () => { state.view = 'capacidade'; render(); });
   $('statusNav').addEventListener('click', (e) => {
     const b = e.target.closest('[data-status]');
     if (!b) return;
+    state.view = 'lista';
     state.status = b.dataset.status;
     state.quarter = '';
     render();
@@ -724,6 +969,7 @@ function bind() {
         break;
       case 'vote': voteForm(t); break;
       case 'edit': topicForm(t); break;
+      case 'estimate': estimateForm(t); break;
       case 'start': startForm(t); break;
       case 'card': cardForm(t); break;
       case 'card-open': kb('abrirCard', t.card).catch((err) => Toast.fire({ icon: 'error', title: err.message })); break;

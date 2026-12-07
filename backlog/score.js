@@ -46,3 +46,62 @@ export function trimestreAtual(agora = new Date()) {
   if (agora.getFullYear() < 2027) return "2027-T1";
   return `${agora.getFullYear()}-T${Math.floor(agora.getMonth() / 3) + 1}`;
 }
+
+// ── Complexidade e capacidade (TA Manutenção) ──────────────────────────────
+// Dias viram semanas (dias por semana configurável). A classe sai pelo ponto médio:
+// a primeira faixa cujo máximo cobre a média. Média entre duas faixas (lacuna) fica
+// na faixa maior, marcada com *.
+
+export const CORES_COMPLEXIDADE = ['#d6e8f8', '#d9f2d4', '#fdf0c4', '#f9d4cf', '#e6dcf6', '#d3e3e6', '#ecd9c6', '#e2e2e2'];
+
+export const semanas = (v) => decimal(v);
+
+export function classificar(diasMin, diasMax, cfg) {
+  const porSemana = cfg?.diasPorSemana || 5;
+  const escala = [...(cfg?.complexidades ?? [])].sort((a, b) => a.max - b.max);
+  const semMin = diasMin / porSemana;
+  const semMax = diasMax / porSemana;
+  const media = (semMin + semMax) / 2;
+  let faixa = escala.find((c) => media <= c.max);
+  const acima = !faixa;
+  if (!faixa) faixa = escala.at(-1);
+  const lacuna = Boolean(faixa) && !acima && media < faixa.min;
+  const variacao = media ? ((semMax - media) / media) * 100 : 0;
+  return {
+    semMin, semMax, media,
+    sigla: faixa?.sigla ?? null,
+    faixa,
+    marcada: lacuna || acima,
+    lacuna, acima, variacao,
+    // Passa do teto da faixa com o erro aceito, ou varia mais que o erro aceito
+    // (na primeira faixa, que começa em zero, vale só o teto).
+    variacaoAlta: Boolean(faixa) && (semMax > faixa.max * (1 + faixa.erro / 100) + 1e-9 || (faixa.min > 0 && variacao > faixa.erro + 0.5)),
+  };
+}
+
+/** Estimativa do tópico com a classe final (ajuste manual do admin ou automática). */
+export function estimativaDe(t, cfg) {
+  if (!t.estimativa) return null;
+  const c = classificar(t.estimativa.diasMin, t.estimativa.diasMax, cfg);
+  const manual = t.estimativa.complexidade;
+  return { ...c, diasMin: t.estimativa.diasMin, diasMax: t.estimativa.diasMax, final: manual || c.sigla, manual: Boolean(manual && manual !== c.sigla) };
+}
+
+export const faixaDe = (sigla, cfg) => (cfg?.complexidades ?? []).find((c) => c.sigla === sigla) ?? null;
+export const corDe = (sigla, cfg) => {
+  const i = [...(cfg?.complexidades ?? [])].sort((a, b) => a.max - b.max).findIndex((c) => c.sigla === sigla);
+  return i >= 0 ? CORES_COMPLEXIDADE[i % CORES_COMPLEXIDADE.length] : '#eef1f6';
+};
+
+export const faixaTexto = (f) => (f ? (f.min > 0 ? `${decimal0(f.min)} a ${decimal0(f.max)}` : `Até ${decimal0(f.max)}`) : '');
+const decimal0 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+export const pct = (v) => `${v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+
+/** Capacidade de um time: semanas no ano e no trimestre. */
+export function capacidade(time, cfg) {
+  const anual = (time?.devs || 0) * (cfg?.semanasPorDev || 46);
+  return { anual, trimestre: anual / 4 };
+}
+
+/** Período: "2027" (ano) ou "2027-T1" (trimestre). */
+export const noPeriodo = (trimestre, periodo) => Boolean(trimestre) && (periodo.includes('-T') ? trimestre === periodo : trimestre.startsWith(`${periodo}-`));

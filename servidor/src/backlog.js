@@ -6,7 +6,10 @@
 //   DELETE /v1/backlog/topicos/:id              admin
 //   PUT    /v1/backlog/topicos/:id/voto         { moscow, custo, beneficio }  membro do time do tópico
 //   DELETE /v1/backlog/topicos/:id/voto
-//   PUT    /v1/backlog/config                   admin: { admins, times, categorias }
+//   PUT    /v1/backlog/config                   admin: { admins, times, categorias, capacidade }
+//
+// Estimativa (admin): PUT do tópico com { estimativa: { diasMin, diasMax, complexidade } }.
+// complexidade nula = classificação automática pela escala de complexidade.
 //
 // Pessoas são identificadas pelo id do usuário no Kanboard.
 
@@ -14,6 +17,47 @@ const STATUS = ["votacao", "andamento", "implementado", "descartado"];
 const MOSCOW = ["M", "S", "C", "W"];
 const CORES = ["roxo", "azul", "laranja", "anil", "vermelho", "verde", "cinza", "rosa", "amarelo"];
 const PRIMEIRO_ANO = 2027;
+const ESCALA_PADRAO = [
+  { sigla: "P", min: 0, max: 2, erro: 10 },
+  { sigla: "M", min: 4, max: 6, erro: 20 },
+  { sigla: "G", min: 7, max: 10, erro: 30 },
+  { sigla: "GG", min: 11, max: 14, erro: 40 },
+  { sigla: "XGG", min: 15, max: 20, erro: 50 },
+  { sigla: "G1", min: 21, max: 30, erro: 80 },
+];
+const num = (v, min, max) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+};
+
+async function lerConfig(db) {
+  const { results = [] } = await db.prepare("SELECT chave, valor FROM backlog_config").all();
+  const m = Object.fromEntries(results.map((r) => [r.chave, r.valor]));
+  let escala = ESCALA_PADRAO;
+  try { escala = JSON.parse(m.complexidades) || ESCALA_PADRAO; } catch { /* padrão */ }
+  return {
+    complexidades: escala,
+    semanasPorDev: Number(m.semanas_por_dev) || 46,
+    diasPorSemana: Number(m.dias_por_semana) || 5,
+  };
+}
+
+/** Escala válida, ordenada pelo máximo, ou null. */
+function limparEscala(lista) {
+  if (!Array.isArray(lista) || !lista.length || lista.length > 12) return null;
+  const vistas = new Set();
+  const out = [];
+  for (const c of lista) {
+    const sigla = texto(c?.sigla, 4).toUpperCase();
+    const min = num(c?.min, 0, 520);
+    const max = num(c?.max, 0, 520);
+    const erro = num(c?.erro, 0, 100);
+    if (!sigla || vistas.has(sigla) || min === null || max === null || erro === null || max < min) return null;
+    vistas.add(sigla);
+    out.push({ sigla, min, max, erro });
+  }
+  return out.sort((a, b) => a.max - b.max);
+}
 
 const texto = (v, max) => String(v ?? "").trim().slice(0, max);
 const inteiro = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
@@ -35,9 +79,10 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
 
   // ── Leitura ──
   if (path === "/v1/backlog" && request.method === "GET") {
+    const config = await lerConfig(db);
     const [admins, times, membros, categorias, topicos, votos] = await db.batch([
       db.prepare("SELECT usuario_id AS id, nome FROM backlog_admins ORDER BY nome"),
-      db.prepare("SELECT id, nome, cor, ativo FROM backlog_times ORDER BY nome"),
+      db.prepare("SELECT id, nome, cor, ativo, devs, orcamento FROM backlog_times ORDER BY nome"),
       db.prepare("SELECT time_id, usuario_id AS id, nome FROM backlog_membros ORDER BY nome"),
       db.prepare("SELECT id, nome, cor, ativo FROM backlog_categorias ORDER BY ordem, nome"),
       db.prepare("SELECT * FROM backlog_topicos ORDER BY criado_em DESC"),
@@ -55,8 +100,9 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
       ok: true,
       eu: { id: user.id, nome: user.nome, admin: isAdmin, times: [...timesDoUsuario] },
       admins: admins.results,
+      config,
       times: times.results.map((t) => ({
-        id: t.id, nome: t.nome, cor: t.cor, ativo: t.ativo === 1,
+        id: t.id, nome: t.nome, cor: t.cor, ativo: t.ativo === 1, devs: t.devs ?? 0, orcamento: t.orcamento || null,
         membros: membros.results.filter((m) => m.time_id === t.id).map(({ id, nome }) => ({ id, nome })),
       })),
       categorias: categorias.results.map((c) => ({ id: c.id, nome: c.nome, cor: c.cor, ativo: c.ativo === 1 })),
@@ -72,6 +118,7 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
         autor: { id: t.autor_id, nome: t.autor_nome },
         editadoPor: t.editado_por,
         card: t.card_tarefa ? { projeto: t.card_projeto, tarefa: t.card_tarefa } : null,
+        estimativa: t.dias_min ? { diasMin: t.dias_min, diasMax: t.dias_max, complexidade: t.complexidade || null } : null,
         criadoEm: t.criado_em,
         atualizadoEm: t.atualizado_em,
         votos: votosPor.get(t.id) ?? [],
@@ -145,7 +192,7 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
         if (!t || (!isAdmin && !timesDoUsuario.has(t))) return erro(403, "Você não faz parte desse time.");
         novo.time_id = t;
       }
-      const decisao = ["status", "trimestre", "card"].some((k) => k in body);
+      const decisao = ["status", "trimestre", "card", "estimativa"].some((k) => k in body);
       if (decisao && !isAdmin) return erro(403, "Só admin decide status, trimestre e card.");
       if ("status" in body) {
         if (!STATUS.includes(body.status)) return erro(400, "Status desconhecido.");
@@ -160,12 +207,26 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
         novo.card_projeto = inteiro(body.card?.projeto);
         novo.card_tarefa = inteiro(body.card?.tarefa);
       }
+      if ("estimativa" in body) {
+        if (body.estimativa === null) {
+          novo.dias_min = novo.dias_max = novo.complexidade = null;
+        } else {
+          const diasMin = num(body.estimativa?.diasMin, 0.5, 2000);
+          const diasMax = num(body.estimativa?.diasMax, 0.5, 2000);
+          if (!diasMin || !diasMax || diasMax < diasMin) return erro(400, "Estimativa inválida: o máximo precisa ser maior ou igual ao mínimo.");
+          const sigla = body.estimativa?.complexidade ? texto(body.estimativa.complexidade, 4).toUpperCase() : null;
+          if (sigla && !(await lerConfig(db)).complexidades.some((c) => c.sigla === sigla)) return erro(400, "Complexidade fora da escala.");
+          novo.dias_min = diasMin;
+          novo.dias_max = diasMax;
+          novo.complexidade = sigla;
+        }
+      }
       const editou = ["titulo", "contexto", "categoriaId", "timeId"].some((k) => k in body);
       await db.prepare(
         `UPDATE backlog_topicos SET titulo = ?, contexto = ?, categoria_id = ?, time_id = ?, status = ?, trimestre = ?,
-           card_projeto = ?, card_tarefa = ?, editado_por = ?, atualizado_em = ? WHERE id = ?`,
+           card_projeto = ?, card_tarefa = ?, dias_min = ?, dias_max = ?, complexidade = ?, editado_por = ?, atualizado_em = ? WHERE id = ?`,
       ).bind(novo.titulo, novo.contexto, novo.categoria_id, novo.time_id, novo.status, novo.trimestre,
-        novo.card_projeto, novo.card_tarefa,
+        novo.card_projeto, novo.card_tarefa, novo.dias_min ?? null, novo.dias_max ?? null, novo.complexidade ?? null,
         editou && topico.autor_id !== user.id ? user.nome : topico.editado_por, now, id).run();
       return json(request, 200, { ok: true });
     }
@@ -177,6 +238,29 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
     if (!isAdmin) return erro(403, "Só admin altera as configurações do backlog.");
     const body = await readBody(request);
     const ops = [];
+    let siglas = (await lerConfig(db)).complexidades.map((c) => c.sigla);
+
+    if (body.capacidade) {
+      const c = body.capacidade;
+      if ("complexidades" in c) {
+        const escala = limparEscala(c.complexidades);
+        if (!escala) return erro(400, "Escala de complexidade inválida: cada faixa precisa de sigla única e máximo maior ou igual ao mínimo.");
+        siglas = escala.map((x) => x.sigla);
+        ops.push(db.prepare("INSERT OR REPLACE INTO backlog_config (chave, valor) VALUES ('complexidades', ?)").bind(JSON.stringify(escala)));
+      }
+      if ("semanasPorDev" in c) {
+        const v = num(c.semanasPorDev, 1, 52);
+        if (!v) return erro(400, "Semanas por dev precisa estar entre 1 e 52.");
+        ops.push(db.prepare("INSERT OR REPLACE INTO backlog_config (chave, valor) VALUES ('semanas_por_dev', ?)").bind(String(v)));
+      }
+      if ("diasPorSemana" in c) {
+        const v = num(c.diasPorSemana, 1, 7);
+        if (!v) return erro(400, "Dias por semana precisa estar entre 1 e 7.");
+        ops.push(db.prepare("INSERT OR REPLACE INTO backlog_config (chave, valor) VALUES ('dias_por_semana', ?)").bind(String(v)));
+      }
+    }
+    const orcamento = (v) => (v && siglas.includes(String(v).toUpperCase()) ? String(v).toUpperCase() : null);
+    const devs = (v) => Math.round(num(v, 0, 200) ?? 0);
 
     if (Array.isArray(body.admins)) {
       const admins = body.admins.map((a) => ({ id: inteiro(a?.id), nome: texto(a?.nome, 120) })).filter((a) => a.id && a.nome);
@@ -194,14 +278,14 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
           .map((m) => ({ id: inteiro(m?.id), nome: texto(m?.nome, 120) })).filter((m) => m.id && m.nome);
         const id = inteiro(t.id);
         if (id) {
-          ops.push(db.prepare("UPDATE backlog_times SET nome = ?, cor = ?, ativo = ? WHERE id = ?")
-            .bind(nome, cor(t.cor, "roxo"), t.ativo === false ? 0 : 1, id));
+          ops.push(db.prepare("UPDATE backlog_times SET nome = ?, cor = ?, ativo = ?, devs = ?, orcamento = ? WHERE id = ?")
+            .bind(nome, cor(t.cor, "roxo"), t.ativo === false ? 0 : 1, devs(t.devs), orcamento(t.orcamento), id));
           ops.push(db.prepare("DELETE FROM backlog_membros WHERE time_id = ?").bind(id));
           for (const m of membros) {
             ops.push(db.prepare("INSERT INTO backlog_membros (time_id, usuario_id, nome) VALUES (?, ?, ?)").bind(id, m.id, m.nome));
           }
         } else {
-          novosTimes.push({ nome, cor: cor(t.cor, "roxo"), ativo: t.ativo === false ? 0 : 1, membros });
+          novosTimes.push({ nome, cor: cor(t.cor, "roxo"), ativo: t.ativo === false ? 0 : 1, membros, devs: devs(t.devs), orcamento: orcamento(t.orcamento) });
         }
       }
     }
@@ -223,7 +307,8 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
 
     if (ops.length) await db.batch(ops);
     for (const t of novosTimes) {
-      const r = await db.prepare("INSERT INTO backlog_times (nome, cor, ativo) VALUES (?, ?, ?)").bind(t.nome, t.cor, t.ativo).run();
+      const r = await db.prepare("INSERT INTO backlog_times (nome, cor, ativo, devs, orcamento) VALUES (?, ?, ?, ?, ?)")
+        .bind(t.nome, t.cor, t.ativo, t.devs, t.orcamento).run();
       const tid = r.meta.last_row_id;
       if (t.membros.length) {
         await db.batch(t.membros.map((m) =>
