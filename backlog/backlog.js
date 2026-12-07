@@ -108,7 +108,7 @@ function render() {
   const sel = $('teamFilter');
   const atual = state.team;
   sel.innerHTML = '<option value="">Todos os times</option>' + d.times.filter((t) => t.ativo)
-    .map((t) => `<option value="${t.id}">${esc(t.nome)}</option>`).join('');
+    .map((t) => `<option value="${t.id}" data-dot="var(--c-${t.cor})">${esc(t.nome)}</option>`).join('');
   sel.value = d.times.some((t) => String(t.id) === atual && t.ativo) ? atual : '';
   state.team = sel.value;
 
@@ -296,9 +296,9 @@ function topicForm(t = null) {
         <input class="input" id="fTitulo" maxlength="160" placeholder="Atualizar o PHP para a versão 8.3" value="${esc(t?.titulo ?? '')}"></div>
       <div class="row2">
         <div class="field"><label for="fTime">Time</label>
-          <select class="input" id="fTime">${times.map((x) => `<option value="${x.id}"${x.id === timePadrao ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></div>
+          <select class="input" id="fTime">${times.map((x) => `<option value="${x.id}" data-dot="var(--c-${x.cor})"${x.id === timePadrao ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></div>
         <div class="field"><label for="fCat">Categoria</label>
-          <select class="input" id="fCat"><option value="">Sem categoria</option>${cats.map((c) => `<option value="${c.id}"${c.id === t?.categoriaId ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
+          <select class="input" id="fCat"><option value="">Sem categoria</option>${cats.map((c) => `<option value="${c.id}" data-dot="var(--c-${c.cor})"${c.id === t?.categoriaId ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
       </div>
       <div class="field"><label for="fContexto">Contexto</label>
         <textarea class="input" id="fContexto" maxlength="4000" placeholder="Por que importa, riscos e o que muda para a equipe.">${esc(t?.contexto ?? '')}</textarea></div>`,
@@ -556,7 +556,7 @@ function settingsForm() {
     categorias: d.categorias.map((c) => ({ ...c })),
   };
   const pessoas = d.pessoas ?? [];
-  const corOpts = (sel) => CORES.map(([v, n]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${n}</option>`).join('');
+  const corOpts = (sel) => CORES.map(([v, n]) => `<option value="${v}" data-dot="var(--c-${v})"${v === sel ? ' selected' : ''}>${n}</option>`).join('');
   const pessoaOpts = (excluir) => {
     const ids = new Set(excluir.map((p) => p.id));
     const livres = pessoas.filter((p) => !ids.has(p.id));

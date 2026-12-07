@@ -115,12 +115,21 @@ const UI = (() => {
   const CSEL_CHECK = '<path d="M20 6 9 17l-5-5"/>';
   const selectValueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
 
+  /** Bolinha de cor da opção (<option data-dot="#hex ou var(--cor)">). */
+  function cselDot(color) {
+    const dot = document.createElement('span');
+    dot.className = 'csel-dot';
+    dot.style.background = color;
+    return dot;
+  }
+
   function syncCsel(select) {
     const wrap = select.closest('.csel');
     if (!wrap) return;
     const label = wrap.querySelector('.csel-value');
     const opt = select.selectedOptions[0];
     label.textContent = opt ? opt.textContent : '';
+    if (opt?.dataset.dot) label.prepend(cselDot(opt.dataset.dot));
     wrap.querySelectorAll('.csel-option').forEach(li => {
       const selected = li.dataset.value === select.value;
       li.classList.toggle('selected', selected);
@@ -157,6 +166,7 @@ const UI = (() => {
       li.setAttribute('role', 'option');
       li.innerHTML = `<span class="csel-text"></span><span class="check">${svg(CSEL_CHECK, 14)}</span>`;
       li.querySelector('.csel-text').textContent = opt.textContent;
+      if (opt.dataset.dot) li.prepend(cselDot(opt.dataset.dot));
       list.appendChild(li);
     });
 
