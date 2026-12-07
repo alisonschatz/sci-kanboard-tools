@@ -62,7 +62,8 @@ const UI = (() => {
     bellOff: svg('<path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20"/>', 15),
     external: svg('<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>', 13),
     check: svg('<path d="M20 6 9 17l-5-5"/>', 16),
-    user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', 16)
+    user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', 16),
+    backlog: svg('<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/>', 18)
   };
 
   function escapeHtml(str) {
@@ -275,6 +276,8 @@ const UI = (() => {
 
     const syncDisabled = () => { face.disabled = select.disabled; };
     new MutationObserver(syncDisabled).observe(select, { attributes: true, attributeFilter: ['disabled'] });
+    // Opções trocadas pelo código (listas carregadas depois) atualizam o rótulo.
+    new MutationObserver(() => syncCsel(select)).observe(select, { childList: true });
     syncDisabled();
     syncCsel(select);
   }

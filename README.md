@@ -1,7 +1,7 @@
 # SCI Kanboard Tools
 
 Extensão do Kanboard da SCI: modelos de texto, controle de
-cronômetro e Solicitação SCI. Publicada na Chrome Web Store
+cronômetro, Solicitação SCI e backlog técnico. Publicada na Chrome Web Store
 como ferramenta interna. A mesma pasta instala no Firefox.
 
 ## Como atualizar
@@ -68,6 +68,7 @@ O endereço publicado
 | --- | --- |
 | `npm run logs` | Log ao vivo dos erros do serviço |
 | `npm run modelos:publicar` | Publica os modelos na hora |
+| `npm run backlog:admin -- <usuário>` | Primeiro admin do backlog técnico |
 | `npm run gerar-chave` | Nova chave mestra, se vazar |
 
 Depois do `secret put`, apague os cadastros. As extensões se
@@ -87,6 +88,7 @@ shared/         código comum; shared/core também roda no serviço
 content/        scripts das páginas
 popup/ options/ menu e configurações
 offscreen/      reCAPTCHA da Intranet (só Chrome)
+backlog/        backlog técnico (MoSCoW, trimestres, card no Kanboard)
 modelos/        modelos padrão (editar: modelos/LEIAME.md)
 servidor/       serviço na Cloudflare (Worker + D1)
 site/           página de download e privacidade

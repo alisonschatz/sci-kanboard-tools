@@ -14,12 +14,14 @@
 //   GET    /v1/preferencias                            configurações da pessoa (perfil, horário, avisos)
 //   PUT    /v1/preferencias  { preferencias, atualizadoEm }
 //   DELETE /v1/chave                                   desconecta só este navegador
+//   /v1/backlog/...                                    backlog de manutenção técnica (src/backlog.js)
 // As rotas, menos saúde, cadastro e modelos padrão, pedem "Authorization: Bearer <chave da extensão>".
 //
 // Agendamento (a cada minuto): quem acabou de sair do horário entra na fila e tem os
 // cronômetros pausados, como a extensão faz quando está aberta.
 
 import { normalizeSettings } from "../../shared/settings.js";
+import { backlogRoute } from "./backlog.js";
 import "../../shared/snippet-library.js";
 import { activeOverride, effectiveWorkTime } from "../../shared/core/schedule.js";
 import { readAccount } from "../../shared/core/kanboard.js";
@@ -27,7 +29,7 @@ import { decrypt, encrypt, newDeviceKey, sha256 } from "./crypto.js";
 import { setupKanboard } from "./kanboard.js";
 import { pauseUser } from "./pause.js";
 
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const MAX_TENTATIVAS = 15;
 const MAX_CORPO = 32 * 1024;
 const MAX_BIBLIOTECA = 256 * 1024;
@@ -222,6 +224,9 @@ async function route(request, env) {
 
   const user = await authUser(request, env);
   if (!user) return fail(request, 401, "Cadastro não encontrado no serviço.");
+
+  const backlog = await backlogRoute({ request, env, user, path, now, json, fail, readBody });
+  if (backlog) return backlog;
 
   if (path === "/v1/token" && request.method === "PUT") {
     const body = await readBody(request);

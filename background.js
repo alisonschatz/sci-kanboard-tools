@@ -4,6 +4,7 @@
  *  - Nova Solicitação SCI: preenchimento automático da Intranet
  *  - Monitor de cronômetro: avisos e pausa fora do expediente
  *  - Serviço da equipe (Cloudflare): pausa com o navegador fechado
+ *  - Backlog de manutenção técnica
  */
 
 import "./shared/messages.js";
@@ -14,6 +15,7 @@ import { registerMonitor, schedule as scheduleMonitor, check } from "./service/m
 import { registerKeepAlive, scheduleKeepAlive } from "./service/keepalive.js";
 import { registerCaptchaSolver } from "./service/captcha-solver.js";
 import { registerCloud, scheduleCloud } from "./service/cloud.js";
+import { registerBacklog } from "./service/backlog.js";
 
 const Message = globalThis.SKTMessage;
 
@@ -23,6 +25,7 @@ registerMonitor();
 registerKeepAlive();
 registerCaptchaSolver();
 registerCloud();
+registerBacklog();
 
 async function boot({ firstRun = false } = {}) {
   scheduleSnippetSync();

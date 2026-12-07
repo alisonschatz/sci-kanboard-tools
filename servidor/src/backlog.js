@@ -1,0 +1,237 @@
+// Backlog de manutenção técnica.
+//
+//   GET    /v1/backlog                          tudo que a página precisa
+//   POST   /v1/backlog/topicos                  { titulo, contexto, categoriaId, timeId }
+//   PUT    /v1/backlog/topicos/:id              autor (em votação) ou admin; status, trimestre e card só admin
+//   DELETE /v1/backlog/topicos/:id              admin
+//   PUT    /v1/backlog/topicos/:id/voto         { moscow, custo, beneficio }  membro do time do tópico
+//   DELETE /v1/backlog/topicos/:id/voto
+//   PUT    /v1/backlog/config                   admin: { admins, times, categorias }
+//
+// Pessoas são identificadas pelo id do usuário no Kanboard.
+
+const STATUS = ["votacao", "andamento", "implementado", "descartado"];
+const MOSCOW = ["M", "S", "C", "W"];
+const CORES = ["roxo", "azul", "laranja", "anil", "vermelho", "verde", "cinza", "rosa", "amarelo"];
+const PRIMEIRO_ANO = 2027;
+
+const texto = (v, max) => String(v ?? "").trim().slice(0, max);
+const inteiro = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
+const nota = (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 5 ? Number(v) : null);
+const cor = (v, padrao) => (CORES.includes(v) ? v : padrao);
+const trimestreValido = (v) => {
+  const m = /^(\d{4})-T([1-4])$/.exec(String(v ?? ""));
+  return m && Number(m[1]) >= PRIMEIRO_ANO ? v : null;
+};
+
+export async function backlogRoute({ request, env, user, path, now, json, fail, readBody }) {
+  if (!path.startsWith("/v1/backlog")) return null;
+  const db = env.DB;
+  const erro = (status, msg) => fail(request, status, msg);
+
+  const isAdmin = Boolean(await db.prepare("SELECT 1 FROM backlog_admins WHERE usuario_id = ?").bind(user.id).first());
+  const { results: meusTimes = [] } = await db.prepare("SELECT time_id FROM backlog_membros WHERE usuario_id = ?").bind(user.id).all();
+  const timesDoUsuario = new Set(meusTimes.map((r) => r.time_id));
+
+  // ── Leitura ──
+  if (path === "/v1/backlog" && request.method === "GET") {
+    const [admins, times, membros, categorias, topicos, votos] = await db.batch([
+      db.prepare("SELECT usuario_id AS id, nome FROM backlog_admins ORDER BY nome"),
+      db.prepare("SELECT id, nome, cor, ativo FROM backlog_times ORDER BY nome"),
+      db.prepare("SELECT time_id, usuario_id AS id, nome FROM backlog_membros ORDER BY nome"),
+      db.prepare("SELECT id, nome, cor, ativo FROM backlog_categorias ORDER BY ordem, nome"),
+      db.prepare("SELECT * FROM backlog_topicos ORDER BY criado_em DESC"),
+      db.prepare("SELECT topico_id, usuario_id AS id, nome, moscow, custo, beneficio FROM backlog_votos ORDER BY votado_em"),
+    ]);
+    const votosPor = new Map();
+    for (const v of votos.results) {
+      if (!votosPor.has(v.topico_id)) votosPor.set(v.topico_id, []);
+      votosPor.get(v.topico_id).push({ id: v.id, nome: v.nome, moscow: v.moscow, custo: v.custo, beneficio: v.beneficio });
+    }
+    const pessoas = isAdmin
+      ? (await db.prepare("SELECT id, nome, usuario FROM usuarios ORDER BY nome").all()).results
+      : [];
+    return json(request, 200, {
+      ok: true,
+      eu: { id: user.id, nome: user.nome, admin: isAdmin, times: [...timesDoUsuario] },
+      admins: admins.results,
+      times: times.results.map((t) => ({
+        id: t.id, nome: t.nome, cor: t.cor, ativo: t.ativo === 1,
+        membros: membros.results.filter((m) => m.time_id === t.id).map(({ id, nome }) => ({ id, nome })),
+      })),
+      categorias: categorias.results.map((c) => ({ id: c.id, nome: c.nome, cor: c.cor, ativo: c.ativo === 1 })),
+      pessoas,
+      topicos: topicos.results.map((t) => ({
+        id: t.id,
+        timeId: t.time_id,
+        categoriaId: t.categoria_id,
+        titulo: t.titulo,
+        contexto: t.contexto,
+        status: t.status,
+        trimestre: t.trimestre,
+        autor: { id: t.autor_id, nome: t.autor_nome },
+        editadoPor: t.editado_por,
+        card: t.card_tarefa ? { projeto: t.card_projeto, tarefa: t.card_tarefa } : null,
+        criadoEm: t.criado_em,
+        atualizadoEm: t.atualizado_em,
+        votos: votosPor.get(t.id) ?? [],
+      })),
+    });
+  }
+
+  // ── Tópicos ──
+  if (path === "/v1/backlog/topicos" && request.method === "POST") {
+    const body = await readBody(request);
+    const titulo = texto(body.titulo, 160);
+    if (!titulo) return erro(400, "Tópico sem título.");
+    const timeId = inteiro(body.timeId);
+    if (!timeId) return erro(400, "Tópico sem time.");
+    if (!isAdmin && !timesDoUsuario.has(timeId)) return erro(403, "Você não faz parte desse time.");
+    const r = await db.prepare(
+      `INSERT INTO backlog_topicos (time_id, categoria_id, titulo, contexto, autor_id, autor_nome, criado_em, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(timeId, inteiro(body.categoriaId), titulo, texto(body.contexto, 4000), user.id, user.nome, now, now).run();
+    return json(request, 200, { ok: true, id: r.meta.last_row_id });
+  }
+
+  const mTopico = /^\/v1\/backlog\/topicos\/(\d+)(\/voto)?$/.exec(path);
+  if (mTopico) {
+    const id = Number(mTopico[1]);
+    const topico = await db.prepare("SELECT * FROM backlog_topicos WHERE id = ?").bind(id).first();
+    if (!topico) return erro(404, "Tópico não encontrado.");
+
+    if (mTopico[2]) {
+      if (!timesDoUsuario.has(topico.time_id)) return erro(403, "Só quem é do time do tópico vota nele.");
+      if (topico.status !== "votacao") return erro(409, "A votação desse tópico terminou.");
+      if (request.method === "DELETE") {
+        await db.prepare("DELETE FROM backlog_votos WHERE topico_id = ? AND usuario_id = ?").bind(id, user.id).run();
+        return json(request, 200, { ok: true });
+      }
+      if (request.method === "PUT") {
+        const body = await readBody(request);
+        const moscow = MOSCOW.includes(body.moscow) ? body.moscow : null;
+        const custo = nota(body.custo);
+        const beneficio = nota(body.beneficio);
+        if (!moscow || !custo || !beneficio) return erro(400, "Voto incompleto.");
+        await db.prepare(
+          `INSERT INTO backlog_votos (topico_id, usuario_id, nome, moscow, custo, beneficio, votado_em)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+           ON CONFLICT(topico_id, usuario_id) DO UPDATE SET nome = ?3, moscow = ?4, custo = ?5, beneficio = ?6, votado_em = ?7`,
+        ).bind(id, user.id, user.nome, moscow, custo, beneficio, now).run();
+        return json(request, 200, { ok: true });
+      }
+      return null;
+    }
+
+    if (request.method === "DELETE") {
+      if (!isAdmin) return erro(403, "Só admin exclui tópicos.");
+      await db.prepare("DELETE FROM backlog_topicos WHERE id = ?").bind(id).run();
+      return json(request, 200, { ok: true });
+    }
+
+    if (request.method === "PUT") {
+      const body = await readBody(request);
+      const autor = topico.autor_id === user.id && topico.status === "votacao";
+      if (!isAdmin && !autor) return erro(403, "Só o autor ou um admin edita esse tópico.");
+      const novo = { ...topico };
+      if ("titulo" in body) {
+        novo.titulo = texto(body.titulo, 160);
+        if (!novo.titulo) return erro(400, "Tópico sem título.");
+      }
+      if ("contexto" in body) novo.contexto = texto(body.contexto, 4000);
+      if ("categoriaId" in body) novo.categoria_id = inteiro(body.categoriaId);
+      if ("timeId" in body) {
+        const t = inteiro(body.timeId);
+        if (!t || (!isAdmin && !timesDoUsuario.has(t))) return erro(403, "Você não faz parte desse time.");
+        novo.time_id = t;
+      }
+      const decisao = ["status", "trimestre", "card"].some((k) => k in body);
+      if (decisao && !isAdmin) return erro(403, "Só admin decide status, trimestre e card.");
+      if ("status" in body) {
+        if (!STATUS.includes(body.status)) return erro(400, "Status desconhecido.");
+        novo.status = body.status;
+      }
+      if ("trimestre" in body) {
+        novo.trimestre = body.trimestre ? trimestreValido(body.trimestre) : null;
+        if (body.trimestre && !novo.trimestre) return erro(400, `Trimestre inválido (a partir de ${PRIMEIRO_ANO}).`);
+      }
+      if (novo.status === "andamento" && !novo.trimestre) return erro(400, "Defina o trimestre antes de mover para em andamento.");
+      if ("card" in body) {
+        novo.card_projeto = inteiro(body.card?.projeto);
+        novo.card_tarefa = inteiro(body.card?.tarefa);
+      }
+      const editou = ["titulo", "contexto", "categoriaId", "timeId"].some((k) => k in body);
+      await db.prepare(
+        `UPDATE backlog_topicos SET titulo = ?, contexto = ?, categoria_id = ?, time_id = ?, status = ?, trimestre = ?,
+           card_projeto = ?, card_tarefa = ?, editado_por = ?, atualizado_em = ? WHERE id = ?`,
+      ).bind(novo.titulo, novo.contexto, novo.categoria_id, novo.time_id, novo.status, novo.trimestre,
+        novo.card_projeto, novo.card_tarefa,
+        editou && topico.autor_id !== user.id ? user.nome : topico.editado_por, now, id).run();
+      return json(request, 200, { ok: true });
+    }
+    return null;
+  }
+
+  // ── Configuração (admin) ──
+  if (path === "/v1/backlog/config" && request.method === "PUT") {
+    if (!isAdmin) return erro(403, "Só admin altera as configurações do backlog.");
+    const body = await readBody(request);
+    const ops = [];
+
+    if (Array.isArray(body.admins)) {
+      const admins = body.admins.map((a) => ({ id: inteiro(a?.id), nome: texto(a?.nome, 120) })).filter((a) => a.id && a.nome);
+      if (!admins.length) return erro(400, "O backlog precisa de pelo menos um admin.");
+      ops.push(db.prepare("DELETE FROM backlog_admins"));
+      for (const a of admins) ops.push(db.prepare("INSERT INTO backlog_admins (usuario_id, nome) VALUES (?, ?)").bind(a.id, a.nome));
+    }
+
+    const novosTimes = [];
+    if (Array.isArray(body.times)) {
+      for (const t of body.times) {
+        const nome = texto(t?.nome, 60);
+        if (!nome) continue;
+        const membros = (Array.isArray(t.membros) ? t.membros : [])
+          .map((m) => ({ id: inteiro(m?.id), nome: texto(m?.nome, 120) })).filter((m) => m.id && m.nome);
+        const id = inteiro(t.id);
+        if (id) {
+          ops.push(db.prepare("UPDATE backlog_times SET nome = ?, cor = ?, ativo = ? WHERE id = ?")
+            .bind(nome, cor(t.cor, "roxo"), t.ativo === false ? 0 : 1, id));
+          ops.push(db.prepare("DELETE FROM backlog_membros WHERE time_id = ?").bind(id));
+          for (const m of membros) {
+            ops.push(db.prepare("INSERT INTO backlog_membros (time_id, usuario_id, nome) VALUES (?, ?, ?)").bind(id, m.id, m.nome));
+          }
+        } else {
+          novosTimes.push({ nome, cor: cor(t.cor, "roxo"), ativo: t.ativo === false ? 0 : 1, membros });
+        }
+      }
+    }
+
+    if (Array.isArray(body.categorias)) {
+      body.categorias.forEach((c, i) => {
+        const nome = texto(c?.nome, 40);
+        if (!nome) return;
+        const id = inteiro(c.id);
+        if (id) {
+          ops.push(db.prepare("UPDATE backlog_categorias SET nome = ?, cor = ?, ativo = ?, ordem = ? WHERE id = ?")
+            .bind(nome, cor(c.cor, "cinza"), c.ativo === false ? 0 : 1, i, id));
+        } else {
+          ops.push(db.prepare("INSERT INTO backlog_categorias (nome, cor, ativo, ordem) VALUES (?, ?, ?, ?)")
+            .bind(nome, cor(c.cor, "cinza"), c.ativo === false ? 0 : 1, i));
+        }
+      });
+    }
+
+    if (ops.length) await db.batch(ops);
+    for (const t of novosTimes) {
+      const r = await db.prepare("INSERT INTO backlog_times (nome, cor, ativo) VALUES (?, ?, ?)").bind(t.nome, t.cor, t.ativo).run();
+      const tid = r.meta.last_row_id;
+      if (t.membros.length) {
+        await db.batch(t.membros.map((m) =>
+          db.prepare("INSERT INTO backlog_membros (time_id, usuario_id, nome) VALUES (?, ?, ?)").bind(tid, m.id, m.nome)));
+      }
+    }
+    return json(request, 200, { ok: true });
+  }
+
+  return erro(404, "Rota não encontrada.");
+}

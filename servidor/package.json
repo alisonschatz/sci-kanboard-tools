@@ -11,7 +11,8 @@
     "logs": "wrangler tail",
     "gerar-chave": "node scripts/gerar-chave.mjs",
     "modelos:publicar": "node scripts/publicar-modelos.mjs",
-    "modelos:local": "node scripts/publicar-modelos.mjs --local"
+    "modelos:local": "node scripts/publicar-modelos.mjs --local",
+    "backlog:admin": "node scripts/backlog-admin.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

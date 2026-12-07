@@ -78,6 +78,22 @@ async function call(method, path, { body, key } = {}) {
   return data;
 }
 
+/**
+ * Chamada autenticada para outras partes da extensão (backlog). Conecta se ainda
+ * não houver chave; sem conta do Kanboard, avisa.
+ */
+export async function serviceCall(method, path, body) {
+  if (!cloudAvailable()) throw new Error("Serviço da equipe não configurado nesta extensão.");
+  let key = await deviceKey(await loadState());
+  if (!key) {
+    if (!(await getCreds())) throw Object.assign(new Error("Conta do Kanboard não conectada."), { code: "sem-conta" });
+    await syncOnce();
+    key = await deviceKey(await loadState());
+    if (!key) throw new Error((await loadState()).lastError || "Sem conexão com o serviço da equipe.");
+  }
+  return call(method, path, { key, body });
+}
+
 // ── O que é enviado ──────────────────────────────────────────────────────
 
 async function configPayload() {

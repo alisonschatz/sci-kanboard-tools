@@ -35,5 +35,5 @@ Usada apenas na aba da Intranet da empresa, durante o login automático da Solic
 === Uso de dados (caixas de seleção) ===
 Marcar:
 - Informações de autenticação: token do Kanboard e senha da Intranet, guardados criptografados no navegador e usados só para acessar esses sistemas. O token do Kanboard também vai, criptografado, para o serviço da equipe na Cloudflare, para pausar os cronômetros com o navegador fechado.
-- Informações de identificação pessoal: nome, cargo e e-mail, enviados na Solicitação SCI para a Intranet da empresa e guardados no serviço da equipe para voltar em outro navegador.
+- Informações de identificação pessoal: nome, cargo e e-mail, enviados na Solicitação SCI para a Intranet da empresa e guardados no serviço da equipe para voltar em outro navegador. No backlog técnico, o nome de quem cria e vota em um tópico fica visível para a equipe.
 Marcar as três declarações: não vende dados a terceiros; não usa dados para fins não relacionados ao propósito; não usa dados para avaliar crédito ou conceder empréstimos.

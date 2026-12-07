@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backlog técnico · SCI Kanboard Tools</title>
+  <link rel="icon" href="../assets/icons/icon32.png">
+  <link rel="stylesheet" href="../shared/vendor/sweetalert2.min.css">
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="backlog.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="side">
+      <div class="side-brand">
+        <img src="../assets/icons/sci-logo.png" alt="">
+        <div>
+          <strong>Backlog técnico</strong>
+          <span>Manutenção</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="teamFilter">Time</label>
+        <select class="input" id="teamFilter"><option value="">Todos os times</option></select>
+      </div>
+
+      <button type="button" class="btn btn-primary" id="newTopic">Novo tópico</button>
+
+      <nav class="side-nav" id="statusNav" aria-label="Situação">
+        <button type="button" data-status="votacao" class="active">Em votação <span class="count" data-count="votacao">0</span></button>
+        <button type="button" data-status="andamento">Em andamento <span class="count" data-count="andamento">0</span></button>
+        <button type="button" data-status="implementado">Implementado <span class="count" data-count="implementado">0</span></button>
+        <button type="button" data-status="descartado">Descartado <span class="count" data-count="descartado">0</span></button>
+      </nav>
+
+      <div class="field" id="quarterBox" hidden>
+        <label for="quarterFilter">Trimestre</label>
+        <select class="input" id="quarterFilter"><option value="">Todos</option></select>
+      </div>
+
+      <button type="button" class="btn btn-ghost side-admin" id="openSettings" hidden>Configurações</button>
+    </aside>
+
+    <main class="main">
+      <header class="head">
+        <div>
+          <h1 id="pageTitle">Em votação</h1>
+          <p id="pageLead">Sugestões de melhoria técnica. Cada membro classifica pelo MoSCoW e dá notas de custo e benefício.</p>
+        </div>
+        <span class="me" id="me"></span>
+      </header>
+
+      <div class="notice" id="notice" hidden></div>
+
+      <section class="toolbar" id="toolbar">
+        <div class="toolbar-row">
+          <label class="search">
+            <span class="search-icon" id="searchIcon"></span>
+            <input type="search" class="input" id="search" placeholder="Buscar tópico" aria-label="Buscar tópico">
+          </label>
+          <div class="segmented" id="sortBy" role="group" aria-label="Ordenar">
+            <button type="button" data-sort="prioridade" class="active">Prioridade</button>
+            <button type="button" data-sort="recentes">Recentes</button>
+          </div>
+        </div>
+        <div class="chips" id="categoryChips" aria-label="Categoria"></div>
+        <div class="chips" id="moscowChips" aria-label="MoSCoW"></div>
+      </section>
+
+      <section class="list" id="list" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <!-- Painel lateral (novo tópico, voto, decisão, configurações) -->
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
+    <header class="drawer-head">
+      <div>
+        <h2 id="drawerTitle"></h2>
+        <p id="drawerLead"></p>
+      </div>
+      <button type="button" class="icon-btn" id="drawerClose" aria-label="Fechar"></button>
+    </header>
+    <div class="drawer-body" id="drawerBody"></div>
+    <footer class="drawer-foot" id="drawerFoot"></footer>
+  </aside>
+
+  <script src="../shared/vendor/sweetalert2.min.js"></script>
+  <script src="../shared/platform.js"></script>
+  <script src="../shared/messages.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script type="module" src="backlog.js"></script>
+</body>
+</html>

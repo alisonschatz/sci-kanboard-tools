@@ -1,5 +1,5 @@
 RESUMO (até 132 caracteres)
-Modelos de texto, acompanhamento de cronômetro e Solicitação SCI no Kanboard da equipe SCI.
+Modelos de texto, cronômetro, Solicitação SCI e backlog técnico no Kanboard da equipe SCI.
 
 DESCRIÇÃO
 SCI Kanboard Tools padroniza o dia a dia no Kanboard da SCI: textos de card com a mesma estrutura para toda a equipe, cronômetros acompanhados e Solicitação SCI criada sem sair do quadro.
@@ -20,6 +20,9 @@ ACOMPANHAMENTO DE CRONÔMETRO
 
 SOLICITAÇÃO SCI
 Formulário no próprio Kanboard que registra a solicitação na Intranet, com tipo, classificação, criticidade e status. Cliente, solicitante e e-mail ficam salvos para as próximas.
+
+BACKLOG TÉCNICO
+Sugestões de melhoria técnica do time, cada uma classificada por todos pelo MoSCoW (Must, Should, Could, Won't) com notas de custo e benefício. O tech lead escolhe o trimestre e cria o card no Kanboard direto do tópico.
 
 PARA QUEM É
 Ferramenta interna da equipe SCI. O acompanhamento e a Solicitação SCI dependem do acesso ao Kanboard e à Intranet da empresa.

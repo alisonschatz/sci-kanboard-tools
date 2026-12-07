@@ -77,6 +77,9 @@ document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
   $('openOptions').innerHTML = icons.settings;
+  $('openBacklog').innerHTML = icons.backlog;
+  $('openBacklog').hidden = true;
+  send({ action: Message.cloudStatus }).then((s) => { $('openBacklog').hidden = !s?.available; });
   $('newRequest').innerHTML = `${icons.plus}<span>Nova solicitação</span>`;
   $('openModels').innerHTML = `${icons.text}<span>Modelos</span>`;
   $('searchIcon').innerHTML = icons.search;
@@ -110,6 +113,10 @@ async function init() {
 
 function bindEvents() {
   $('openOptions').addEventListener('click', () => openOptions());
+  $('openBacklog').addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('backlog/backlog.html') });
+    window.close();
+  });
   $('newRequest').addEventListener('click', () => showView('request'));
   $('openModels').addEventListener('click', () => showView('models'));
   $('back').addEventListener('click', () => showView('home'));
