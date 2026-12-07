@@ -2,7 +2,7 @@
 // decisão do tech lead por trimestre e criação do card no Kanboard.
 
 import {
-  MOSCOW, ORDEM_MOSCOW, pontuar, decimal, trimestres, nomeTrimestre, trimestreAtual,
+  MOSCOW, ORDEM_MOSCOW, moscowTexto, pontuar, decimal, trimestres, nomeTrimestre, trimestreAtual,
   classificar, estimativaDe, faixaDe, corDe, faixaTexto, pct, capacidade, noPeriodo,
 } from './score.js';
 
@@ -170,7 +170,7 @@ function render() {
   $('categoryChips').innerHTML = '<span class="chips-label">Categoria</span>'
     + chip('category', '', 'Todas') + cats.map((c) => chip('category', String(c.id), c.nome)).join('');
   $('moscowChips').innerHTML = '<span class="chips-label">MoSCoW</span>'
-    + chip('moscow', '', 'Todos') + ORDEM_MOSCOW.map((k) => chip('moscow', k, MOSCOW[k].nome)).join('') + chip('moscow', '-', 'Sem votos');
+    + chip('moscow', '', 'Todos') + ORDEM_MOSCOW.map((k) => chip('moscow', k, `${MOSCOW[k].nome} · ${MOSCOW[k].pt.toLowerCase()}`)).join('') + chip('moscow', '-', 'Sem votos');
   document.querySelectorAll('#sortBy button').forEach((b) => b.classList.toggle('active', b.dataset.sort === state.sort));
   const pend = doTime(d.topicos).filter(aguardaMeuVoto).length;
   $('pendingToggle').hidden = state.status !== 'votacao' || (!pend && !state.pendentes);
@@ -269,7 +269,7 @@ function topicHtml(t, sc, { semTrimestre = false } = {}) {
   const meu = t.votos.find((v) => v.id === me.id);
 
   const score = sc.votos
-    ? `<div class="score ${sc.moscow}" title="Média dos votos"><b>${sc.moscow}</b><span>${MOSCOW[sc.moscow].nome}</span><small>${sc.votos} ${sc.votos === 1 ? 'voto' : 'votos'}</small></div>`
+    ? `<div class="score ${sc.moscow}" title="Média dos votos"><b>${sc.moscow}</b><span>${MOSCOW[sc.moscow].nome}</span><em>${MOSCOW[sc.moscow].pt}</em><small>${sc.votos} ${sc.votos === 1 ? 'voto' : 'votos'}</small></div>`
     : '<div class="score"><b>–</b><span>Sem votos</span></div>';
 
   const tags = [
@@ -281,7 +281,7 @@ function topicHtml(t, sc, { semTrimestre = false } = {}) {
   ].join('');
 
   const metrics = sc.votos ? `<div class="metrics">
-      <span class="dist">${ORDEM_MOSCOW.filter((k) => sc.contagem[k]).map((k) => `<span class="${k}" title="${MOSCOW[k].nome}">${k} ${sc.contagem[k]}</span>`).join('')}</span>
+      <span class="dist">${ORDEM_MOSCOW.filter((k) => sc.contagem[k]).map((k) => `<span class="${k}" title="${moscowTexto(k)}: ${sc.contagem[k]} ${sc.contagem[k] === 1 ? 'voto' : 'votos'}">${k} ${sc.contagem[k]}</span>`).join('')}</span>
       <span>Benefício <strong>${decimal(sc.beneficio)}</strong></span>
       <span>Custo <strong>${decimal(sc.custo)}</strong></span>
       <span title="Benefício dividido pelo custo. Acima de 1, compensa.">Custo-benefício <strong>${decimal(sc.razao)}</strong></span>
@@ -292,7 +292,7 @@ function topicHtml(t, sc, { semTrimestre = false } = {}) {
   const menu = [];
   if (podeVotar(t)) {
     acoes.push(meu
-      ? `<button type="button" class="btn btn-secondary btn-sm vote-chip ${meu.moscow}" data-act="vote" data-id="${t.id}" title="Alterar voto">Seu voto: ${MOSCOW[meu.moscow].nome}</button>`
+      ? `<button type="button" class="btn btn-secondary btn-sm vote-chip ${meu.moscow}" data-act="vote" data-id="${t.id}" title="${moscowTexto(meu.moscow)} · clique para alterar">Seu voto: ${MOSCOW[meu.moscow].nome}</button>`
       : `<button type="button" class="btn btn-${me.admin ? 'secondary' : 'primary'} btn-sm" data-act="vote" data-id="${t.id}">Votar</button>`);
   }
   if (me.admin) {
@@ -481,12 +481,12 @@ function detailsForm(t) {
       <section class="detail-block">
         <h3>Votação</h3>
         ${sc.votos ? `<div class="detail-score">
-            <span class="score ${sc.moscow} mini"><b>${sc.moscow}</b><span>${MOSCOW[sc.moscow].nome}</span></span>
+            <span class="score ${sc.moscow} mini"><b>${sc.moscow}</b><span>${moscowTexto(sc.moscow)}</span></span>
             <div class="metrics"><span>Benefício <strong>${decimal(sc.beneficio)}</strong></span><span>Custo <strong>${decimal(sc.custo)}</strong></span>
               <span>Custo-benefício <strong>${decimal(sc.razao)}</strong></span></div></div>
           <table class="cap-table votes"><thead><tr><th>Pessoa</th><th>MoSCoW</th><th>Benefício</th><th>Custo</th></tr></thead>
             <tbody>${votos.map((v) => `<tr><td>${esc(v.nome)}${v.id === eu().id ? ' <span class="muted">(você)</span>' : ''}</td>
-              <td><span class="dist"><span class="${v.moscow}">${MOSCOW[v.moscow].nome}</span></span></td><td>${v.beneficio}</td><td>${v.custo}</td></tr>`).join('')}</tbody></table>`
+              <td><span class="dist"><span class="${v.moscow}">${MOSCOW[v.moscow].nome}</span></span> <span class="muted">${MOSCOW[v.moscow].pt.toLowerCase()}</span></td><td>${v.beneficio}</td><td>${v.custo}</td></tr>`).join('')}</tbody></table>`
           : '<p class="muted">Ninguém votou ainda.</p>'}
         ${faltam.length ? `<p class="help">Ainda não votaram: ${faltam.map((m) => esc(m.nome)).join(', ')}.</p>` : ''}
       </section>
@@ -521,7 +521,7 @@ function voteForm(t) {
     body: `
       <div class="field"><span class="label">MoSCoW</span>
         <div class="choice" id="vMoscow">${ORDEM_MOSCOW.map((k) => `<button type="button" data-k="${k}" class="${k}${voto.moscow === k ? ' on' : ''}" aria-pressed="${voto.moscow === k}">
-          <b>${MOSCOW[k].nome}</b><span>${MOSCOW[k].desc}</span></button>`).join('')}</div>
+          <b>${MOSCOW[k].nome}</b><i>${MOSCOW[k].pt}</i><span>${MOSCOW[k].desc}</span></button>`).join('')}</div>
         <span class="help">Atalho: teclas M, S, C e W.</span></div>
       <div class="field"><span class="label">Benefício</span>
         ${scale('beneficio', '<div class="scale-ends"><span>Pouco ganho</span><span>Muito ganho</span></div>')}</div>
@@ -582,7 +582,7 @@ function cardDescription(t, trimestre) {
   const sc = pontuar(t.votos);
   const linhas = [`**Backlog técnico** · ${nomeTrimestre(trimestre || t.trimestre)}`];
   if (sc.votos) {
-    linhas.push(`MoSCoW: ${MOSCOW[sc.moscow].nome} (${sc.votos} ${sc.votos === 1 ? 'voto' : 'votos'}) · Benefício ${decimal(sc.beneficio)} · Custo ${decimal(sc.custo)} · Custo-benefício ${decimal(sc.razao)}`);
+    linhas.push(`MoSCoW: ${moscowTexto(sc.moscow)}, ${sc.votos} ${sc.votos === 1 ? 'voto' : 'votos'} · Benefício ${decimal(sc.beneficio)} · Custo ${decimal(sc.custo)} · Custo-benefício ${decimal(sc.razao)}`);
   }
   if (t.contexto) linhas.push('', t.contexto);
   return linhas.join('\n');
@@ -656,7 +656,7 @@ function startForm(t) {
     title: 'Mover para em andamento',
     lead: t.titulo,
     body: `
-      ${sc.votos ? `<p class="help">${MOSCOW[sc.moscow].nome} · ${sc.votos} ${sc.votos === 1 ? 'voto' : 'votos'} · custo-benefício ${decimal(sc.razao)}</p>` : '<p class="help">Sem votos ainda.</p>'}
+      ${sc.votos ? `<p class="help">${moscowTexto(sc.moscow)} · ${sc.votos} ${sc.votos === 1 ? 'voto' : 'votos'} · custo-benefício ${decimal(sc.razao)}</p>` : '<p class="help">Sem votos ainda.</p>'}
       <div class="field"><label for="dTri">Trimestre</label>
         <select class="input" id="dTri">${opcoes.map((q) => `<option value="${q}"${q === padrao ? ' selected' : ''}>${nomeTrimestre(q)}</option>`).join('')}</select></div>
       <div class="budget" id="dBudget" aria-live="polite"></div>
@@ -875,16 +875,42 @@ function renderCapacity() {
         <td>${e ? `${decimal(e.semMin)} a ${decimal(e.semMax)} (${decimal(e.media)})` : '–'}</td>
         <td>${e && u.base ? `${p(e.semMin)} a ${p(e.semMax)}` : '–'}</td>
         <td>${e && u.base ? p(e.media) : '–'}</td></tr>`).join('');
+    const periodo = trimestral ? 'do trimestre' : 'do ano';
+    const n1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    const nTopicos = u.estimados.length;
+    const pctOrc = (v) => (u.orcamento?.max ? pct((v / u.orcamento.max) * 100) : '');
+    const orcPctMin = u.orcamento && u.base ? (u.orcamento.min / u.base) * 100 : 0;
+    const orcPctMax = u.orcamento && u.base ? (u.orcamento.max / u.base) * 100 : 0;
+    const avisos = [];
+    if (semDevs) avisos.push('Número de devs não configurado: a capacidade não pode ser calculada.');
+    if (passou) avisos.push(`O planejado passa do orçamento em ${decimal(u.media - u.orcamento.max)} semanas.`);
+    if (u.orcamento && u.base && u.orcamento.max > u.base) avisos.push(`O orçamento ${esc(u.orcamento.sigla)} é maior que a capacidade ${periodo}.`);
+    else if (orcPctMax >= 50) avisos.push(`O orçamento ${esc(u.orcamento.sigla)} ocupa até ${pct(orcPctMax)} da capacidade ${periodo}.`);
+    if (u.semEstimativa) avisos.push(`${u.semEstimativa} ${u.semEstimativa === 1 ? 'tópico sem estimativa fica' : 'tópicos sem estimativa ficam'} fora da soma.`);
     return `<section class="cap-card">
-      <header class="cap-head">
-        <div><h2><span class="dot" style="${corVars(time.cor)}"></span>${esc(time.nome)}</h2>
-          <p>${semDevs ? 'Número de devs não configurado' : `${time.devs} ${time.devs === 1 ? 'dev' : 'devs'} · ${decimal(u.base)} semanas ${trimestral ? 'no trimestre' : 'no ano'}`}${u.orcamento ? ` · orçamento ${esc(u.orcamento.sigla)}${trimestral ? ' por trimestre' : ' por trimestre (×4 no ano)'}: até ${decimal(u.orcamento.max)} semanas` : ''}</p></div>
-        <div class="cap-total"><strong>${decimal(u.media)} sem</strong><span>${u.base ? `${p(u.media)} da capacidade` : 'em manutenção'}</span></div>
-      </header>
-      <div class="meter${passou ? ' over' : ''}" role="img" aria-label="${decimal(u.media)} semanas${u.orcamento ? ` de ${decimal(u.orcamento.max)} do orçamento` : ''}"><span style="width:${barra}%"></span></div>
-      <p class="cap-note">${u.orcamento
-        ? (passou ? `Passa do orçamento em ${decimal(u.media - u.orcamento.max)} semanas.` : `Sobram ${decimal(u.orcamento.max - u.media)} semanas do orçamento.`)
-        : 'Sem orçamento de manutenção configurado.'}${u.base ? ` Sobram ${decimal(Math.max(0, u.base - u.media))} semanas, ${p(Math.max(0, u.base - u.media))} da capacidade, para outras demandas.` : ''}${u.semEstimativa ? ` ${u.semEstimativa} ${u.semEstimativa === 1 ? 'tópico sem estimativa' : 'tópicos sem estimativa'}.` : ''}</p>
+      <header class="cap-head"><h2><span class="dot" style="${corVars(time.cor)}"></span>${esc(time.nome)}</h2></header>
+      <div class="cap-stats">
+        <div class="cap-stat">
+          <span class="cap-label">Planejado</span>
+          <strong>${decimal(u.media)} sem</strong>
+          <span>${nTopicos ? `${nTopicos} ${nTopicos === 1 ? 'tópico estimado' : 'tópicos estimados'}` : 'Nenhum tópico estimado'}${u.base ? ` · ${p(u.media)} da capacidade` : ''}</span>
+        </div>
+        <div class="cap-stat">
+          <span class="cap-label">Orçamento de manutenção</span>
+          ${u.orcamento
+            ? `<strong><span class="cx-chip" style="background:${corDe(u.orcamento.sigla, cfg())}">${esc(u.orcamento.sigla)}</span> ${n1(u.orcamento.min)} a ${n1(u.orcamento.max)} sem</strong>
+               <span>${u.base ? `${pct(orcPctMin)} a ${pct(orcPctMax)} da capacidade` : 'capacidade não configurada'}${trimestral ? '' : ' · 4 trimestres'}</span>`
+            : '<strong class="muted">Não definido</strong><span>Configure nas configurações do time</span>'}
+        </div>
+        <div class="cap-stat">
+          <span class="cap-label">Capacidade ${periodo}</span>
+          <strong>${semDevs ? '–' : `${n1(u.base)} sem`}</strong>
+          <span>${semDevs ? 'Devs não configurados' : `${time.devs} ${time.devs === 1 ? 'dev' : 'devs'} × ${n1(cfg().semanasPorDev)} sem${trimestral ? ' ÷ 4' : ''}`}</span>
+        </div>
+      </div>
+      ${u.orcamento ? `<div class="meter-row"><div class="meter${passou ? ' over' : ''}" role="img" aria-label="${decimal(u.media)} de ${decimal(u.orcamento.max)} semanas do orçamento"><span style="width:${barra}%"></span></div>
+        <span class="meter-text">${decimal(u.media)} de ${n1(u.orcamento.max)} semanas do orçamento${u.orcamento.max ? ` · ${pctOrc(u.media)}` : ''}</span></div>` : ''}
+      ${avisos.length ? `<ul class="cap-alerts">${avisos.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
       ${u.itens.length ? `<table class="cap-table">
         <thead><tr><th>Tópico</th><th>Complexidade</th><th>Semanas (média)</th><th>% da capacidade</th><th>% média</th></tr></thead>
         <tbody>${linhas}</tbody>

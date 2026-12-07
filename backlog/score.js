@@ -1,12 +1,14 @@
 // Pontuação dos tópicos: MoSCoW pela média dos votos e custo-benefício pela razão
 // entre as médias de benefício e custo.
 
+// pt: tradução do termo; desc: quando usar.
 export const MOSCOW = {
-  M: { nome: "Must", desc: "Precisa entrar", peso: 3 },
-  S: { nome: "Should", desc: "Deveria entrar", peso: 2 },
-  C: { nome: "Could", desc: "Seria bom", peso: 1 },
-  W: { nome: "Won't", desc: "Não agora", peso: 0 },
+  M: { nome: "Must", pt: "Precisa ter", desc: "Essencial, entra no trimestre", peso: 3 },
+  S: { nome: "Should", pt: "Deveria ter", desc: "Importante, mas pode esperar", peso: 2 },
+  C: { nome: "Could", pt: "Poderia ter", desc: "Desejável, se sobrar tempo", peso: 1 },
+  W: { nome: "Won't", pt: "Não terá agora", desc: "Fica para depois", peso: 0 },
 };
+export const moscowTexto = (k) => (MOSCOW[k] ? `${MOSCOW[k].nome} (${MOSCOW[k].pt.toLowerCase()})` : "");
 export const ORDEM_MOSCOW = ["M", "S", "C", "W"];
 
 const media = (arr) => (arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : 0);

@@ -256,8 +256,19 @@ const UI = (() => {
     // Um <label for> aponta para o select oculto; o foco visível vai para o botão.
     if (select.id) {
       const label = document.querySelector(`label[for="${select.id}"]`);
-      if (label) label.addEventListener('click', () => face.focus());
+      if (label) label.addEventListener('click', (e) => { e.preventDefault(); face.focus(); });
     }
+    // Select dentro de um <label>: o clique no rótulo ou na lista não pode chegar ao
+    // select oculto, senão o navegador abre a lista nativa.
+    const wrapper = wrap.closest('label');
+    if (wrapper) {
+      wrapper.addEventListener('click', (e) => {
+        if (face.contains(e.target)) return;
+        e.preventDefault();
+        if (!wrap.contains(e.target)) face.focus();
+      });
+    }
+    select.addEventListener('mousedown', (e) => e.preventDefault());
 
     face.addEventListener('click', () => {
       if (wrap.classList.contains('open')) closeCsel(wrap);
@@ -301,6 +312,7 @@ const UI = (() => {
       if (li && !li.classList.contains('active')) setCselActive(wrap, Number(li.dataset.index));
     });
     list.addEventListener('click', (e) => {
+      e.preventDefault();
       const li = e.target.closest('.csel-option');
       if (li) pickCsel(wrap, li);
     });
