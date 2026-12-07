@@ -15,9 +15,9 @@ KANBOARD_URL = "https://kanboard.sci.com.br"
 FUSO_PADRAO = "America/Sao_Paulo"
 # Quantas pessoas são pausadas por execução (limite de chamadas externas do plano gratuito).
 MAX_POR_EXECUCAO = "8"
-# Versão mínima da extensão aceita pelo serviço. Vazio = aceita todas.
-# Preencha só quando uma mudança exigir que todos atualizem (ex.: "5.3.0");
-# quem estiver abaixo vê o aviso "Atualização necessária" na extensão.
+# Versão mínima da extensão. Vazio (padrão) = a versão mais nova publicada na
+# loja como obrigatória: quem não atualizar vê "Atualização necessária".
+# Exceções: "nenhuma" para não exigir, ou uma versão fixa (ex.: "5.3.0").
 EXTENSAO_VERSAO_MINIMA = ""
 
 # Banco D1 (id criado com "wrangler d1 create sci-kanboard-tools").

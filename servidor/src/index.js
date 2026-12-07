@@ -43,7 +43,7 @@ function corsHeaders(request) {
   return {
     ...(allowed ? { "Access-Control-Allow-Origin": allowed, Vary: "Origin" } : {}),
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Extensao-Versao",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Extensao-Versao, X-Extensao-Origem, X-Extensao-Obrigatoria",
     "Access-Control-Max-Age": "86400",
   };
 }
@@ -85,11 +85,33 @@ function compararVersao(a, b) {
   return 0;
 }
 
-const versaoMinima = (env) => (/^\d+(\.\d+){0,3}$/.test(env.EXTENSAO_VERSAO_MINIMA || "") ? env.EXTENSAO_VERSAO_MINIMA : null);
+const VERSAO_RE = /^\d+(\.\d+){0,3}$/;
+
+/**
+ * Versão mínima aceita.
+ *  - Padrão (EXTENSAO_VERSAO_MINIMA vazio): a maior versão instalada pela loja
+ *    e publicada como obrigatória. Ou seja, cada versão nova na loja passa a
+ *    ser a mínima assim que chega aos aparelhos.
+ *  - "nenhuma": não exige versão.
+ *  - "5.3.0": exige essa versão, no lugar da automática (exceção).
+ * Guardada por 5 minutos na memória do Worker, para não consultar o banco a cada pedido.
+ */
+let minimaCache = { valor: null, ate: 0 };
+async function versaoMinima(env, now = Date.now()) {
+  const config = String(env.EXTENSAO_VERSAO_MINIMA || "").trim().toLowerCase();
+  if (config === "nenhuma") return null;
+  if (VERSAO_RE.test(config)) return config;
+  if (now < minimaCache.ate) return minimaCache.valor;
+  const { results = [] } = await env.DB.prepare(
+    "SELECT DISTINCT versao FROM chaves WHERE versao IS NOT NULL AND versao_loja = 1 AND versao_obrigatoria = 1 AND usada_em > ?",
+  ).bind(now - 30 * DIA).all();
+  minimaCache = { valor: results.map((r) => r.versao).sort(compararVersao).at(-1) ?? null, ate: now + 5 * 60 * 1000 };
+  return minimaCache.valor;
+}
 
 /** Recusa extensões abaixo da versão mínima (sem o cabeçalho = anterior à 5.3). */
-function versaoRecusada(request, env) {
-  const minima = versaoMinima(env);
+async function versaoRecusada(request, env) {
+  const minima = await versaoMinima(env);
   if (!minima) return null;
   const versao = versaoDe(request);
   if (versao && compararVersao(versao, minima) >= 0) return null;
@@ -101,23 +123,33 @@ function versaoRecusada(request, env) {
   });
 }
 
+/** Origem e tipo da versão informados pela extensão. */
+const origemDe = (request) => ({
+  loja: request.headers.get("X-Extensao-Origem") === "loja" ? 1 : 0,
+  obrigatoria: request.headers.get("X-Extensao-Obrigatoria") === "0" ? 0 : 1,
+});
+
 async function authUser(request, env) {
   const header = request.headers.get("Authorization") || "";
   const key = /^Bearer\s+(\S+)$/i.exec(header)?.[1];
   if (!key) return null;
   const hash = await sha256(key);
   const row = await env.DB.prepare(
-    "SELECT u.*, c.usada_em AS chave_usada_em, c.versao AS chave_versao FROM chaves c JOIN usuarios u ON u.id = c.usuario_id WHERE c.hash = ?",
+    "SELECT u.*, c.usada_em AS chave_usada_em, c.versao AS chave_versao, c.versao_loja AS chave_loja, c.versao_obrigatoria AS chave_obrig FROM chaves c JOIN usuarios u ON u.id = c.usuario_id WHERE c.hash = ?",
   ).bind(hash).first();
   if (!row) return null;
   // "Usada em" só precisa de precisão de horas: grava no máximo a cada 30 minutos,
   // ou na hora em que a extensão do aparelho muda de versão.
   const agora = Date.now();
   const versao = versaoDe(request);
-  if (!row.chave_usada_em || agora - row.chave_usada_em > 30 * 60 * 1000 || (versao && versao !== row.chave_versao)) {
-    await env.DB.prepare("UPDATE chaves SET usada_em = ?, versao = COALESCE(?, versao) WHERE hash = ?").bind(agora, versao, hash).run();
+  const { loja, obrigatoria } = origemDe(request);
+  const mudou = versao && (versao !== row.chave_versao || loja !== row.chave_loja || obrigatoria !== row.chave_obrig);
+  if (!row.chave_usada_em || agora - row.chave_usada_em > 30 * 60 * 1000 || mudou) {
+    await env.DB.prepare(
+      "UPDATE chaves SET usada_em = ?1, versao = COALESCE(?2, versao), versao_loja = CASE WHEN ?2 IS NULL THEN versao_loja ELSE ?3 END, versao_obrigatoria = CASE WHEN ?2 IS NULL THEN versao_obrigatoria ELSE ?4 END WHERE hash = ?5",
+    ).bind(agora, versao, loja, obrigatoria, hash).run();
   }
-  const { chave_usada_em: _u, chave_versao: _v, ...user } = row;
+  const { chave_usada_em: _u, chave_versao: _v, chave_loja: _l, chave_obrig: _o, ...user } = row;
   return { ...user, chave_hash: hash };
 }
 
@@ -212,10 +244,10 @@ async function route(request, env) {
 
   // Versão mínima exigida e a mais nova em uso (sem autenticação).
   if (path === "/v1/versao" && request.method === "GET") {
-    const { results = [] } = await env.DB.prepare("SELECT DISTINCT versao FROM chaves WHERE versao IS NOT NULL AND usada_em > ?")
+    const { results = [] } = await env.DB.prepare("SELECT DISTINCT versao FROM chaves WHERE versao IS NOT NULL AND versao_loja = 1 AND usada_em > ?")
       .bind(now - 30 * DIA).all();
     const maisRecente = results.map((r) => r.versao).sort(compararVersao).at(-1) ?? null;
-    return json(request, 200, { ok: true, minima: versaoMinima(env), maisRecente });
+    return json(request, 200, { ok: true, minima: await versaoMinima(env, now), maisRecente });
   }
 
   if (path === "/v1/saude" && request.method === "GET") {
@@ -251,7 +283,7 @@ async function route(request, env) {
     return res;
   }
 
-  const recusada = versaoRecusada(request, env);
+  const recusada = await versaoRecusada(request, env);
   if (recusada) return recusada;
 
   if (path === "/v1/cadastro" && request.method === "POST") {

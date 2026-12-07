@@ -8,6 +8,7 @@
 import "../shared/messages.js";
 import "../shared/platform.js";
 import { SERVICE_URL } from "../shared/service-config.js";
+import { cabecalhosVersao } from "../shared/atualizacao.js";
 
 const Message = globalThis.SKTMessage;
 const KEY = "versao";
@@ -70,7 +71,7 @@ async function perguntarServico() {
   if (!SERVICE_URL) return null;
   try {
     const res = await fetch(`${SERVICE_URL.replace(/\/+$/, "")}/v1/versao`, {
-      headers: { "X-Extensao-Versao": atual() },
+      headers: cabecalhosVersao(),
       signal: AbortSignal.timeout(10_000),
     });
     const data = await res.json();
@@ -95,6 +96,9 @@ export async function verificar() {
 /** O que as páginas precisam para decidir o aviso. */
 async function estado() {
   const v = await ler();
+  // Página aberta e última verificação com mais de 1 hora: confere de novo em
+  // segundo plano; a página atualiza o aviso quando o resultado chegar.
+  if (!v.verificadoEm || Date.now() - v.verificadoEm > 60 * 60 * 1000) verificar().catch(() => {});
   const versao = atual();
   const nova = [v.loja, v.maisRecente].reduce(maior, null);
   const minima = v.minima || null;

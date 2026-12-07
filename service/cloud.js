@@ -15,6 +15,7 @@ import { normalizeSettings } from "../shared/settings.js";
 import { getCreds } from "./monitor/api.js";
 import { addPausesFromService } from "./monitor/index.js";
 import { marcarVersaoRecusada } from "./versao.js";
+import { cabecalhosVersao } from "../shared/atualizacao.js";
 
 const Message = globalThis.SKTMessage;
 
@@ -65,7 +66,7 @@ async function call(method, path, { body, key } = {}) {
       headers: {
         ...(body ? { "Content-Type": "application/json" } : {}),
         ...(key ? { Authorization: `Bearer ${key}` } : {}),
-        "X-Extensao-Versao": chrome.runtime.getManifest().version,
+        ...cabecalhosVersao(),
       },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(TIMEOUT_MS),
