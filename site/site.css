@@ -42,9 +42,24 @@ h1 { font-size: 40px; line-height: 1.15; letter-spacing: -0.02em; }
 .meta { margin-top: 12px; font-size: 13px; color: var(--text-2); }
 .shot { border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgba(31, 42, 68, 0.08); }
 
-.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; padding: 48px 0; border-top: 1px solid var(--border); }
+.features { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; padding: 48px 0; border-top: 1px solid var(--border); }
 .features h2 { font-size: 17px; margin-bottom: 4px; }
 .features p { color: var(--text-2); font-size: 14px; }
+
+.spotlight { display: grid; grid-template-columns: 280px 1fr; gap: 40px; align-items: center; padding: 56px 0; border-top: 1px solid var(--border); }
+.spotlight h2 { font-size: 24px; margin: 10px 0 8px; }
+.spotlight p { color: var(--text-2); }
+.badge { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--soft); color: var(--primary); font-size: 12px; font-weight: 700; }
+
+.copy {
+  font: 0.88em var(--mono); background: var(--soft); color: var(--primary); padding: 1px 6px; border: 0; border-radius: 4px;
+  cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px;
+}
+.copy:hover { background: #dfe8f7; }
+.copied {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px;
+  background: var(--text); color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(31, 42, 68, 0.2);
+}
 
 .install { padding: 56px 0; border-top: 1px solid var(--border); }
 .install h2 { font-size: 24px; margin-bottom: 24px; }
@@ -74,7 +89,7 @@ h1 { font-size: 40px; line-height: 1.15; letter-spacing: -0.02em; }
   .hero { grid-template-columns: 1fr; padding-top: 48px; }
   .hero .shot { max-width: 280px; }
   h1 { font-size: 32px; }
-  .features, .install .cols { grid-template-columns: 1fr; }
+  .features, .install .cols, .spotlight { grid-template-columns: 1fr; }
   .doc dl { grid-template-columns: 1fr; gap: 2px; }
   .doc dd { margin-bottom: 8px; }
 }

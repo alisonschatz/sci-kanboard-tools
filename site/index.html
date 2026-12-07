@@ -24,7 +24,7 @@
   <section class="hero wrap">
     <div>
       <h1>Kanboard sem retrabalho</h1>
-      <p class="lead">Modelos de texto, controle de cronômetro e Solicitação SCI, direto no quadro.</p>
+      <p class="lead">Modelos de texto, controle de cronômetro, Solicitação SCI e backlog técnico, direto no quadro.</p>
       <a class="btn" href="sci-kanboard-tools.zip" download>Baixar extensão</a>
       <p class="meta" id="versionMeta">Versão {{VERSAO}} · Chrome, Edge e Firefox</p>
     </div>
@@ -44,6 +44,19 @@
       <h2>Solicitação SCI</h2>
       <p>Solicitação na Intranet sem sair do Kanboard.</p>
     </article>
+    <article>
+      <h2>Backlog técnico</h2>
+      <p>Melhorias técnicas votadas pelo time, com prioridade e trimestre.</p>
+    </article>
+  </section>
+
+  <section class="wrap spotlight">
+    <div class="spotlight-text">
+      <span class="badge">Novo na 5.0</span>
+      <h2>Backlog técnico</h2>
+      <p>Cada pessoa classifica as sugestões pelo MoSCoW e dá notas de custo e benefício. O tech lead escolhe o trimestre e cria o card no Kanboard direto do tópico.</p>
+    </div>
+    <img class="shot" src="img/backlog.png" width="1180" height="640" alt="Backlog técnico com tópicos classificados como Must e Should." loading="lazy">
   </section>
 
   <section class="wrap install" id="instalar">
@@ -53,7 +66,7 @@
         <h3>Chrome e Edge</h3>
         <ol>
           <li>Descompacte o .zip numa pasta fixa.</li>
-          <li>Abra <code>chrome://extensions</code> ou <code>edge://extensions</code>.</li>
+          <li>Abra <button type="button" class="copy" data-copy="chrome://extensions">chrome://extensions</button> ou <button type="button" class="copy" data-copy="edge://extensions">edge://extensions</button>.</li>
           <li>Ligue o Modo do desenvolvedor.</li>
           <li>Carregar sem compactação › escolha a pasta.</li>
         </ol>
@@ -62,12 +75,13 @@
         <h3>Firefox</h3>
         <ol>
           <li>Descompacte o .zip.</li>
-          <li>Abra <code>about:debugging#/runtime/this-firefox</code>.</li>
+          <li>Abra <button type="button" class="copy" data-copy="about:debugging#/runtime/this-firefox">about:debugging#/runtime/this-firefox</button>.</li>
           <li>Carregar extensão temporária › escolha o <code>manifest.json</code>.</li>
         </ol>
         <p class="note">Some ao fechar o Firefox.</p>
       </div>
     </div>
+    <p class="note">Um clique copia o endereço. Páginas internas do navegador só abrem pela barra de endereço.</p>
     <p class="note">Depois, entre com sua conta do Kanboard nas configurações. O token fica em Meu perfil › API.</p>
   </section>
 </main>
@@ -77,6 +91,19 @@
   <a href="privacy.html">Privacidade</a>
 </footer>
 
+<div class="copied" id="copied" role="status" aria-live="polite" hidden>Copiado. Cole na barra de endereço.</div>
+
+<script>
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-copy]');
+    if (!btn) return;
+    try { await navigator.clipboard.writeText(btn.dataset.copy); } catch { return; }
+    const tip = document.getElementById('copied');
+    tip.hidden = false;
+    clearTimeout(tip._t);
+    tip._t = setTimeout(() => { tip.hidden = true; }, 2200);
+  });
+</script>
 <script>
   const meta = document.getElementById('versionMeta');
   if (meta.textContent.includes('{{')) meta.textContent = 'Chrome, Edge e Firefox';
