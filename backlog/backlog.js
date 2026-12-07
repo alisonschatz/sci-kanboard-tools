@@ -3,7 +3,7 @@
 
 import {
   MOSCOW, ORDEM_MOSCOW, moscowTexto, pontuar, decimal, trimestres, nomeTrimestre, trimestreAtual,
-  classificar, estimativaDe, faixaDe, corDe, faixaTexto, pct, capacidade, noPeriodo,
+  classificar, estimativaDe, faixaDe, corDe, faixaTexto, pct, capacidade, noPeriodo, CONFIG_PADRAO,
 } from './score.js';
 
 const { Dialog, Toast, icons, escapeHtml: esc } = UI;
@@ -12,7 +12,7 @@ const $ = (id) => document.getElementById(id);
 
 const STATUS = {
   votacao: { titulo: 'Em votação', lead: 'Melhorias técnicas sugeridas pelo time, na ordem de prioridade.' },
-  andamento: { titulo: 'Em andamento', lead: 'Tópicos escolhidos, por trimestre.' },
+  andamento: { titulo: 'Selecionados', lead: 'Escolhidos pelo tech lead e distribuídos por trimestre.' },
   implementado: { titulo: 'Implementado', lead: 'Melhorias entregues, por trimestre.' },
   descartado: { titulo: 'Descartado', lead: 'Tópicos que não vão entrar.' },
 };
@@ -72,16 +72,6 @@ async function load({ quiet = false } = {}) {
 // ── Dados derivados ──────────────────────────────────────────────────────
 
 const eu = () => state.data?.eu ?? { id: 0, admin: false, times: [] };
-// Escala do PDF "TA Manutenção 2027", usada enquanto o serviço não devolve a configuração.
-const CONFIG_PADRAO = {
-  semanasPorDev: 46,
-  diasPorSemana: 5,
-  complexidades: [
-    { sigla: 'P', min: 0, max: 2, erro: 10 }, { sigla: 'M', min: 4, max: 6, erro: 20 },
-    { sigla: 'G', min: 7, max: 10, erro: 30 }, { sigla: 'GG', min: 11, max: 14, erro: 40 },
-    { sigla: 'XGG', min: 15, max: 20, erro: 50 }, { sigla: 'G1', min: 21, max: 30, erro: 80 },
-  ],
-};
 const cfg = () => ({ ...CONFIG_PADRAO, ...(state.data?.config ?? {}) });
 const timeById = (id) => state.data?.times.find((t) => t.id === id);
 const catById = (id) => state.data?.categorias.find((c) => c.id === id);
@@ -269,14 +259,14 @@ function renderList() {
     return;
   }
   const grupos = new Map();
-  for (const it of [...itens].sort((a, b) => String(a.t.trimestre).localeCompare(String(b.t.trimestre)))) {
+  for (const it of [...itens].sort((a, b) => (a.t.trimestre || '').localeCompare(b.t.trimestre || ''))) {
     const k = it.t.trimestre || '';
     if (!grupos.has(k)) grupos.set(k, []);
     grupos.get(k).push(it);
   }
   $('list').innerHTML = [...grupos].map(([q, lista]) => {
     const semanas = lista.reduce((soma, { t }) => soma + (estimativaDe(t, cfg())?.media ?? 0), 0);
-    return `<h2 class="group-title">${q ? nomeTrimestre(q) : 'Sem trimestre'} <span>${lista.length}</span>${semanas ? `<em>${decimal(semanas)} semanas estimadas</em>` : ''}</h2>
+    return `<h2 class="group-title${q ? '' : ' pending'}">${q ? nomeTrimestre(q) : 'Sem trimestre'} <span>${lista.length}</span>${semanas ? `<em>${decimal(semanas)} semanas estimadas</em>` : ''}</h2>
     ${lista.map(({ t, sc }) => topicHtml(t, sc, { semTrimestre: true })).join('')}`;
   }).join('');
 }
@@ -324,12 +314,14 @@ function topicHtml(t, sc, { semTrimestre = false } = {}) {
   }
   if (me.admin) {
     if (t.status === 'votacao') {
-      acoes.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="start" data-id="${t.id}">Iniciar</button>`);
+      acoes.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="start" data-id="${t.id}">Selecionar</button>`);
     } else if (t.status === 'andamento') {
+      if (!t.trimestre) acoes.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="quarter" data-id="${t.id}">Definir trimestre</button>`);
       if (!t.card) acoes.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="card" data-id="${t.id}">Criar card</button>`);
       acoes.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="done" data-id="${t.id}">Implementado</button>`);
     }
     if (t.status !== 'descartado') menu.push(['estimate', t.estimativa ? 'Ver estimativa' : 'Estimar']);
+    if (t.status === 'andamento' && t.trimestre) menu.push(['quarter', 'Mudar trimestre']);
   }
   if (podeEditar(t)) menu.push(['edit', 'Editar']);
   if (me.admin) {
@@ -368,11 +360,19 @@ function participacao(t) {
 /** Cor do custo-benefício: acima de 1,5 compensa bem; abaixo de 1 custa mais do que rende. */
 const razaoClasse = (r) => (r >= 1.5 ? 'good' : r < 1 ? 'bad' : '');
 
+/** "8,5 sem" com semanas estimadas; "7 a 10 sem" quando vale a faixa da complexidade. */
+function semanasTexto(e) {
+  const n = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  return e.porFaixa ? `${n(e.semMin)} a ${n(e.semMax)} sem` : `${decimal(e.media)} sem`;
+}
+
 function cxTag(t) {
   const e = estimativaDe(t, cfg());
   if (!e?.final) return '';
-  const title = `${decimal(e.semMin)} a ${decimal(e.semMax)} semanas (${esc(String(e.diasMin))} a ${esc(String(e.diasMax))} dias)${e.manual ? ' · ajustada pelo admin' : ''}`;
-  return `<span class="tag tag-cx" style="background:${corDe(e.final, cfg())}" title="${title}">${esc(e.final)}${e.marcada && !e.manual ? '*' : ''} · ${decimal(e.media)} sem</span>`;
+  const title = e.porFaixa
+    ? `Complexidade ${esc(e.final)}: faixa de ${faixaTexto(e.faixa).toLowerCase()} semanas`
+    : `${decimal(e.semMin)} a ${decimal(e.semMax)} semanas${e.manual ? ' · complexidade ajustada pelo admin' : ''}`;
+  return `<span class="tag tag-cx" style="background:${corDe(e.final, cfg())}" title="${title}">${esc(e.final)}${e.marcada && !e.manual ? '*' : ''} · ${semanasTexto(e)}</span>`;
 }
 
 // ── Painel lateral ───────────────────────────────────────────────────────
@@ -510,7 +510,7 @@ function howItWorks() {
         <li><strong>Sugestão</strong><span>Alguém do time cria um tópico com a melhoria técnica.</span></li>
         <li><strong>Voto</strong><span>Cada membro classifica pelo MoSCoW e dá notas de benefício e custo, de 1 a 5.</span></li>
         <li><strong>Prioridade</strong><span>A lista ordena pelo MoSCoW médio e, no empate, pelo custo-benefício.</span></li>
-        <li><strong>Decisão</strong><span>O tech lead estima, escolhe o trimestre e cria o card no Kanboard.</span></li>
+        <li><strong>Seleção</strong><span>O tech lead estima, seleciona, distribui por trimestre e cria o card no Kanboard.</span></li>
       </ol>
       <table class="howto-table">
         <thead><tr><th>MoSCoW</th><th>Significa</th><th>Peso</th></tr></thead>
@@ -534,7 +534,7 @@ function detailsForm(t) {
   const faltam = t.status === 'votacao' ? membros.filter((m) => !t.votos.some((v) => v.id === m.id)) : [];
   const primaria = podeVotar(t)
     ? `<button type="button" class="btn btn-primary" data-act="vote" data-id="${t.id}">${t.votos.some((v) => v.id === eu().id) ? 'Alterar voto' : 'Votar'}</button>`
-    : eu().admin && t.status === 'votacao' ? `<button type="button" class="btn btn-primary" data-act="start" data-id="${t.id}">Iniciar</button>` : '';
+    : eu().admin && t.status === 'votacao' ? `<button type="button" class="btn btn-primary" data-act="start" data-id="${t.id}">Selecionar</button>` : '';
   openDrawer({
     title: t.titulo,
     lead: [STATUS[t.status].titulo, time?.nome, cat?.nome, t.trimestre ? nomeTrimestre(t.trimestre) : ''].filter(Boolean).join(' · '),
@@ -555,7 +555,7 @@ function detailsForm(t) {
       <section class="detail-block">
         <h3>Estimativa</h3>
         ${e ? `<div class="estimate-main"><span class="cx-chip big" style="background:${corDe(e.final, cfg())}">${esc(e.final)}${e.marcada && !e.manual ? '*' : ''}</span>
-          <div><strong>${decimal(e.semMin)} a ${decimal(e.semMax)} semanas</strong><span>${e.diasMin} a ${e.diasMax} dias · média de ${decimal(e.media)} semanas${e.manual ? ' · ajustada pelo admin' : ''}</span></div></div>`
+          <div><strong>${decimal(e.semMin)} a ${decimal(e.semMax)} semanas</strong><span>${e.porFaixa ? 'Faixa da complexidade escolhida' : `média de ${decimal(e.media)} semanas${e.manual ? ' · complexidade ajustada pelo admin' : ''}`}</span></div></div>`
           : '<p class="muted">Sem estimativa.</p>'}
       </section>
       ${t.card ? `<section class="detail-block"><h3>Kanboard</h3><button type="button" class="tag tag-card" data-act="card-open" data-id="${t.id}">Card #${t.card.tarefa} ${icons.external}</button></section>` : ''}
@@ -713,64 +713,71 @@ async function createCardFromFields(t, trimestre) {
   return { projeto: card.projeto, tarefa: card.tarefa };
 }
 
-function startForm(t) {
+/**
+ * Seleção pelo tech lead (status "andamento") e distribuição por trimestre.
+ * selecionar = true: tópico em votação vai para Selecionados; o trimestre pode ficar para depois.
+ */
+function quarterForm(t, { selecionar = false } = {}) {
   const sc = pontuar(t.votos);
-  const opcoes = trimestres();
-  const padrao = trimestreAtual();
+  const e = estimativaDe(t, cfg());
+  const time = timeById(t.timeId);
+  const anos = [...new Set(trimestres().map((q) => q.slice(0, 4)))];
+  let escolhido = t.trimestre || '';
   openDrawer({
-    title: 'Mover para em andamento',
+    title: selecionar ? 'Selecionar tópico' : 'Trimestre',
     lead: t.titulo,
     body: `
-      ${sc.votos ? `<p class="help">${moscowTexto(sc.moscow)} · ${sc.votos} ${sc.votos === 1 ? 'voto' : 'votos'} · custo-benefício ${decimal(sc.razao)}</p>` : '<p class="help">Sem votos ainda.</p>'}
-      <div class="field"><label for="dTri">Trimestre</label>
-        <select class="input" id="dTri">${opcoes.map((q) => `<option value="${q}"${q === padrao ? ' selected' : ''}>${nomeTrimestre(q)}</option>`).join('')}</select></div>
+      <div class="pick-summary">
+        ${sc.votos ? `<span class="dist"><span class="${sc.moscow}">${MOSCOW[sc.moscow].nome}</span></span> ${MOSCOW[sc.moscow].pt} · ${participacao(t)} · custo-benefício ${decimal(sc.razao)}` : 'Sem votos ainda'}
+        <br>${e ? `Estimativa <strong>${esc(e.final)}</strong> · ${semanasTexto(e)}` : 'Sem estimativa'}
+      </div>
+      <div class="field"><span class="label">Trimestre</span>
+        <div class="quarter-pick" id="qPick">
+          <button type="button" class="chip later" data-q="">Definir depois</button>
+          ${anos.map((a) => `<div class="quarter-year"><span>${a}</span>${[1, 2, 3, 4].map((n) => `<button type="button" class="chip" data-q="${a}-T${n}">${n}º tri</button>`).join('')}</div>`).join('')}
+        </div>
+      </div>
       <div class="budget" id="dBudget" aria-live="polite"></div>
-      ${cardFields(true)}`,
+      ${selecionar ? '<p class="help">O card no Kanboard é criado depois, na coluna Selecionados.</p>' : ''}`,
     foot: `<button type="button" class="btn btn-secondary" data-close>Cancelar</button>
-      <button type="button" class="btn btn-primary" id="dSave">Mover</button>`,
+      <button type="button" class="btn btn-primary" id="dSave">${selecionar ? 'Selecionar' : 'Salvar'}</button>`,
     mount() {
-      mountCardFields();
-      const time = timeById(t.timeId);
       const budget = () => {
+        document.querySelectorAll('#qPick [data-q]').forEach((b) => b.classList.toggle('active', b.dataset.q === escolhido));
         const el = $('dBudget');
-        if (!time) { el.innerHTML = ''; return; }
-        const q = $('dTri').value;
-        const u = uso(time, q, { ...t, trimestre: q });
-        const e = estimativaDe(t, cfg());
+        el.className = 'budget';
+        if (!escolhido || !time) {
+          el.innerHTML = escolhido ? '' : '<p>O tópico fica em Selecionados, no grupo “Sem trimestre”.</p>';
+          return;
+        }
+        const u = uso(time, escolhido, { ...t, trimestre: escolhido });
         const linhas = [];
-        linhas.push(e ? `Estimativa: <strong>${esc(e.final)}</strong> · ${decimal(e.media)} semanas.` : 'Tópico sem estimativa.');
         if (u.orcamento) {
           const passou = u.media > u.orcamento.max;
-          linhas.push(`${esc(time.nome)} em ${nomeTrimestre(q)}: ${decimal(u.media)} de até ${decimal(u.orcamento.max)} semanas do orçamento ${esc(u.orcamento.sigla)}${passou ? `, <strong>${decimal(u.media - u.orcamento.max)} semanas acima</strong>` : ''}.`);
-          el.className = `budget${passou ? ' over' : ''}`;
-        } else {
-          el.className = 'budget';
+          linhas.push(`${esc(time.nome)} em ${nomeTrimestre(escolhido)}: ${decimal(u.media)} de até ${decimal(u.orcamento.max)} semanas do orçamento ${esc(u.orcamento.sigla)}${passou ? `, <strong>${decimal(u.media - u.orcamento.max)} acima</strong>` : ''}.`);
+          if (passou) el.className = 'budget over';
         }
         if (u.base) linhas.push(`${pct((u.media / u.base) * 100)} da capacidade do trimestre (${decimal(u.base)} semanas).`);
-        el.innerHTML = linhas.map((l) => `<p>${l}</p>`).join('');
+        if (!e) linhas.push('Sem estimativa: o tópico não entra na soma.');
+        el.innerHTML = linhas.map((l) => `<p>${l}</p>`).join('') || '';
       };
-      $('dTri').addEventListener('change', budget);
+      $('qPick').addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-q]');
+        if (!b) return;
+        escolhido = b.dataset.q;
+        budget();
+      });
       budget();
       const save = $('dSave');
       save.addEventListener('click', () => busy(save, async () => {
-        const trimestre = $('dTri').value;
-        let card = null;
-        try {
-          save.textContent = 'Criando card…';
-          card = await createCardFromFields(t, trimestre);
-        } catch (e) {
-          Toast.fire({ icon: 'error', title: e.message });
-          return;
-        }
-        const body = { status: 'andamento', trimestre, ...(card ? { card } : {}) };
-        const ok = await action(() => api('PUT', `/v1/backlog/topicos/${t.id}`, body),
-          card ? `Em andamento · card #${card.tarefa} criado` : 'Em andamento',
-          card ? `Card #${card.tarefa} criado, mas o tópico não mudou de situação` : null);
-        if (ok) {
-          closeDrawer();
-          state.status = 'andamento';
-          render();
-        }
+        const body = { trimestre: escolhido || null, ...(selecionar ? { status: 'andamento' } : {}) };
+        const msg = selecionar
+          ? (escolhido ? `Selecionado para o ${nomeTrimestre(escolhido)}` : 'Selecionado · trimestre a definir')
+          : (escolhido ? `Movido para o ${nomeTrimestre(escolhido)}` : 'Trimestre removido');
+        const ok = await action(() => api('PUT', `/v1/backlog/topicos/${t.id}`, body), msg, null, t.id);
+        if (!ok) return;
+        closeDrawer();
+        if (selecionar) { state.status = 'andamento'; render(); }
       }));
     },
   });
@@ -834,53 +841,124 @@ function legendTable(destaque = null) {
 function estimateForm(t) {
   const e = t.estimativa;
   const escala = [...cfg().complexidades].sort((a, b) => a.max - b.max);
+  const n = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const temSemanas = e?.semMin != null;
+  const st = {
+    modo: e && !temSemanas ? 'complexidade' : 'semanas',
+    ajuste: temSemanas ? (e.complexidade || '') : '',
+    escolhida: !temSemanas ? (e?.complexidade || '') : '',
+  };
   openDrawer({
     title: 'Estimativa',
     lead: t.titulo,
     body: `
-      <div class="row2">
-        <div class="field"><label for="eMin">Dias, mínimo</label><input class="input" id="eMin" type="number" min="0.5" step="0.5" value="${e?.diasMin ?? ''}"></div>
-        <div class="field"><label for="eMax">Dias, máximo</label><input class="input" id="eMax" type="number" min="0.5" step="0.5" value="${e?.diasMax ?? ''}"></div>
+      <div class="segmented wide" id="eModo" role="tablist" aria-label="Como estimar">
+        <button type="button" role="tab" data-modo="semanas">Por semanas</button>
+        <button type="button" role="tab" data-modo="complexidade">Por complexidade</button>
       </div>
-      <div class="estimate" id="eResult" aria-live="polite"></div>
-      <div class="field"><label for="eCx">Complexidade</label>
-        <select class="input" id="eCx"><option value="">Automática</option>${escala.map((c) => `<option value="${esc(c.sigla)}" data-dot="${corDe(c.sigla, cfg())}"${e?.complexidade === c.sigla ? ' selected' : ''}>${esc(c.sigla)}</option>`).join('')}</select>
-        <span class="help">Automática segue a escala abaixo, pela média da estimativa.</span></div>
-      <div id="eLegend"></div>`,
+
+      <div id="eSemanas" class="mode-panel">
+        <p class="help">Informe quantas semanas a melhoria deve levar. A complexidade sai sozinha pela escala.</p>
+        <div class="row2">
+          <div class="field"><label for="eMin">Semanas, mínimo</label><input class="input" id="eMin" type="number" min="0.1" step="0.5" inputmode="decimal" value="${temSemanas ? e.semMin : ''}"></div>
+          <div class="field"><label for="eMax">Semanas, máximo</label><input class="input" id="eMax" type="number" min="0.1" step="0.5" inputmode="decimal" value="${temSemanas ? e.semMax : ''}"></div>
+        </div>
+        <div class="estimate" id="eResult" aria-live="polite"></div>
+      </div>
+
+      <div id="eComplexidade" class="mode-panel" hidden>
+        <p class="help">Escolha a complexidade direto. A capacidade usa a faixa inteira dela.</p>
+        <div class="cx-pick" role="radiogroup" aria-label="Complexidade">${escala.map((c) => `
+          <button type="button" role="radio" data-sigla="${esc(c.sigla)}" aria-checked="false">
+            <span class="cx-chip big" style="background:${corDe(c.sigla, cfg())}">${esc(c.sigla)}</span>
+            <span><strong>${faixaTexto(c)} semanas</strong><small>erro aceito ±${c.erro}%</small></span>
+          </button>`).join('')}</div>
+      </div>`,
     foot: `${e ? '<button type="button" class="btn btn-danger" id="eClear">Remover</button>' : ''}
       <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
       <button type="button" class="btn btn-primary" id="eSave">Salvar</button>`,
     mount() {
       const save = $('eSave');
-      const update = () => {
-        const min = Number($('eMin').value);
-        const max = Number($('eMax').value);
+      const valores = () => ({ min: parseFloat($('eMin').value.replace(',', '.')), max: parseFloat($('eMax').value.replace(',', '.')) });
+
+      const renderSemanas = () => {
+        const { min, max } = valores();
         const ok = min > 0 && max >= min;
-        save.disabled = !ok;
         if (!ok) {
-          $('eResult').innerHTML = min && max && max < min ? '<p class="help warn">O máximo é menor que o mínimo.</p>' : '';
-          $('eLegend').innerHTML = legendTable();
-          return;
+          $('eResult').innerHTML = min > 0 && max > 0 && max < min
+            ? '<p class="help warn">O máximo é menor que o mínimo.</p>'
+            : `<div class="estimate-empty">${legendTable()}</div>`;
+          return false;
         }
         const c = classificar(min, max, cfg());
-        const final = $('eCx').value || c.sigla;
-        const f = faixaDe(c.sigla, cfg());
+        const final = st.ajuste || c.sigla;
         const notas = [];
-        if (c.lacuna) notas.push(`A média cai entre duas faixas e ficou na maior (${esc(c.sigla)}).`);
+        if (c.lacuna) notas.push(`A média (${decimal(c.media)} sem) cai entre duas faixas e ficou na maior.`);
         if (c.acima) notas.push('A média passa da maior faixa da escala.');
-        if (c.variacaoAlta) notas.push(`A estimativa varia ±${decimal(c.variacao)}%, acima do erro aceito para ${esc(c.sigla)} (±${f.erro}%).`);
+        if (c.variacaoAlta) notas.push(`A estimativa varia ±${decimal(c.variacao)}%, acima do erro aceito para ${esc(c.sigla)} (±${c.faixa.erro}%). Vale estreitar o intervalo.`);
         $('eResult').innerHTML = `
-          <div class="estimate-main"><span class="cx-chip big" style="background:${corDe(final, cfg())}">${esc(final)}${c.marcada && !$('eCx').value ? '*' : ''}</span>
-            <div><strong>${decimal(c.semMin)} a ${decimal(c.semMax)} semanas</strong><span>média de ${decimal(c.media)} semanas · ${cfg().diasPorSemana} dias úteis por semana</span></div></div>
-          ${notas.map((n) => `<p class="help warn">${n}</p>`).join('')}`;
-        $('eLegend').innerHTML = legendTable(final);
+          <div class="estimate-main">
+            <span class="cx-chip big" style="background:${corDe(final, cfg())}">${esc(final)}${c.marcada && !st.ajuste ? '*' : ''}</span>
+            <div><strong>${st.ajuste && st.ajuste !== c.sigla ? `Ajustada para ${esc(final)}` : `Complexidade ${esc(c.sigla)}`}</strong>
+              <span>média de ${decimal(c.media)} semanas${st.ajuste && st.ajuste !== c.sigla ? ` · a escala indica ${esc(c.sigla)}` : ` · faixa ${faixaTexto(c.faixa).toLowerCase()} semanas`}</span></div>
+          </div>
+          ${notas.map((x) => `<p class="help warn">${x}</p>`).join('')}
+          <details class="adjust"${st.ajuste ? ' open' : ''}>
+            <summary>Ajustar complexidade</summary>
+            <div class="chips">${['', ...escala.map((x) => x.sigla)].map((sg) => `<button type="button" class="chip${st.ajuste === sg ? ' active' : ''}" data-ajuste="${esc(sg)}">${sg ? esc(sg) : 'Automática'}</button>`).join('')}</div>
+          </details>
+          ${legendTable(final)}`;
+        return true;
       };
+
+      const renderComplexidade = () => {
+        document.querySelectorAll('.cx-pick [data-sigla]').forEach((b) => {
+          const on = b.dataset.sigla === st.escolhida;
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-checked', on);
+        });
+        return Boolean(st.escolhida);
+      };
+
+      const update = () => {
+        document.querySelectorAll('#eModo [data-modo]').forEach((b) => {
+          const on = b.dataset.modo === st.modo;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', on);
+        });
+        $('eSemanas').hidden = st.modo !== 'semanas';
+        $('eComplexidade').hidden = st.modo !== 'complexidade';
+        save.disabled = !(st.modo === 'semanas' ? renderSemanas() : renderComplexidade());
+      };
+
+      $('eModo').addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-modo]');
+        if (!b) return;
+        st.modo = b.dataset.modo;
+        update();
+        (st.modo === 'semanas' ? $('eMin') : document.querySelector('.cx-pick button'))?.focus();
+      });
       ['eMin', 'eMax'].forEach((id) => $(id).addEventListener('input', update));
-      $('eCx').addEventListener('change', update);
+      $('eSemanas').addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-ajuste]');
+        if (!b) return;
+        st.ajuste = b.dataset.ajuste;
+        update();
+      });
+      $('eComplexidade').addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-sigla]');
+        if (!b) return;
+        st.escolhida = b.dataset.sigla;
+        update();
+      });
       update();
+
       save.addEventListener('click', () => busy(save, async () => {
-        const estimativa = { diasMin: Number($('eMin').value), diasMax: Number($('eMax').value), complexidade: $('eCx').value || null };
-        const ok = await action(() => api('PUT', `/v1/backlog/topicos/${t.id}`, { estimativa }), 'Estimativa salva');
+        const { min, max } = valores();
+        const estimativa = st.modo === 'semanas'
+          ? { semMin: min, semMax: max, complexidade: st.ajuste || null }
+          : { semMin: null, semMax: null, complexidade: st.escolhida };
+        const ok = await action(() => api('PUT', `/v1/backlog/topicos/${t.id}`, { estimativa }), 'Estimativa salva', null, t.id);
         if (ok) closeDrawer();
       }));
       $('eClear')?.addEventListener('click', async () => {
@@ -980,7 +1058,7 @@ function renderCapacity() {
         <thead><tr><th>Tópico</th><th>Complexidade</th><th>Semanas (média)</th><th>% da capacidade</th><th>% média</th></tr></thead>
         <tbody>${linhas}</tbody>
         <tfoot><tr><td>Total</td><td></td><td>${decimal(u.semMin)} a ${decimal(u.semMax)} (${decimal(u.media)})</td><td>${u.base ? `${p(u.semMin)} a ${p(u.semMax)}` : '–'}</td><td>${u.base ? p(u.media) : '–'}</td></tr></tfoot>
-      </table>` : `<p class="muted">Nenhum tópico em andamento ou implementado em ${periodoNome(state.periodo)}.</p>`}
+      </table>` : `<p class="muted">Nenhum tópico selecionado ou implementado em ${periodoNome(state.periodo)}.</p>`}
     </section>`;
   }).join('');
 
@@ -991,7 +1069,7 @@ function renderCapacity() {
     </div>
     ${blocos || '<div class="empty"><strong>Nenhum time ativo</strong></div>'}
     <section class="cap-card"><h2 class="cap-legend-title">Escala de complexidade</h2>
-      <p class="help">Estimativa em dias convertida em semanas de ${cfg().diasPorSemana} dias úteis. A classe sai pela média; quando a média cai entre duas faixas, fica na maior, marcada com *.</p>
+      <p class="help">Com semanas estimadas, a classe sai pela média; quando a média cai entre duas faixas, fica na maior, marcada com *. Só com a complexidade, conta a faixa inteira.</p>
       ${legendTable()}</section>`;
   $('periodFilter').addEventListener('change', (e) => { state.periodo = e.target.value; renderCapacity(); });
 }
@@ -1006,7 +1084,6 @@ function settingsForm() {
     categorias: d.categorias.map((c) => ({ ...c })),
     capacidade: {
       semanasPorDev: cfg().semanasPorDev,
-      diasPorSemana: cfg().diasPorSemana,
       complexidades: cfg().complexidades.map((c) => ({ ...c })),
     },
   };
@@ -1053,7 +1130,6 @@ function settingsForm() {
         <p class="help">Capacidade do time = devs × semanas úteis por dev no ano. O trimestre usa um quarto disso.</p>
         <div class="row2">
           <div class="field"><label for="cSemanas">Semanas úteis por dev no ano</label><input class="input" id="cSemanas" type="number" min="1" max="52" value="${conf.capacidade.semanasPorDev}" data-cap="semanasPorDev"></div>
-          <div class="field"><label for="cDias">Dias úteis por semana</label><input class="input" id="cDias" type="number" min="1" max="7" value="${conf.capacidade.diasPorSemana}" data-cap="diasPorSemana"></div>
         </div>
         <span class="label">Escala de complexidade</span>
         <table class="cx-edit">
@@ -1173,10 +1249,11 @@ function bind() {
   $('searchIcon').innerHTML = icons.search;
   const NAV = {
     votacao: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m9 12 2 2 4-4"/>',
-    andamento: '<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/>',
+    andamento: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
     implementado: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
     descartado: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
     capacidade: '<path d="M3 20h18M6 20v-6M11 20V8M16 20v-9M21 20V4"/>',
+    relatorio: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
   };
   document.querySelectorAll('[data-ico]').forEach((el) => {
     el.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV[el.dataset.ico]}</svg>`;
@@ -1204,6 +1281,10 @@ function bind() {
   });
 
   $('capacityNav').addEventListener('click', () => { state.view = 'capacidade'; render(); });
+  $('reportNav').addEventListener('click', () => {
+    const q = new URLSearchParams({ time: state.team || '', periodo: state.view === 'capacidade' ? state.periodo : '' });
+    chrome.tabs.create({ url: chrome.runtime.getURL(`backlog/relatorio.html?${q}`) });
+  });
   $('statusNav').addEventListener('click', (e) => {
     const b = e.target.closest('[data-status]');
     if (!b) return;
@@ -1251,7 +1332,8 @@ function bind() {
       case 'vote': voteForm(t); break;
       case 'edit': topicForm(t); break;
       case 'estimate': estimateForm(t); break;
-      case 'start': startForm(t); break;
+      case 'start': quarterForm(t, { selecionar: true }); break;
+      case 'quarter': quarterForm(t); break;
       case 'card': cardForm(t); break;
       case 'card-open': kb('abrirCard', t.card).catch((err) => Toast.fire({ icon: 'error', title: err.message })); break;
       case 'discard': setStatus(t, 'descartado', 'Tópico descartado', 'Descartar este tópico?'); break;

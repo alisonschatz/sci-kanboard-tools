@@ -280,6 +280,34 @@ body { background: var(--bg); font-size: 13.5px; }
 .metrics { row-gap: 6px; }
 .topic h3 { font-size: 15.5px; }
 
+/* Estimativa e seleção */
+.segmented.wide { display: grid; grid-template-columns: 1fr 1fr; }
+.segmented.wide button { padding: 8px 12px; font-size: 13px; }
+.mode-panel { display: flex; flex-direction: column; gap: 14px; }
+.mode-panel[hidden] { display: none; }
+.mode-panel > .help { margin: 0; }
+.estimate { display: flex; flex-direction: column; gap: 10px; }
+.cx-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cx-pick button {
+  display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: var(--surface); font: inherit; text-align: left; cursor: pointer;
+}
+.cx-pick button:hover { border-color: var(--primary); }
+.cx-pick button.on { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); background: var(--primary-soft); }
+.cx-pick strong { display: block; font-size: 13px; }
+.cx-pick small { font-size: 11.5px; color: var(--text-3); }
+.cx-pick .cx-chip.big { min-width: 48px; padding: 8px 10px; font-size: 16px; }
+.adjust summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--primary); }
+.adjust .chips { margin-top: 8px; }
+.pick-summary { padding: 10px 12px; border-radius: var(--radius); background: var(--surface-alt); border: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); line-height: 1.7; }
+.pick-summary strong { color: var(--text); }
+.quarter-pick { display: flex; flex-direction: column; gap: 8px; }
+.quarter-pick .later { align-self: flex-start; }
+.quarter-year { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.quarter-year > span { width: 42px; font-size: 12px; font-weight: 700; color: var(--text-3); }
+.group-title.pending { color: var(--warning); }
+.group-title.pending span { background: var(--warning-soft); }
+
 /* Painel lateral */
 .drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 40; }
 .drawer {

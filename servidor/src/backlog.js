@@ -8,8 +8,9 @@
 //   DELETE /v1/backlog/topicos/:id/voto
 //   PUT    /v1/backlog/config                   admin: { admins, times, categorias, capacidade }
 //
-// Estimativa (admin): PUT do tópico com { estimativa: { diasMin, diasMax, complexidade } }.
-// complexidade nula = classificação automática pela escala de complexidade.
+// Estimativa (admin): PUT do tópico com { estimativa: { semMin, semMax, complexidade } }.
+// Com semanas, a complexidade é automática (ou ajustada); só com complexidade, a
+// capacidade usa a faixa dela.
 //
 // Pessoas são identificadas pelo id do usuário no Kanboard.
 
@@ -118,7 +119,9 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
         autor: { id: t.autor_id, nome: t.autor_nome },
         editadoPor: t.editado_por,
         card: t.card_tarefa ? { projeto: t.card_projeto, tarefa: t.card_tarefa } : null,
-        estimativa: t.dias_min ? { diasMin: t.dias_min, diasMax: t.dias_max, complexidade: t.complexidade || null } : null,
+        estimativa: t.sem_min || t.complexidade
+          ? { semMin: t.sem_min ?? null, semMax: t.sem_max ?? null, complexidade: t.complexidade || null }
+          : null,
         criadoEm: t.criado_em,
         atualizadoEm: t.atualizado_em,
         votos: votosPor.get(t.id) ?? [],
@@ -202,31 +205,33 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
         novo.trimestre = body.trimestre ? trimestreValido(body.trimestre) : null;
         if (body.trimestre && !novo.trimestre) return erro(400, `Trimestre inválido (a partir de ${PRIMEIRO_ANO}).`);
       }
-      if (novo.status === "andamento" && !novo.trimestre) return erro(400, "Defina o trimestre antes de mover para em andamento.");
       if ("card" in body) {
         novo.card_projeto = inteiro(body.card?.projeto);
         novo.card_tarefa = inteiro(body.card?.tarefa);
       }
       if ("estimativa" in body) {
         if (body.estimativa === null) {
-          novo.dias_min = novo.dias_max = novo.complexidade = null;
+          novo.sem_min = novo.sem_max = novo.complexidade = null;
         } else {
-          const diasMin = num(body.estimativa?.diasMin, 0.5, 2000);
-          const diasMax = num(body.estimativa?.diasMax, 0.5, 2000);
-          if (!diasMin || !diasMax || diasMax < diasMin) return erro(400, "Estimativa inválida: o máximo precisa ser maior ou igual ao mínimo.");
-          const sigla = body.estimativa?.complexidade ? texto(body.estimativa.complexidade, 4).toUpperCase() : null;
+          const e = body.estimativa ?? {};
+          const temSemanas = e.semMin != null || e.semMax != null;
+          const semMin = temSemanas ? num(e.semMin, 0.1, 520) : null;
+          const semMax = temSemanas ? num(e.semMax, 0.1, 520) : null;
+          if (temSemanas && (!semMin || !semMax || semMax < semMin)) return erro(400, "Estimativa inválida: o máximo de semanas precisa ser maior ou igual ao mínimo.");
+          const sigla = e.complexidade ? texto(e.complexidade, 4).toUpperCase() : null;
+          if (!temSemanas && !sigla) return erro(400, "Estimativa sem semanas e sem complexidade.");
           if (sigla && !(await lerConfig(db)).complexidades.some((c) => c.sigla === sigla)) return erro(400, "Complexidade fora da escala.");
-          novo.dias_min = diasMin;
-          novo.dias_max = diasMax;
+          novo.sem_min = semMin;
+          novo.sem_max = semMax;
           novo.complexidade = sigla;
         }
       }
       const editou = ["titulo", "contexto", "categoriaId", "timeId"].some((k) => k in body);
       await db.prepare(
         `UPDATE backlog_topicos SET titulo = ?, contexto = ?, categoria_id = ?, time_id = ?, status = ?, trimestre = ?,
-           card_projeto = ?, card_tarefa = ?, dias_min = ?, dias_max = ?, complexidade = ?, editado_por = ?, atualizado_em = ? WHERE id = ?`,
+           card_projeto = ?, card_tarefa = ?, sem_min = ?, sem_max = ?, complexidade = ?, editado_por = ?, atualizado_em = ? WHERE id = ?`,
       ).bind(novo.titulo, novo.contexto, novo.categoria_id, novo.time_id, novo.status, novo.trimestre,
-        novo.card_projeto, novo.card_tarefa, novo.dias_min ?? null, novo.dias_max ?? null, novo.complexidade ?? null,
+        novo.card_projeto, novo.card_tarefa, novo.sem_min ?? null, novo.sem_max ?? null, novo.complexidade ?? null,
         editou && topico.autor_id !== user.id ? user.nome : topico.editado_por, now, id).run();
       return json(request, 200, { ok: true });
     }

@@ -50,19 +50,26 @@ export function trimestreAtual(agora = new Date()) {
 }
 
 // ── Complexidade e capacidade (TA Manutenção) ──────────────────────────────
-// Dias viram semanas (dias por semana configurável). A classe sai pelo ponto médio:
-// a primeira faixa cujo máximo cobre a média. Média entre duas faixas (lacuna) fica
-// na faixa maior, marcada com *.
+// Estimativa em semanas (mínimo e máximo). A classe sai pelo ponto médio: a primeira
+// faixa cujo máximo cobre a média. Média entre duas faixas (lacuna) fica na faixa
+// maior, marcada com *. Sem semanas, vale a faixa da complexidade escolhida.
+
+// Escala do PDF "TA Manutenção 2027", usada enquanto o serviço não devolve a configuração.
+export const CONFIG_PADRAO = {
+  semanasPorDev: 46,
+  complexidades: [
+    { sigla: 'P', min: 0, max: 2, erro: 10 }, { sigla: 'M', min: 4, max: 6, erro: 20 },
+    { sigla: 'G', min: 7, max: 10, erro: 30 }, { sigla: 'GG', min: 11, max: 14, erro: 40 },
+    { sigla: 'XGG', min: 15, max: 20, erro: 50 }, { sigla: 'G1', min: 21, max: 30, erro: 80 },
+  ],
+};
 
 export const CORES_COMPLEXIDADE = ['#d6e8f8', '#d9f2d4', '#fdf0c4', '#f9d4cf', '#e6dcf6', '#d3e3e6', '#ecd9c6', '#e2e2e2'];
 
 export const semanas = (v) => decimal(v);
 
-export function classificar(diasMin, diasMax, cfg) {
-  const porSemana = cfg?.diasPorSemana || 5;
+export function classificar(semMin, semMax, cfg) {
   const escala = [...(cfg?.complexidades ?? [])].sort((a, b) => a.max - b.max);
-  const semMin = diasMin / porSemana;
-  const semMax = diasMax / porSemana;
   const media = (semMin + semMax) / 2;
   let faixa = escala.find((c) => media <= c.max);
   const acima = !faixa;
@@ -81,12 +88,25 @@ export function classificar(diasMin, diasMax, cfg) {
   };
 }
 
-/** Estimativa do tópico com a classe final (ajuste manual do admin ou automática). */
+/**
+ * Estimativa do tópico. Com semanas: classe automática (ou ajustada pelo admin).
+ * Só com complexidade: semanas = faixa da complexidade (porFaixa).
+ */
 export function estimativaDe(t, cfg) {
-  if (!t.estimativa) return null;
-  const c = classificar(t.estimativa.diasMin, t.estimativa.diasMax, cfg);
-  const manual = t.estimativa.complexidade;
-  return { ...c, diasMin: t.estimativa.diasMin, diasMax: t.estimativa.diasMax, final: manual || c.sigla, manual: Boolean(manual && manual !== c.sigla) };
+  const e = t.estimativa;
+  if (!e) return null;
+  if (e.semMin != null && e.semMax != null) {
+    const c = classificar(e.semMin, e.semMax, cfg);
+    const manual = e.complexidade;
+    return { ...c, final: manual || c.sigla, manual: Boolean(manual && manual !== c.sigla), porFaixa: false };
+  }
+  const f = faixaDe(e.complexidade, cfg);
+  if (!f) return null;
+  return {
+    semMin: f.min, semMax: f.max, media: (f.min + f.max) / 2,
+    sigla: f.sigla, final: f.sigla, faixa: f,
+    marcada: false, lacuna: false, acima: false, variacao: 0, variacaoAlta: false, manual: false, porFaixa: true,
+  };
 }
 
 export const faixaDe = (sigla, cfg) => (cfg?.complexidades ?? []).find((c) => c.sigla === sigla) ?? null;

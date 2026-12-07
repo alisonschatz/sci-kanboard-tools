@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relatório do backlog técnico</title>
+  <link rel="icon" href="../assets/icons/icon32.png">
+  <link rel="stylesheet" href="relatorio.css">
+</head>
+<body>
+  <header class="toolbar no-print">
+    <div class="toolbar-in">
+      <strong>Relatório do backlog técnico</strong>
+      <label>Time <select id="fTime"><option value="">Todos os times</option></select></label>
+      <label>Ano <select id="fAno"></select></label>
+      <label>Trimestre <select id="fTri"><option value="">Ano inteiro</option></select></label>
+      <span class="grow"></span>
+      <button type="button" class="btn ghost" id="csv">Baixar planilha (CSV)</button>
+      <button type="button" class="btn" id="print">Imprimir ou salvar PDF</button>
+    </div>
+  </header>
+
+  <main class="sheet" id="sheet" aria-live="polite">
+    <p class="loading">Carregando o relatório…</p>
+  </main>
+
+  <script src="../shared/messages.js"></script>
+  <script type="module" src="relatorio.js"></script>
+</body>
+</html>
