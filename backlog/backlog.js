@@ -434,6 +434,7 @@ function openDrawer({ title, lead = '', body, foot, mount, size = '' }) {
   $('drawerBody').innerHTML = body;
   $('drawerBody').scrollTop = 0;
   $('drawerFoot').innerHTML = foot;
+  $('drawerFoot').querySelector('.btn-primary')?.setAttribute('title', 'Ctrl+Enter');
   $('drawer').className = `drawer${size ? ` ${size}` : ''}`;
   $('drawer').hidden = false;
   $('drawerBackdrop').hidden = false;
@@ -1470,6 +1471,12 @@ function bind() {
     if (document.querySelector('.swal2-container') || e.defaultPrevented || listaAberta) return;
     if (e.key === 'Escape' && openMenu) return closeMenu(true);
     if (e.key === 'Escape' && drawerOpen()) return requestClose();
+    // Ctrl+Enter (ou Cmd+Enter) salva o painel aberto, mesmo de dentro de um campo de texto.
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && drawerOpen()) {
+      const principal = $('drawerFoot').querySelector('.btn-primary:not(:disabled)');
+      if (principal) { e.preventDefault(); principal.click(); }
+      return;
+    }
   });
   $('drawer').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {

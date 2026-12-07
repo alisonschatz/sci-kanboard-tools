@@ -14,6 +14,7 @@ import { SETTINGS_KEY, getSettings } from "./monitor/config.js";
 import { normalizeSettings } from "../shared/settings.js";
 import { getCreds } from "./monitor/api.js";
 import { addPausesFromService } from "./monitor/index.js";
+import { marcarVersaoRecusada } from "./versao.js";
 
 const Message = globalThis.SKTMessage;
 
@@ -64,6 +65,7 @@ async function call(method, path, { body, key } = {}) {
       headers: {
         ...(body ? { "Content-Type": "application/json" } : {}),
         ...(key ? { Authorization: `Bearer ${key}` } : {}),
+        "X-Extensao-Versao": chrome.runtime.getManifest().version,
       },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -72,6 +74,10 @@ async function call(method, path, { body, key } = {}) {
     throw new Error(e?.name === "TimeoutError" ? "O serviço da equipe não respondeu." : "Sem conexão com o serviço da equipe.");
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 426 && data.codigo === "versao-antiga") {
+    await marcarVersaoRecusada(data.minima);
+    throw Object.assign(new Error(data.erro || "Esta versão da extensão não é mais aceita."), { status: 426, code: "versao-antiga" });
+  }
   if (!res.ok || data.ok === false) {
     throw Object.assign(new Error(data.erro || `O serviço respondeu com erro ${res.status}.`), { status: res.status });
   }

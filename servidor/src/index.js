@@ -43,7 +43,7 @@ function corsHeaders(request) {
   return {
     ...(allowed ? { "Access-Control-Allow-Origin": allowed, Vary: "Origin" } : {}),
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Extensao-Versao",
     "Access-Control-Max-Age": "86400",
   };
 }
@@ -66,21 +66,58 @@ async function readBody(request, max = MAX_CORPO) {
   }
 }
 
+// ── Versão da extensão ───────────────────────────────────────────────────
+
+/** "5.3.0" do cabeçalho da extensão, ou null. */
+const versaoDe = (request) => {
+  const v = (request.headers.get("X-Extensao-Versao") || "").trim();
+  return /^\d+(\.\d+){0,3}$/.test(v) ? v : null;
+};
+
+/** Compara versões "5.10.0" e "5.9.2" número a número. */
+function compararVersao(a, b) {
+  const pa = String(a).split(".").map(Number);
+  const pb = String(b).split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+const versaoMinima = (env) => (/^\d+(\.\d+){0,3}$/.test(env.EXTENSAO_VERSAO_MINIMA || "") ? env.EXTENSAO_VERSAO_MINIMA : null);
+
+/** Recusa extensões abaixo da versão mínima (sem o cabeçalho = anterior à 5.3). */
+function versaoRecusada(request, env) {
+  const minima = versaoMinima(env);
+  if (!minima) return null;
+  const versao = versaoDe(request);
+  if (versao && compararVersao(versao, minima) >= 0) return null;
+  return json(request, 426, {
+    ok: false,
+    codigo: "versao-antiga",
+    minima,
+    erro: `Esta versão da extensão${versao ? ` (${versao})` : ""} não é mais aceita. Atualize para a ${minima} ou mais nova.`,
+  });
+}
+
 async function authUser(request, env) {
   const header = request.headers.get("Authorization") || "";
   const key = /^Bearer\s+(\S+)$/i.exec(header)?.[1];
   if (!key) return null;
   const hash = await sha256(key);
   const row = await env.DB.prepare(
-    "SELECT u.*, c.usada_em AS chave_usada_em FROM chaves c JOIN usuarios u ON u.id = c.usuario_id WHERE c.hash = ?",
+    "SELECT u.*, c.usada_em AS chave_usada_em, c.versao AS chave_versao FROM chaves c JOIN usuarios u ON u.id = c.usuario_id WHERE c.hash = ?",
   ).bind(hash).first();
   if (!row) return null;
-  // "Usada em" só precisa de precisão de horas: grava no máximo a cada 30 minutos.
+  // "Usada em" só precisa de precisão de horas: grava no máximo a cada 30 minutos,
+  // ou na hora em que a extensão do aparelho muda de versão.
   const agora = Date.now();
-  if (!row.chave_usada_em || agora - row.chave_usada_em > 30 * 60 * 1000) {
-    await env.DB.prepare("UPDATE chaves SET usada_em = ? WHERE hash = ?").bind(agora, hash).run();
+  const versao = versaoDe(request);
+  if (!row.chave_usada_em || agora - row.chave_usada_em > 30 * 60 * 1000 || (versao && versao !== row.chave_versao)) {
+    await env.DB.prepare("UPDATE chaves SET usada_em = ?, versao = COALESCE(?, versao) WHERE hash = ?").bind(agora, versao, hash).run();
   }
-  const { chave_usada_em: _, ...user } = row;
+  const { chave_usada_em: _u, chave_versao: _v, ...user } = row;
   return { ...user, chave_hash: hash };
 }
 
@@ -173,6 +210,14 @@ async function route(request, env) {
 
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request) });
 
+  // Versão mínima exigida e a mais nova em uso (sem autenticação).
+  if (path === "/v1/versao" && request.method === "GET") {
+    const { results = [] } = await env.DB.prepare("SELECT DISTINCT versao FROM chaves WHERE versao IS NOT NULL AND usada_em > ?")
+      .bind(now - 30 * DIA).all();
+    const maisRecente = results.map((r) => r.versao).sort(compararVersao).at(-1) ?? null;
+    return json(request, 200, { ok: true, minima: versaoMinima(env), maisRecente });
+  }
+
   if (path === "/v1/saude" && request.method === "GET") {
     return json(request, 200, { ok: true, versao: VERSION, kanboard: env.KANBOARD_URL, hora: new Date(now).toISOString() });
   }
@@ -205,6 +250,9 @@ async function route(request, env) {
     for (const [k, v] of Object.entries(cache)) res.headers.set(k, v);
     return res;
   }
+
+  const recusada = versaoRecusada(request, env);
+  if (recusada) return recusada;
 
   if (path === "/v1/cadastro" && request.method === "POST") {
     const body = await readBody(request);

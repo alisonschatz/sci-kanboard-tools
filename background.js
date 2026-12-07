@@ -5,6 +5,7 @@
  *  - Monitor de cronômetro: avisos e pausa fora do expediente
  *  - Serviço da equipe (Cloudflare): pausa com o navegador fechado
  *  - Backlog de manutenção técnica
+ *  - Controle de versão: aviso de versão nova e versão mínima exigida
  */
 
 import "./shared/messages.js";
@@ -16,6 +17,7 @@ import { registerKeepAlive, scheduleKeepAlive } from "./service/keepalive.js";
 import { registerCaptchaSolver } from "./service/captcha-solver.js";
 import { registerCloud, scheduleCloud } from "./service/cloud.js";
 import { registerBacklog } from "./service/backlog.js";
+import { registerVersao, scheduleVersao, aposAtualizar } from "./service/versao.js";
 
 const Message = globalThis.SKTMessage;
 
@@ -26,6 +28,7 @@ registerKeepAlive();
 registerCaptchaSolver();
 registerCloud();
 registerBacklog();
+registerVersao();
 
 async function boot({ firstRun = false } = {}) {
   scheduleSnippetSync();
@@ -33,11 +36,13 @@ async function boot({ firstRun = false } = {}) {
   await scheduleMonitor();
   await scheduleKeepAlive();
   await scheduleCloud();
+  await scheduleVersao();
   if (firstRun) await syncSnippets();
   check({ force: true }).catch(console.error);
 }
 
 chrome.runtime.onInstalled.addListener((details) => {
+  if (details.reason === "update") aposAtualizar().catch(console.error);
   boot({ firstRun: true });
   if (details.reason === "install") chrome.runtime.openOptionsPage();
 });

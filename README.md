@@ -21,6 +21,19 @@ em [Chrome Web Store › Pacote › Enviar novo pacote][loja].
 Mudou a regra de pausa em `shared/core/`? Ela vale no serviço e na
 extensão: suba também uma versão nova.
 
+### Versão nova e versão mínima
+
+A extensão confere a versão a cada 6 horas e avisa no topo das páginas
+quando há uma mais nova, com o botão **Atualizar agora**. No Chrome, a
+versão vem da loja; no Firefox, quem usa a pasta local vê o aviso para
+trocar a pasta.
+
+Para obrigar todos a atualizar (mudança que quebra versões antigas),
+preencha `EXTENSAO_VERSAO_MINIMA` no `servidor/wrangler.toml` com a
+versão exigida e dê push. Quem estiver abaixo dela vê
+**Atualização necessária** e o serviço recusa os pedidos dessa versão.
+Publique a versão nova na loja antes de subir a mínima.
+
 ## Rodar localmente
 
 - **Chrome/Edge:** `chrome://extensions` › Modo do desenvolvedor ›

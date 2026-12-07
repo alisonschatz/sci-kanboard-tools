@@ -29,6 +29,8 @@ globalThis.SKTMessage = {
   backlogApi: "backlog:api",
   backlogKanboard: "backlog:kanboard",
   backlogOpen: "backlog:open",
+  versaoEstado: "versao:estado",
+  versaoAtualizar: "versao:atualizar",
   monitorReport: "monitor:report",
   monitorTestNotify: "monitor:testNotify",
   captchaFrame: "captcha:frame",
