@@ -250,15 +250,15 @@ export function evaluate({ cards, myName, workTime, cfg }) {
       alerts.push({
         key: `idle:${card.ref}`,
         ref: card.ref,
-        title: "Cronômetro parado",
-        message: `${label} está em ${card.columnName} sem cronômetro rodando.`,
+        title: "Apontamento parado",
+        message: `${label} está em ${card.columnName} sem apontamento.`,
       });
     }
     if (card.columnKind === "paused" && openMine.length > 0) {
       alerts.push({
         key: `running-paused:${card.ref}`,
         ref: card.ref,
-        title: "Card pausado com cronômetro rodando",
+        title: "Card pausado com apontamento correndo",
         message: `${label} está em ${card.columnName} e "${openMine[0].subtaskTitle}" continua contando tempo.`,
       });
     }

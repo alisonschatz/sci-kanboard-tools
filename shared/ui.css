@@ -12,7 +12,7 @@
   --border-strong: #d5dbe6;
   --text: #1f2a44;
   --text-2: #475572;
-  --text-3: #7b88a3;
+  --text-3: #5d6a85; /* 4,5:1 sobre o fundo claro */
   --success: #2e7d32;
   --success-soft: #e8f5e9;
   --warning: #b45309;
@@ -31,6 +31,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 body {
   margin: 0;

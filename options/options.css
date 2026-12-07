@@ -1,6 +1,6 @@
-body { padding-bottom: 96px; }
+body { padding-bottom: 48px; }
 
-.topbar { background: var(--surface); border-bottom: 1px solid var(--border); }
+.topbar { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--border); }
 .topbar-inner {
   display: flex;
   align-items: center;
@@ -23,7 +23,7 @@ body { padding-bottom: 96px; }
   padding: 24px;
 }
 
-.nav { position: sticky; top: 24px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
+.nav { position: sticky; top: 96px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
 .nav a {
   padding: 8px 12px;
   border-radius: var(--radius);
@@ -35,7 +35,17 @@ body { padding-bottom: 96px; }
 .nav a:hover { background: #eaeef5; color: var(--text); }
 .nav a.active { background: var(--primary-soft); color: var(--primary); }
 .nav a { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.nav a.pending::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); flex-shrink: 0; }
+.nav a.pending::after, .nav a.done::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--warning); flex-shrink: 0; }
+.nav a.done::after { background: var(--success); }
+.nav-hint { margin: 14px 12px 0; font-size: 12px; line-height: 1.45; color: var(--text-3); }
+
+/* Estado do salvamento automático, no topo */
+.save-state { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--text-3); max-width: 420px; }
+.save-state span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.save-state.ok { color: var(--success); }
+.save-state.saving { color: var(--text-2); }
+.save-state.warn { background: var(--warning-soft); color: var(--warning); }
+.save-state .spinner { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
 
 .content { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 
@@ -45,7 +55,7 @@ body { padding-bottom: 96px; }
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  scroll-margin-top: 24px;
+  scroll-margin-top: 96px;
 }
 .card-head { margin-bottom: 18px; }
 .card-head h2 { font-size: 15.5px; font-weight: 700; }

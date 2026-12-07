@@ -39,7 +39,7 @@ function makeSecretField(inputId, defaultPlaceholder) {
   note.className = 'secret-note';
   note.hidden = true;
   note.innerHTML = `
-    <span>O valor salvo será removido ao salvar as configurações.</span>
+    <span>Removendo o valor salvo…</span>
     <button type="button" class="secret-action" data-act="undo">Desfazer</button>`;
   const keep = document.createElement('button');
   keep.type = 'button';
@@ -71,7 +71,12 @@ function makeSecretField(inputId, defaultPlaceholder) {
     changed();
     input.focus();
   });
-  chip.querySelector('[data-act="remove"]').addEventListener('click', () => {
+  chip.querySelector('[data-act="remove"]').addEventListener('click', async () => {
+    const ok = await Dialog.fire({
+      title: 'Remover o valor salvo?', text: 'Ele sai desta extensão. Para voltar a usar, é preciso informar de novo.',
+      icon: 'warning', showCancelButton: true, confirmButtonText: 'Remover', cancelButtonText: 'Cancelar',
+    });
+    if (!ok.isConfirmed) return;
     removal = true;
     editing = false;
     input.value = '';
@@ -107,7 +112,8 @@ function makeSecretField(inputId, defaultPlaceholder) {
 init();
 
 async function init() {
-  $('version').textContent = `Versão ${chrome.runtime.getManifest().version}`;
+  $('version').textContent = `Configurações · versão ${chrome.runtime.getManifest().version}`;
+  setSaveState('ok', 'Tudo salvo');
   buildDays();
   secrets.kbToken = makeSecretField('kbToken', 'Cole o token aqui');
   secrets.intranetPass = makeSecretField('intranetPass', 'Digite a senha da Intranet');
@@ -217,6 +223,7 @@ function renderChecklist() {
   document.querySelectorAll('.nav a').forEach((a) => {
     const step = SETUP_STEPS.find((s) => `#${s.anchor}` === a.getAttribute('href'));
     a.classList.toggle('pending', !!step && !step.done());
+    a.classList.toggle('done', !!step && step.done());
   });
   const hasAccount = !!$('kbUser').value.trim() && !!secrets.kbToken.resolve().value;
   $('loadSprints').disabled = !hasAccount;
@@ -332,6 +339,7 @@ async function load() {
   secrets.intranetPass.setSaved(await SKTCrypto.decryptText(intranet.pass || ''));
 
   saved = snapshot();
+  savedData = dataSnapshot();
   updateDependentState();
   updateAlertsState();
   updateSignature();
@@ -359,8 +367,41 @@ function snapshot() {
 
 const isDirty = () => saved !== snapshot();
 
+// ── Salvamento automático ────────────────────────────────────────────────
+// Cada alteração válida é salva sozinha em instantes. Campos de conta e senha
+// são salvos ao sair do campo, para não recarregar a tela no meio da digitação.
+
+let autosaveTimer = null;
+let saving = false;
+let savedData = null; // dados efetivos já salvos (sem o estado visual dos campos de segredo)
+
+function dataSnapshot() {
+  const values = JSON.parse(snapshot());
+  delete values.secrets;
+  values.kbToken = secrets.kbToken?.resolve();
+  values.intranetPass = secrets.intranetPass?.resolve();
+  return JSON.stringify(values);
+}
+
+function setSaveState(kind, text) {
+  const el = $('saveState');
+  if (!el) return;
+  el.className = `save-state ${kind}`;
+  el.innerHTML = `${kind === 'saving' ? '<span class="spinner" aria-hidden="true"></span>' : kind === 'ok' ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>' : kind === 'warn' ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>' : ''}<span>${escapeHtml(text)}</span>`;
+}
+
+function scheduleAutosave(delay = 700) {
+  clearTimeout(autosaveTimer);
+  if (dataSnapshot() === savedData) {
+    if (!saving) setSaveState('ok', 'Tudo salvo');
+    return;
+  }
+  setSaveState('pending', 'Alterações a salvar…');
+  autosaveTimer = setTimeout(() => save({ auto: true }), delay);
+}
+
 function updateSavebar() {
-  $('savebar').hidden = !isDirty();
+  scheduleAutosave();
 }
 
 function updateDependentState() {
@@ -382,11 +423,6 @@ function updateSignature() {
 function bindEvents() {
   document.querySelector('.content').addEventListener('input', onChange);
   document.querySelector('.content').addEventListener('change', onChange);
-  $('save').addEventListener('click', save);
-  $('discard').addEventListener('click', async () => {
-    await load();
-    Toast.fire({ icon: 'info', title: 'Alterações descartadas' });
-  });
   $('testKb').addEventListener('click', testConnection);
   $('cloudDelete').addEventListener('click', cloudDelete);
   $('testIntranet').addEventListener('click', testIntranet);
@@ -398,7 +434,7 @@ function bindEvents() {
   chrome.permissions?.onRemoved?.addListener(renderPermissions);
   chrome.permissions?.onAdded?.addListener(renderPermissions);
   window.addEventListener('beforeunload', (e) => {
-    if (isDirty() || libraryApi.isDirty()) e.preventDefault();
+    if (dataSnapshot() !== savedData || libraryApi.isDirty()) { save({ auto: true }); e.preventDefault(); }
   });
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -411,15 +447,22 @@ function bindEvents() {
 
 function onChange(e) {
   if (e.target.closest?.('#library')) return;
+  // Conta, token e senha: salva ao sair do campo.
+  const onBlurOnly = ['kbUser', 'kbToken', 'intranetUser', 'intranetPass'].includes(e.target.id);
+  if (onBlurOnly && e.type === 'input') {
+    if (['kbUser', 'kbToken'].includes(e.target.id)) setConnection('', 'Salva ao sair do campo.');
+    setSaveState('pending', 'Salva ao sair do campo');
+    renderChecklist();
+    return;
+  }
   if (['userName', 'userRole', 'userSector'].includes(e.target.id)) {
     updateSignature();
     libraryApi.refreshPreview();
   }
   if (e.target.id === 'monitorEnabled') updateDependentState();
   if (e.target.id === 'alertsEnabled') updateAlertsState();
-  if (['kbUser', 'kbToken'].includes(e.target.id)) setConnection('', 'Salve e teste a conexão para confirmar.');
   renderChecklist();
-  updateSavebar();
+  scheduleAutosave(onBlurOnly ? 0 : 700);
 }
 
 function setupNav() {
@@ -450,9 +493,13 @@ function validate() {
   return problems;
 }
 
-async function save() {
+async function save({ auto = false } = {}) {
+  clearTimeout(autosaveTimer);
+  if (saving) { autosaveTimer = setTimeout(() => save({ auto }), 300); return; }
   const problems = validate();
   if (problems.length) {
+    setSaveState('warn', problems[0]);
+    if (auto) return;
     await Dialog.fire({
       icon: 'warning',
       title: 'Revise as configurações',
@@ -501,14 +548,28 @@ async function save() {
   const credsChanged = user !== (prevCreds?.user || '') || token !== prevToken;
   if (user && token) local.kbCreds = { user, token: await SKTCrypto.encryptText(token) };
 
-  await chrome.storage.local.set(local);
-  if (!user || !token) await chrome.storage.local.remove('kbCreds');
-  if (JSON.stringify(nextSettings) !== JSON.stringify(settings)) {
-    await chrome.storage.sync.set({ [SETTINGS_KEY]: nextSettings });
+  saving = true;
+  setSaveState('saving', 'Salvando…');
+  const secretsChanged = secrets.kbToken.resolve().removed || secrets.intranetPass.resolve().removed
+    || JSON.parse(secrets.kbToken.snapshot()).v || JSON.parse(secrets.intranetPass.snapshot()).v;
+  try {
+    await chrome.storage.local.set(local);
+    if (!user || !token) await chrome.storage.local.remove('kbCreds');
+    if (JSON.stringify(nextSettings) !== JSON.stringify(settings)) {
+      await chrome.storage.sync.set({ [SETTINGS_KEY]: nextSettings });
+    }
+    settings = nextSettings;
+  } catch (e) {
+    saving = false;
+    setSaveState('warn', 'Não foi possível salvar. Tente de novo.');
+    return;
   }
-
-  await load();
-  Toast.fire({ icon: 'success', title: 'Configurações salvas' });
+  saving = false;
+  // Só recarrega os campos quando um segredo mudou (o campo volta a mostrar "••••").
+  if (secretsChanged || credsChanged) await load();
+  else { saved = snapshot(); savedData = dataSnapshot(); }
+  setSaveState('ok', 'Tudo salvo');
+  if (!auto) Toast.fire({ icon: 'success', title: 'Configurações salvas' });
   if (credsChanged && user && token) testConnection();
 }
 

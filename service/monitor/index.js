@@ -119,9 +119,11 @@ async function addMyPaused(items) {
  * O Firefox não mostra botões; lá a mesma ação fica no menu da extensão.
  */
 function notify(id, title, message, ref, { snoozable = true, action } = {}) {
-  const button = action === "start-work"
+  const extra = action === "start-work"
     ? { title: "Iniciar expediente agora", act: "start-work" }
-    : snoozable ? { title: `Silenciar avisos por ${SNOOZE_MINUTES} min`, act: "snooze" } : null;
+    : snoozable ? { title: `Silenciar ${SNOOZE_MINUTES === 60 ? "1 hora" : `${SNOOZE_MINUTES} min`}`, act: "snooze" } : null;
+  // Com card: "Abrir o card" primeiro; depois a ação do aviso.
+  const buttons = [ref ? { title: "Abrir o card", act: "open" } : null, extra].filter(Boolean);
   chrome.notifications.create(id, globalThis.SKTPlatform.notificationOptions({
     type: "basic",
     iconUrl: ICON,
@@ -130,9 +132,9 @@ function notify(id, title, message, ref, { snoozable = true, action } = {}) {
     priority: 2,
     requireInteraction: true,
     contextMessage: ref ? "Clique para abrir o card" : "SCI Kanboard Tools",
-    buttons: button ? [{ title: button.title }] : undefined,
+    buttons: buttons.length ? buttons.map((b) => ({ title: b.title })) : undefined,
   }));
-  chrome.storage.session.set({ [`notif:${id}`]: ref ?? "", [`notifAct:${id}`]: button?.act ?? "" });
+  chrome.storage.session.set({ [`notif:${id}`]: ref ?? "", [`notifAct:${id}`]: buttons.map((b) => b.act).join(",") });
 }
 
 /** Evita repetir o mesmo aviso antes do intervalo configurado. */
@@ -303,7 +305,7 @@ async function runCheck(status, report, force) {
     const { [STATUS_KEY]: prev } = await chrome.storage.local.get(STATUS_KEY);
     status.cards = prev?.cards ?? [];
     status.me = prev?.me;
-    report.skipped = "fora do expediente, sem cronômetro aberto";
+    report.skipped = "fora do expediente, sem apontamento aberto";
     await saveCache(cache);
     return;
   }
@@ -721,7 +723,7 @@ async function pauseTargets(creds, me, targets, comment = PAUSE_COMMENT) {
     noted.add(item.taskId);
     await notePause(creds, item.taskId, me.id, comment);
   }
-  const error = okIds.size ? "" : pageError || apiError || "O Kanboard não pausou o cronômetro.";
+  const error = okIds.size ? "" : pageError || apiError || "O Kanboard não pausou o apontamento.";
   return { okIds, error };
 }
 
@@ -750,7 +752,7 @@ async function pauseOffHours({ cfg, creds, me, toPause, cache, status, report })
     } else if (cfg.alertsEnabled && await shouldNotify(`offhours:${item.ref}`, cfg)) {
       notify(
         `offhours:${item.ref}`,
-        "Cronômetro rodando fora do expediente",
+        "Apontamento correndo fora do expediente",
         `${label} continua contando tempo.`,
         item.ref,
         { snoozable: false, action: "start-work" },
@@ -781,8 +783,8 @@ async function pauseOffHours({ cfg, creds, me, toPause, cache, status, report })
     await chrome.storage.local.set({ [PAUSED_KEY]: [...before, ...paused] });
     if (cfg.alertsEnabled) notify(
       `paused:${Date.now()}`,
-      paused.length === 1 ? "Cronômetro pausado fora do expediente" : "Cronômetros pausados fora do expediente",
-      `${paused.map((item) => item.title).join("\n")}\n“Iniciar expediente”, no menu da extensão, libera os cronômetros.`,
+      paused.length === 1 ? "Apontamento pausado fora do expediente" : "Apontamentos pausados fora do expediente",
+      `${paused.map((item) => item.title).join("\n")}\n“Iniciar expediente”, no menu da extensão, libera os apontamentos.`,
       paused[0].ref,
       { snoozable: false, action: "start-work" },
     );
@@ -1029,7 +1031,7 @@ export async function addPausesFromService(items, at) {
     const titles = [...new Set(list.map((item) => `#${item.taskId} ${item.title}`.trim()))];
     notify(
       `cloud:${at}`,
-      titles.length === 1 ? "Cronômetro pausado no fim do expediente" : "Cronômetros pausados no fim do expediente",
+      titles.length === 1 ? "Apontamento pausado no fim do expediente" : "Apontamentos pausados no fim do expediente",
       `${titles.join("\n")}\nPausado às ${hhmm(at)} pelo serviço da equipe.`,
       list[0].ref,
       { snoozable: false },
@@ -1046,7 +1048,7 @@ async function resumeReminder(cfg) {
   await chrome.storage.local.set({ [PAUSED_KEY]: [] });
   notify(
     `resume:${Date.now()}`,
-    list.length === 1 ? "Cronômetro pausado no intervalo" : "Cronômetros pausados no intervalo",
+    list.length === 1 ? "Apontamento pausado no intervalo" : "Apontamentos pausados no intervalo",
     `Continuam parados:\n${list.map((p) => p.title).join("\n")}`,
     list[0].ref,
     { snoozable: false },
@@ -1125,10 +1127,16 @@ export function registerMonitor() {
     chrome.notifications.clear(id);
   });
 
-  chrome.notifications.onButtonClicked.addListener(async (id) => {
+  chrome.notifications.onButtonClicked.addListener(async (id, index) => {
     const actKey = `notifAct:${id}`;
-    const { [actKey]: act } = await chrome.storage.session.get(actKey);
+    const refKey = `notif:${id}`;
+    const { [actKey]: acts = "", [refKey]: ref } = await chrome.storage.session.get([actKey, refKey]);
+    const act = String(acts).split(",")[index] || "snooze";
     chrome.notifications.clear(id);
+    if (act === "open") {
+      chrome.tabs.create({ url: cardUrl(ref) });
+      return;
+    }
     if (act === "start-work") {
       await startWork();
       return;
@@ -1198,7 +1206,7 @@ export function registerMonitor() {
         notify(
           "test",
           "As notificações estão funcionando",
-          "É assim que você será avisado sobre o cronômetro dos seus cards.",
+          "É assim que você será avisado sobre o apontamento dos seus cards.",
           "",
           { snoozable: false },
         );

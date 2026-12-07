@@ -56,11 +56,18 @@
     const btn = document.createElement('button');
     btn.id = FAB_ID;
     btn.type = 'button';
-    btn.setAttribute('data-tip', 'Abrir uma nova Solicitação SCI na Intranet');
-    btn.setAttribute('aria-label', 'Abrir uma nova Solicitação SCI na Intranet');
-    btn.innerHTML = `${ICON_PLUS}<span>Nova Solicitação SCI</span>`;
+    btn.setAttribute('aria-label', 'Nova solicitação');
+    btn.title = 'Abre o formulário da Solicitação SCI. Ao enviar, fica registrada na Intranet.';
+    btn.innerHTML = `${ICON_PLUS}<span>Nova solicitação</span>`;
     btn.addEventListener('click', () => openModal());
     document.body.appendChild(btn);
+    // Ao rolar, recolhe para o ícone e volta quando a página para.
+    let t = null;
+    window.addEventListener('scroll', () => {
+      btn.classList.add('compact');
+      clearTimeout(t);
+      t = setTimeout(() => btn.classList.remove('compact'), 700);
+    }, { passive: true });
   }
 
   chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
@@ -331,15 +338,21 @@
     } catch (e) {
       return;
     }
-    if (!notice?.title || !Dialog) return;
-    Dialog.fire({
-      toast: true,
-      position: 'bottom-end',
-      icon: 'success',
-      title: notice.title,
-      showConfirmButton: false,
-      timer: 6000
-    });
+    if (!notice?.title || !document.body) return;
+    // Aviso no canto: o que aconteceu, em uma linha. Some em 8 s (pausa com o mouse em cima).
+    const el = document.createElement('div');
+    el.id = 'skt-notice';
+    el.setAttribute('role', 'status');
+    el.innerHTML = `<span class="skt-notice-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+      <span class="skt-notice-text"><strong></strong><span>Registrada na Intranet com o mesmo título.</span></span>
+      <button type="button" class="skt-notice-close" aria-label="Fechar aviso">${ICON_CLOSE}</button>`;
+    el.querySelector('strong').textContent = notice.title;
+    const close = () => el.remove();
+    el.querySelector('button').addEventListener('click', close);
+    let timer = setTimeout(close, 8000);
+    el.addEventListener('mouseenter', () => clearTimeout(timer));
+    el.addEventListener('mouseleave', () => { timer = setTimeout(close, 3000); });
+    document.body.appendChild(el);
   }
 
   async function requestClose(shadow) {

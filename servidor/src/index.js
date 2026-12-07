@@ -463,7 +463,7 @@ export async function runSchedule(env, now = Date.now()) {
         `UPDATE usuarios SET pendente = ?, tentativas = ?, ultimo_erro = ?,
            ultima_pausa = COALESCE(?, ultima_pausa) WHERE id = ?`,
       ).bind(done || desistir ? 0 : 1, tentativas,
-        done ? null : `${result.falhas} cronômetro(s) não pausaram.`,
+        done ? null : `${result.falhas} apontamento(s) não pausaram.`,
         okItens.length ? JSON.stringify({ at: now, itens: okItens }) : null, row.id).run();
       report.pausados += okItens.length;
     } catch (e) {

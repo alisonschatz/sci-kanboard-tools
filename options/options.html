@@ -15,9 +15,9 @@
       <img src="../assets/icons/sci-logo.png" alt="" class="logo">
       <div>
         <h1>SCI Kanboard Tools</h1>
-        <p>Configurações</p>
+        <p id="version">Configurações</p>
       </div>
-      <span class="version" id="version"></span>
+      <span class="save-state" id="saveState" role="status" aria-live="polite"></span>
     </div>
   </header>
 
@@ -26,8 +26,9 @@
       <a href="#kanboard">Conta do Kanboard</a>
       <a href="#perfil">Perfil</a>
       <a href="#solicitacao">Solicitações SCI</a>
-      <a href="#cronometro">Acompanhamento</a>
+      <a href="#cronometro">Controle de horas</a>
       <a href="#modelos">Modelos de texto</a>
+      <p class="nav-hint">A bolinha laranja marca o que ainda falta para tudo funcionar. As alterações são salvas sozinhas.</p>
     </nav>
 
     <main class="content">
@@ -161,10 +162,10 @@
       <section class="card" id="cronometro">
         <div class="card-head with-switch">
           <div>
-            <h2>Acompanhamento</h2>
-            <p>Avisa sobre cronômetros parados e pausa os que ficam rodando fora do expediente.</p>
+            <h2>Controle de horas</h2>
+            <p>Avisa sobre apontamentos parados e pausa os que ficam correndo fora do expediente.</p>
           </div>
-          <label class="switch" title="Ligar ou desligar o acompanhamento">
+          <label class="switch" title="Ligar ou desligar o controle de horas">
             <input type="checkbox" id="monitorEnabled"><span class="track"></span>
           </label>
         </div>
@@ -172,7 +173,7 @@
         <div id="monitorOptions">
           <h3>Expediente</h3>
           <div class="schedule">
-            <p class="help">Seus horários de trabalho. Fora deles, os cronômetros são pausados.</p>
+            <p class="help">Seus horários de trabalho. Fora deles, os apontamentos são pausados.</p>
             <div class="schedule-row">
               <span class="label">Manhã</span>
               <input id="s1" class="input" type="time"> <span class="help">até</span> <input id="e1" class="input" type="time">
@@ -203,7 +204,7 @@
           <div class="option">
             <div>
               <span class="label">Avisar por notificação</span>
-              <p class="help">Cronômetro parado em card em andamento, card pausado contando tempo ou expediente sem cronômetro.</p>
+              <p class="help">Apontamento parado em card em andamento, card pausado contando tempo ou expediente sem apontamento.</p>
               <span class="inline-setting" id="renotifyWrap">Repetir o mesmo aviso a cada
                 <select id="renotify" class="input">
                   <option value="5">5 minutos</option>
@@ -228,7 +229,7 @@
           <div class="option">
             <div>
               <span class="label">Iniciar o expediente com o primeiro card fora do horário</span>
-              <p class="help">O cronômetro iniciado fora do horário não é pausado até o fim do próximo período. Cronômetro esquecido continua sendo pausado.</p>
+              <p class="help">O apontamento iniciado fora do horário não é pausado até o fim do próximo período. Apontamento esquecido continua sendo pausado.</p>
             </div>
             <label class="switch"><input type="checkbox" id="autoStartOnTimer"><span class="track"></span></label>
           </div>
@@ -353,16 +354,6 @@
       </section>
 
     </main>
-  </div>
-
-  <div class="savebar" id="savebar" hidden>
-    <div class="savebar-inner">
-      <span>Você tem alterações não salvas.</span>
-      <div class="savebar-actions">
-        <button type="button" class="btn btn-ghost" id="discard">Descartar</button>
-        <button type="button" class="btn btn-primary" id="save">Salvar alterações</button>
-      </div>
-    </div>
   </div>
 
   <script src="../shared/vendor/sweetalert2.min.js"></script>
