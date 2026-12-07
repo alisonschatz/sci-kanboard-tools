@@ -15,17 +15,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # Monta o site e o .zip da extensão e envia como artefato do Pages.
+  montar:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Baixar o repositório
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Preparar o Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -50,10 +48,18 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Enviar os arquivos
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: _site
 
+  # Publica em um job separado, depois que o artefato já está disponível.
+  publicar:
+    needs: montar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Publicar
         id: deployment
         uses: actions/deploy-pages@v4
