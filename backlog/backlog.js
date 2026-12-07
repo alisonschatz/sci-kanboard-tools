@@ -290,8 +290,12 @@ function topicHtml(t, sc, { semTrimestre = false } = {}) {
   const tags = [
     cat ? `<span class="tag tag-color" style="${corVars(cat.cor)}">${esc(cat.nome)}</span>` : '',
     time && !state.team ? `<span class="tag tag-color" style="${corVars(time.cor)}">${esc(time.nome)}</span>` : '',
-    t.trimestre && !semTrimestre ? `<span class="tag tag-quarter">${nomeTrimestre(t.trimestre)}</span>` : '',
-    cxTag(t),
+    t.trimestre && !semTrimestre
+      ? (me.admin && t.status === 'andamento'
+        ? `<button type="button" class="tag tag-quarter tag-btn" data-act="quarter" data-id="${t.id}" title="Mudar o trimestre">${nomeTrimestre(t.trimestre)}</button>`
+        : `<span class="tag tag-quarter">${nomeTrimestre(t.trimestre)}</span>`)
+      : '',
+    cxTag(t, me.admin && t.status !== 'descartado'),
     t.card ? `<button type="button" class="tag tag-card" data-act="card-open" data-id="${t.id}" title="Abrir no Kanboard">Card #${t.card.tarefa} ${icons.external}</button>` : '',
   ].join('');
 
@@ -306,7 +310,6 @@ function topicHtml(t, sc, { semTrimestre = false } = {}) {
     </div>` : '';
 
   const acoes = [];
-  const menu = [];
   if (podeVotar(t)) {
     acoes.push(meu
       ? `<button type="button" class="btn btn-secondary btn-sm vote-chip ${meu.moscow}" data-act="vote" data-id="${t.id}" title="${moscowTexto(meu.moscow)} · clique para alterar">Seu voto: ${MOSCOW[meu.moscow].nome}</button>`
@@ -320,19 +323,17 @@ function topicHtml(t, sc, { semTrimestre = false } = {}) {
       if (!t.card) acoes.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="card" data-id="${t.id}">Criar card</button>`);
       acoes.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="done" data-id="${t.id}">Implementado</button>`);
     }
-    if (t.status !== 'descartado') menu.push(['estimate', t.estimativa ? 'Ver estimativa' : 'Estimar']);
-    if (t.status === 'andamento' && t.trimestre) menu.push(['quarter', 'Mudar trimestre']);
   }
-  if (podeEditar(t)) menu.push(['edit', 'Editar']);
+  const ferramentas = [];
+  const tool = (act, ico, label, kind = '') => `<button type="button" class="tool${kind ? ` ${kind}` : ''}" data-act="${act}" data-id="${t.id}" title="${label}" aria-label="${label}">${ico}</button>`;
+  if (podeEditar(t)) ferramentas.push(tool('edit', ICO.edit, 'Editar'));
+  if (me.admin && t.status === 'andamento' && t.trimestre) ferramentas.push(tool('quarter', ICO.calendar, 'Mudar trimestre'));
   if (me.admin) {
-    if (t.status === 'votacao') menu.push(['discard', 'Descartar']);
-    else menu.push(['reopen', 'Voltar para votação']);
-    menu.push(['delete', 'Excluir', 'danger']);
+    if (t.status === 'votacao') ferramentas.push(tool('discard', ICO.discard, 'Descartar'));
+    else ferramentas.push(tool('reopen', ICO.reopen, 'Voltar para votação'));
+    ferramentas.push(tool('delete', ICO.trash, 'Excluir', 'danger'));
   }
-  if (menu.length) {
-    acoes.push(`<span class="more"><button type="button" class="icon-btn" data-menu="${t.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Mais ações">${icons.more}</button>
-      <span class="menu" role="menu" hidden>${menu.map(([act, label, kind]) => `<button type="button" role="menuitem" class="${kind || ''}" data-act="${act}" data-id="${t.id}">${label}</button>`).join('')}</span></span>`);
-  }
+  if (ferramentas.length) acoes.unshift(`<span class="tools">${ferramentas.join('')}</span>`);
 
   return `<article class="topic${state.open.has(t.id) ? ' open' : ''}${state.flash === t.id ? ' flash' : ''}" data-topic="${t.id}">
     ${score}
@@ -366,13 +367,27 @@ function semanasTexto(e) {
   return e.porFaixa ? `${n(e.semMin)} a ${n(e.semMax)} sem` : `${decimal(e.media)} sem`;
 }
 
-function cxTag(t) {
+const svgIco = (d) => `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICO = {
+  edit: svgIco('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  discard: svgIco('<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>'),
+  reopen: svgIco('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'),
+  calendar: svgIco('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+  trash: svgIco('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>'),
+};
+
+function cxTag(t, editavel = false) {
   const e = estimativaDe(t, cfg());
-  if (!e?.final) return '';
+  if (!e?.final) {
+    return editavel ? `<button type="button" class="tag tag-add" data-act="estimate" data-id="${t.id}">${icons.plus} Estimar</button>` : '';
+  }
   const title = e.porFaixa
     ? `Complexidade ${esc(e.final)}: faixa de ${faixaTexto(e.faixa).toLowerCase()} semanas`
     : `${decimal(e.semMin)} a ${decimal(e.semMax)} semanas${e.manual ? ' · complexidade ajustada pelo admin' : ''}`;
-  return `<span class="tag tag-cx" style="background:${corDe(e.final, cfg())}" title="${title}">${esc(e.final)}${e.marcada && !e.manual ? '*' : ''} · ${semanasTexto(e)}</span>`;
+  const texto = `${esc(e.final)}${e.marcada && !e.manual ? '*' : ''} · ${semanasTexto(e)}`;
+  return editavel
+    ? `<button type="button" class="tag tag-cx tag-btn" style="background:${corDe(e.final, cfg())}" data-act="estimate" data-id="${t.id}" title="${title} · clique para mudar">${texto}</button>`
+    : `<span class="tag tag-cx" style="background:${corDe(e.final, cfg())}" title="${title}">${texto}</span>`;
 }
 
 // ── Painel lateral ───────────────────────────────────────────────────────
@@ -381,16 +396,22 @@ let drawerCleanup = null;
 let drawerKeys = null; // atalhos de teclado do painel aberto
 let drawerGuard = null; // () => true quando há alteração não salva
 
-function openDrawer({ title, lead = '', body, foot, mount }) {
+function openDrawer({ title, lead = '', body, foot, mount, size = '' }) {
   drawerKeys = null;
   drawerGuard = null;
   $('drawerTitle').textContent = title;
   $('drawerLead').textContent = lead;
   $('drawerBody').innerHTML = body;
+  $('drawerBody').scrollTop = 0;
   $('drawerFoot').innerHTML = foot;
+  $('drawer').className = `drawer${size ? ` ${size}` : ''}`;
   $('drawer').hidden = false;
   $('drawerBackdrop').hidden = false;
+  const html = document.documentElement;
+  if (!html.classList.contains('drawer-lock')) html.style.setProperty('--scrollbar-w', `${innerWidth - html.clientWidth}px`);
+  html.classList.add('drawer-lock');
   drawerCleanup = mount?.() ?? null;
+  drawerScrollCue();
   const first = $('drawerBody').querySelector('input:not([type=checkbox]), textarea, button');
   first?.focus();
 }
@@ -406,9 +427,18 @@ async function requestClose() {
   closeDrawer();
 }
 
+/** Linha sob o cabeçalho e sobre o rodapé só quando há conteúdo escondido. */
+function drawerScrollCue() {
+  const b = $('drawerBody');
+  const d = $('drawer');
+  d.classList.toggle('scrolled', b.scrollTop > 2);
+  d.classList.toggle('can-scroll', b.scrollTop + b.clientHeight < b.scrollHeight - 2);
+}
+
 function closeDrawer() {
   $('drawer').hidden = true;
   $('drawerBackdrop').hidden = true;
+  document.documentElement.classList.remove('drawer-lock');
   drawerCleanup?.();
   drawerCleanup = null;
 }
@@ -585,15 +615,14 @@ function voteForm(t) {
     body: `
       <div class="field"><span class="label">MoSCoW</span>
         <div class="choice" id="vMoscow">${ORDEM_MOSCOW.map((k) => `<button type="button" data-k="${k}" class="${k}${voto.moscow === k ? ' on' : ''}" aria-pressed="${voto.moscow === k}">
-          <b>${MOSCOW[k].nome}</b><i>${MOSCOW[k].pt}</i><span>${MOSCOW[k].desc}</span></button>`).join('')}</div>
+          <span class="choice-key">${k}</span><span class="choice-text"><b>${MOSCOW[k].nome} <i>· ${MOSCOW[k].pt.toLowerCase()}</i></b><span>${MOSCOW[k].desc}</span></span></button>`).join('')}</div>
         <span class="help">Atalho: teclas M, S, C e W.</span></div>
       <div class="field"><span class="label">Benefício <span class="level" data-level="beneficio">${nivel('beneficio')}</span></span>
         ${scale('beneficio', '<div class="scale-ends"><span>Pouco ganho</span><span>Muito ganho</span></div>')}</div>
       <div class="field"><span class="label">Custo <span class="level" data-level="custo">${nivel('custo')}</span></span>
         ${scale('custo', '<div class="scale-ends"><span>Pouco esforço e risco</span><span>Muito esforço e risco</span></div>')}</div>`,
     foot: `${meu ? '<button type="button" class="btn btn-danger" id="vRemove">Remover voto</button>' : ''}
-      <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
-      ${proximoPendente(t) ? '<button type="button" class="btn btn-secondary" id="vNext">Salvar e próximo</button>' : ''}
+      ${proximoPendente(t) ? '<button type="button" class="btn btn-secondary" id="vNext">Salvar e próximo</button>' : '<button type="button" class="btn btn-secondary" data-close>Cancelar</button>'}
       <button type="button" class="btn btn-primary" id="vSave">Salvar voto</button>`,
     mount() {
       const save = $('vSave');
@@ -717,6 +746,8 @@ async function createCardFromFields(t, trimestre) {
  * Seleção pelo tech lead (status "andamento") e distribuição por trimestre.
  * selecionar = true: tópico em votação vai para Selecionados; o trimestre pode ficar para depois.
  */
+const nFmt = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+
 function quarterForm(t, { selecionar = false } = {}) {
   const sc = pontuar(t.votos);
   const e = estimativaDe(t, cfg());
@@ -733,21 +764,28 @@ function quarterForm(t, { selecionar = false } = {}) {
       </div>
       <div class="field"><span class="label">Trimestre</span>
         <div class="quarter-pick" id="qPick">
-          <button type="button" class="chip later" data-q="">Definir depois</button>
-          ${anos.map((a) => `<div class="quarter-year"><span>${a}</span>${[1, 2, 3, 4].map((n) => `<button type="button" class="chip" data-q="${a}-T${n}">${n}º tri</button>`).join('')}</div>`).join('')}
+          ${anos.map((a) => `<div class="quarter-year"><span class="quarter-year-label">${a}</span><div class="quarter-grid">${[1, 2, 3, 4].map((n) => {
+            const q = `${a}-T${n}`;
+            const u = time ? uso(time, q, { ...t, trimestre: '' }) : null;
+            const orc = u?.orcamento?.max;
+            const usado = u ? u.media : 0;
+            return `<button type="button" class="qbtn" data-q="${q}"><b>${n}º tri</b><small>${orc ? `${nFmt(usado)} de ${nFmt(orc)} sem` : `${nFmt(usado)} sem planejadas`}</small><i class="qbar${orc && usado > orc ? ' over' : ''}"><i style="width:${orc ? Math.min(100, (usado / orc) * 100) : 0}%"></i></i></button>`;
+          }).join('')}</div></div>`).join('')}
+          <button type="button" class="qbtn later" data-q=""><b>Definir depois</b><small>Fica em Selecionados, no grupo “Sem trimestre”</small></button>
         </div>
       </div>
       <div class="budget" id="dBudget" aria-live="polite"></div>
-      ${selecionar ? '<p class="help">O card no Kanboard é criado depois, na coluna Selecionados.</p>' : ''}`,
+      ${selecionar ? '<p class="help">O card no Kanboard é criado depois, na coluna Selecionados.</p>' : ''}
+      <p class="help">Cada trimestre mostra as semanas já planejadas para ${esc(time?.nome ?? 'o time')}, sem contar este tópico.</p>`,
     foot: `<button type="button" class="btn btn-secondary" data-close>Cancelar</button>
       <button type="button" class="btn btn-primary" id="dSave">${selecionar ? 'Selecionar' : 'Salvar'}</button>`,
     mount() {
       const budget = () => {
-        document.querySelectorAll('#qPick [data-q]').forEach((b) => b.classList.toggle('active', b.dataset.q === escolhido));
+        document.querySelectorAll('#qPick [data-q]').forEach((b) => { b.classList.toggle('active', b.dataset.q === escolhido); b.setAttribute('aria-pressed', b.dataset.q === escolhido); });
         const el = $('dBudget');
         el.className = 'budget';
         if (!escolhido || !time) {
-          el.innerHTML = escolhido ? '' : '<p>O tópico fica em Selecionados, no grupo “Sem trimestre”.</p>';
+          el.innerHTML = '';
           return;
         }
         const u = uso(time, escolhido, { ...t, trimestre: escolhido });
@@ -787,12 +825,16 @@ function cardForm(t) {
   openDrawer({
     title: 'Criar card no Kanboard',
     lead: t.titulo,
-    body: cardFields(true),
+    body: `${cardFields(true)}
+      <div class="field"><span class="label">O card leva</span>
+        <div class="card-preview"><strong>${esc(t.titulo)}</strong><p>${esc(cardDescription(t, t.trimestre)).replace(/\*\*(.+?)\*\*/g, '$1').replace(/\n/g, '<br>')}</p></div></div>`,
     foot: `<button type="button" class="btn btn-secondary" data-close>Cancelar</button>
       <button type="button" class="btn btn-primary" id="dSave">Criar card</button>`,
     mount() {
       mountCardFields();
       $('dCard').closest('label').hidden = true;
+      $('dCardBox').classList.remove('sub');
+      $('dCardBox').classList.add('stack');
       const save = $('dSave');
       save.addEventListener('click', () => busy(save, async () => {
         let card;
@@ -844,7 +886,7 @@ function estimateForm(t) {
   const n = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   const temSemanas = e?.semMin != null;
   const st = {
-    modo: e && !temSemanas ? 'complexidade' : 'semanas',
+    modo: temSemanas ? 'semanas' : 'complexidade',
     ajuste: temSemanas ? (e.complexidade || '') : '',
     escolhida: !temSemanas ? (e?.complexidade || '') : '',
   };
@@ -853,8 +895,8 @@ function estimateForm(t) {
     lead: t.titulo,
     body: `
       <div class="segmented wide" id="eModo" role="tablist" aria-label="Como estimar">
-        <button type="button" role="tab" data-modo="semanas">Por semanas</button>
         <button type="button" role="tab" data-modo="complexidade">Por complexidade</button>
+        <button type="button" role="tab" data-modo="semanas">Por semanas</button>
       </div>
 
       <div id="eSemanas" class="mode-panel">
@@ -978,7 +1020,7 @@ function uso(time, periodo, extra = null) {
   const trimestral = periodo.includes('-T');
   const base = trimestral ? cap.trimestre : cap.anual;
   const itens = state.data.topicos
-    .filter((t) => t.timeId === time.id && ['andamento', 'implementado'].includes(t.status) && noPeriodo(t.trimestre, periodo))
+    .filter((t) => t.timeId === time.id && ['andamento', 'implementado'].includes(t.status) && noPeriodo(t.trimestre, periodo) && t.id !== extra?.id)
     .concat(extra ? [extra] : [])
     .map((t) => ({ t, e: estimativaDe(t, c) }));
   const estimados = itens.filter((x) => x.e);
@@ -1096,9 +1138,14 @@ function settingsForm() {
       + livres.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
   };
 
+  let aba = 'admins';
+  const ABAS = [['admins', 'Admins'], ['times', 'Times'], ['capacidade', 'Capacidade'], ['categorias', 'Categorias']];
   const draw = () => {
-    $('drawerBody').innerHTML = `
-      <section class="cfg-section">
+    const body = $('drawerBody');
+    const topo = body.scrollTop;
+    body.innerHTML = `
+      <div class="segmented tabs" role="tablist" aria-label="Seções">${ABAS.map(([k, n]) => `<button type="button" role="tab" data-tab="${k}" class="${k === aba ? 'active' : ''}" aria-selected="${k === aba}">${n}</button>`).join('')}</div>
+      <section class="cfg-section" data-panel="admins">
         <h3>Admins</h3>
         <p class="help">Movem tópicos, definem o trimestre, criam cards e cuidam destas configurações.</p>
         <select class="input" data-add="admin">${pessoaOpts(conf.admins)}</select>
@@ -1106,7 +1153,7 @@ function settingsForm() {
           ${conf.admins.length > 1 ? `<button type="button" class="icon-btn" data-del="admin" data-i="${i}" aria-label="Remover ${esc(a.nome)}">${icons.close}</button>` : ''}</div>`).join('')}</div>
       </section>
 
-      <section class="cfg-section">
+      <section class="cfg-section" data-panel="times">
         <h3>Times</h3>
         <p class="help">Cada pessoa vota nos tópicos dos times em que está.</p>
         <div class="add-row"><input class="input" id="newTeam" placeholder="Novo time" maxlength="60">
@@ -1125,7 +1172,7 @@ function settingsForm() {
         </div>`).join('')}</div>
       </section>
 
-      <section class="cfg-section">
+      <section class="cfg-section" data-panel="capacidade">
         <h3>Capacidade</h3>
         <p class="help">Capacidade do time = devs × semanas úteis por dev no ano. O trimestre usa um quarto disso.</p>
         <div class="row2">
@@ -1144,7 +1191,7 @@ function settingsForm() {
         <button type="button" class="btn btn-ghost btn-sm add-cx" data-add="cx">Adicionar faixa</button>
       </section>
 
-      <section class="cfg-section">
+      <section class="cfg-section" data-panel="categorias">
         <h3>Categorias</h3>
         <p class="help">Categorias desligadas não aparecem no novo tópico.</p>
         <div class="add-row"><input class="input" id="newCat" placeholder="Nova categoria" maxlength="40">
@@ -1154,12 +1201,16 @@ function settingsForm() {
           <span class="grow"><input value="${esc(c.nome)}" data-edit="cat" data-i="${i}" aria-label="Nome da categoria"></span>
           <label class="switch" title="${c.ativo ? 'Ativa' : 'Desligada'}"><input type="checkbox" data-toggle="cat" data-i="${i}"${c.ativo ? ' checked' : ''}><span class="track"></span></label></div>`).join('')}</div>
       </section>`;
+    body.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== aba; });
+    body.scrollTop = topo;
+    drawerScrollCue();
   };
 
   openDrawer({
     title: 'Configurações',
-    lead: 'Admins, times, capacidade e categorias. Na lista de pessoas aparece quem já entrou na extensão.',
+    lead: 'Na lista de pessoas aparece quem já entrou na extensão.',
     body: '',
+    size: 'wide',
     foot: `<button type="button" class="btn btn-secondary" data-close>Cancelar</button>
       <button type="button" class="btn btn-primary" id="cSave">Salvar</button>`,
     mount() {
@@ -1191,6 +1242,7 @@ function settingsForm() {
       const onClick = (e) => {
         const b = e.target.closest('button');
         if (!b) return;
+        if (b.dataset.tab) { aba = b.dataset.tab; body.scrollTop = 0; draw(); return; }
         const i = Number(b.dataset.i);
         if (b.dataset.del === 'admin') { conf.admins.splice(i, 1); draw(); }
         if (b.dataset.del === 'member') { conf.times[i].membros.splice(Number(b.dataset.j), 1); draw(); }
@@ -1247,6 +1299,10 @@ async function setStatus(t, status, okMsg, confirmText) {
 
 function bind() {
   $('searchIcon').innerHTML = icons.search;
+  const cue = () => requestAnimationFrame(drawerScrollCue);
+  $('drawerBody').addEventListener('scroll', cue, { passive: true });
+  ['click', 'input', 'change'].forEach((ev) => $('drawerBody').addEventListener(ev, cue));
+  addEventListener('resize', () => { if (drawerOpen()) cue(); });
   const NAV = {
     votacao: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m9 12 2 2 4-4"/>',
     andamento: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',

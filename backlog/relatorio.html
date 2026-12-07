@@ -3,28 +3,38 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Relatório do backlog técnico</title>
+  <title>Tópicos selecionados · Backlog técnico</title>
   <link rel="icon" href="../assets/icons/icon32.png">
+  <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="relatorio.css">
 </head>
 <body>
-  <header class="toolbar no-print">
+  <header class="toolbar">
     <div class="toolbar-in">
-      <strong>Relatório do backlog técnico</strong>
-      <label>Time <select id="fTime"><option value="">Todos os times</option></select></label>
-      <label>Ano <select id="fAno"></select></label>
-      <label>Trimestre <select id="fTri"><option value="">Ano inteiro</option></select></label>
+      <strong class="toolbar-title">Tópicos selecionados</strong>
+      <div class="field f-time"><span>Time</span><select id="fTime"><option value="">Todos os times</option></select></div>
+      <div class="field f-ano"><span>Ano</span><select id="fAno"></select></div>
+      <div class="field f-tri"><span>Trimestre</span><select id="fTri"><option value="">Ano inteiro</option></select></div>
+      <label class="toggle"><span class="switch"><input type="checkbox" id="fSemTri"><span class="track"></span></span>Incluir os sem trimestre</label>
       <span class="grow"></span>
-      <button type="button" class="btn ghost" id="csv">Baixar planilha (CSV)</button>
-      <button type="button" class="btn" id="print">Imprimir ou salvar PDF</button>
+      <button type="button" class="btn" id="pdf">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+        <span>Baixar PDF</span>
+      </button>
     </div>
   </header>
 
-  <main class="sheet" id="sheet" aria-live="polite">
+  <main class="pages" id="pages" aria-live="polite">
     <p class="loading">Carregando o relatório…</p>
   </main>
 
+  <!-- Área invisível usada para medir cada bloco antes de montar as páginas -->
+  <div class="measure" id="measure" aria-hidden="true"></div>
+
   <script src="../shared/messages.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="../shared/vendor/html2canvas.min.js"></script>
+  <script src="../shared/vendor/jspdf.umd.min.js"></script>
   <script type="module" src="relatorio.js"></script>
 </body>
 </html>
