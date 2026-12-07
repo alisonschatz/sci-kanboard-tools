@@ -428,3 +428,21 @@ textarea.input { min-height: 110px; resize: vertical; font: inherit; }
 .card-preview { padding: 12px 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius); background: var(--surface-alt); font-size: 12.5px; color: var(--text-2); }
 .card-preview strong { display: block; margin-bottom: 4px; color: var(--text); font-size: 13px; }
 .card-preview p { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
+
+/* Estados de carregamento */
+.top-progress { position: fixed; top: 0; left: 0; right: 0; z-index: 100; height: 3px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.top-progress.on { opacity: 1; }
+.top-progress i { position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; background: linear-gradient(90deg, transparent, var(--accent), var(--primary)); border-radius: 999px; animation: progressSlide 1.1s ease-in-out infinite; }
+@keyframes progressSlide { to { left: 100%; } }
+
+.spinner { display: inline-block; width: 13px; height: 13px; flex-shrink: 0; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.btn.loading { display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: progress; opacity: 1; }
+.btn.btn-primary.loading { background: var(--primary); }
+.drawer.saving .drawer-body { pointer-events: none; opacity: .65; transition: opacity .15s; }
+.drawer.saving .drawer-foot .btn:not(.loading), .drawer.saving .drawer-head .icon-btn { pointer-events: none; opacity: .5; }
+
+.topic.pending { position: relative; pointer-events: none; }
+.topic.pending > * { opacity: .45; transition: opacity .15s; }
+.topic.pending::after { content: ''; position: absolute; top: 14px; right: 14px; width: 16px; height: 16px; border: 2px solid var(--primary); border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .top-progress i, .spinner, .topic.pending::after { animation-duration: 2.5s; } }

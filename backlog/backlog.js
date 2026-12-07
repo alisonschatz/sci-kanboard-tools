@@ -43,11 +43,41 @@ const state = {
 
 // ── Comunicação ──────────────────────────────────────────────────────────
 
-async function api(method, path, body) {
-  const r = await chrome.runtime.sendMessage({ action: Message.backlogApi, method, path, body }).catch(() => null);
-  if (!r) throw new Error('A extensão não respondeu.');
-  if (!r.ok) throw Object.assign(new Error(r.error), { code: r.code });
-  return r.data;
+// Barra fina no topo enquanto algo é salvo ou carregado. Só aparece se a
+// operação passar de 150 ms, para não piscar nas rápidas.
+let pendentes = 0;
+let barraTimer = null;
+function progresso(delta) {
+  pendentes = Math.max(0, pendentes + delta);
+  const barra = $('topProgress');
+  if (!barra) return;
+  clearTimeout(barraTimer);
+  if (pendentes) barraTimer = setTimeout(() => barra.classList.add('on'), 150);
+  else barra.classList.remove('on');
+}
+
+async function api(method, path, body, { silent = false } = {}) {
+  if (!silent) progresso(1);
+  try {
+    const r = await chrome.runtime.sendMessage({ action: Message.backlogApi, method, path, body }).catch(() => null);
+    if (!r) throw new Error('A extensão não respondeu.');
+    if (!r.ok) throw Object.assign(new Error(r.error), { code: r.code });
+    return r.data;
+  } finally {
+    if (!silent) progresso(-1);
+  }
+}
+
+/** Usa o estado que o serviço devolve junto com a alteração; sem ele, recarrega. */
+async function aplicar(resposta) {
+  if (resposta?.estado) {
+    state.data = resposta.estado;
+    state.error = null;
+    state.loading = false;
+    render();
+  } else {
+    await load();
+  }
 }
 
 async function kb(op, extra = {}) {
@@ -59,7 +89,7 @@ async function kb(op, extra = {}) {
 
 async function load({ quiet = false } = {}) {
   try {
-    state.data = await api('GET', '/v1/backlog');
+    state.data = await api('GET', '/v1/backlog', undefined, { silent: quiet });
     state.error = null;
   } catch (e) {
     state.error = e;
@@ -417,6 +447,7 @@ function openDrawer({ title, lead = '', body, foot, mount, size = '' }) {
 }
 
 async function requestClose() {
+  if ($('drawer').classList.contains('saving')) return; // espera terminar de salvar
   if (drawerGuard?.()) {
     const ok = await Dialog.fire({
       title: 'Descartar as alterações?', text: 'O que foi mudado neste painel não foi salvo.', icon: 'warning',
@@ -454,14 +485,39 @@ function closeMenu(focus = false) {
   openMenu = null;
 }
 
-async function busy(btn, fn) {
-  const label = btn.textContent;
+/**
+ * Botão em andamento: spinner, rótulo de progresso e largura fixa (o botão não
+ * encolhe nem pula). O painel inteiro fica sem cliques até terminar.
+ */
+async function busy(btn, fn, rotulo = 'Salvando…') {
+  const html = btn.innerHTML;
+  btn.style.minWidth = `${btn.offsetWidth}px`;
   btn.disabled = true;
+  btn.classList.add('loading');
+  btn.innerHTML = `<span class="spinner" aria-hidden="true"></span>${rotulo}`;
+  btn.setAttribute('aria-busy', 'true');
+  const painel = btn.closest('.drawer');
+  painel?.classList.add('saving');
   try {
     return await fn();
   } finally {
     btn.disabled = false;
-    btn.textContent = label;
+    btn.classList.remove('loading');
+    btn.innerHTML = html;
+    btn.style.minWidth = '';
+    btn.removeAttribute('aria-busy');
+    painel?.classList.remove('saving');
+  }
+}
+
+/** Card em andamento: fica esmaecido, sem cliques e com um spinner no canto. */
+async function noCard(id, fn) {
+  const el = document.querySelector(`[data-topic="${id}"]`);
+  el?.classList.add('pending');
+  try {
+    return await fn();
+  } finally {
+    document.querySelector(`[data-topic="${id}"]`)?.classList.remove('pending');
   }
 }
 
@@ -500,16 +556,18 @@ function topicForm(t = null) {
           categoriaId: Number($('fCat').value) || null,
           contexto: $('fContexto').value.trim(),
         };
+        let resposta;
         try {
-          if (t) await api('PUT', `/v1/backlog/topicos/${t.id}`, body);
-          else await api('POST', '/v1/backlog/topicos', body);
+          resposta = t ? await api('PUT', `/v1/backlog/topicos/${t.id}`, body) : await api('POST', '/v1/backlog/topicos', body);
         } catch (e) {
           Toast.fire({ icon: 'error', title: e.message });
           return;
         }
         closeDrawer();
         if (!t) state.status = 'votacao';
-        await load();
+        state.flash = t?.id ?? resposta?.id ?? null;
+        await aplicar(resposta);
+        state.flash = null;
         Toast.fire({ icon: 'success', title: t ? 'Tópico salvo' : 'Tópico criado' });
       }));
       $('fDelete')?.addEventListener('click', () => deleteTopic(t));
@@ -525,7 +583,10 @@ async function deleteTopic(t) {
     showCancelButton: true, confirmButtonText: 'Excluir', cancelButtonText: 'Cancelar',
   });
   if (!ok.isConfirmed) return;
-  if (await action(() => api('DELETE', `/v1/backlog/topicos/${t.id}`), 'Tópico excluído') && drawerOpen()) closeDrawer();
+  $('drawer').classList.add('saving');
+  const ok2 = await noCard(t.id, () => action(() => api('DELETE', `/v1/backlog/topicos/${t.id}`), 'Tópico excluído'));
+  $('drawer').classList.remove('saving');
+  if (ok2 && drawerOpen()) closeDrawer();
 }
 
 // ── Como funciona ────────────────────────────────────────────────────────
@@ -847,21 +908,22 @@ function cardForm(t) {
         const ok = await action(() => api('PUT', `/v1/backlog/topicos/${t.id}`, { card }),
           `Card #${card.tarefa} criado`, `Card #${card.tarefa} criado, mas não ficou ligado ao tópico`);
         if (ok) closeDrawer();
-      }));
+      }, 'Criando card…'));
     },
   });
 }
 
 /** Executa, recarrega e avisa. Devolve true se deu certo. */
 async function action(fn, okMsg, failPrefix = null, flashId = null) {
+  let resposta;
   try {
-    await fn();
+    resposta = await fn();
   } catch (e) {
     Toast.fire({ icon: 'error', title: failPrefix ? `${failPrefix}: ${e.message}` : e.message });
     return false;
   }
   state.flash = flashId;
-  await load();
+  await aplicar(resposta);
   state.flash = null;
   if (flashId) document.querySelector(`[data-topic="${flashId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   if (okMsg) Toast.fire({ icon: 'success', title: okMsg });
@@ -1294,7 +1356,7 @@ async function setStatus(t, status, okMsg, confirmText) {
     const ok = await Dialog.fire({ title: confirmText, showCancelButton: true, confirmButtonText: 'Confirmar', cancelButtonText: 'Cancelar' });
     if (!ok.isConfirmed) return;
   }
-  await action(() => api('PUT', `/v1/backlog/topicos/${t.id}`, { status }), okMsg);
+  await noCard(t.id, () => action(() => api('PUT', `/v1/backlog/topicos/${t.id}`, { status }), okMsg));
 }
 
 function bind() {

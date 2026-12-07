@@ -72,10 +72,16 @@ async function authUser(request, env) {
   if (!key) return null;
   const hash = await sha256(key);
   const row = await env.DB.prepare(
-    "SELECT u.* FROM chaves c JOIN usuarios u ON u.id = c.usuario_id WHERE c.hash = ?",
+    "SELECT u.*, c.usada_em AS chave_usada_em FROM chaves c JOIN usuarios u ON u.id = c.usuario_id WHERE c.hash = ?",
   ).bind(hash).first();
-  if (row) await env.DB.prepare("UPDATE chaves SET usada_em = ? WHERE hash = ?").bind(Date.now(), hash).run();
-  return row && { ...row, chave_hash: hash };
+  if (!row) return null;
+  // "Usada em" só precisa de precisão de horas: grava no máximo a cada 30 minutos.
+  const agora = Date.now();
+  if (!row.chave_usada_em || agora - row.chave_usada_em > 30 * 60 * 1000) {
+    await env.DB.prepare("UPDATE chaves SET usada_em = ? WHERE hash = ?").bind(agora, hash).run();
+  }
+  const { chave_usada_em: _, ...user } = row;
+  return { ...user, chave_hash: hash };
 }
 
 // ── Validação ────────────────────────────────────────────────────────────

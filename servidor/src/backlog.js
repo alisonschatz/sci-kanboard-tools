@@ -33,6 +33,10 @@ const num = (v, min, max) => {
 
 async function lerConfig(db) {
   const { results = [] } = await db.prepare("SELECT chave, valor FROM backlog_config").all();
+  return configDe(results);
+}
+
+function configDe(results) {
   const m = Object.fromEntries(results.map((r) => [r.chave, r.valor]));
   let escala = ESCALA_PADRAO;
   try { escala = JSON.parse(m.complexidades) || ESCALA_PADRAO; } catch { /* padrão */ }
@@ -69,64 +73,80 @@ const trimestreValido = (v) => {
   return m && Number(m[1]) >= PRIMEIRO_ANO ? v : null;
 };
 
+/**
+ * Tudo o que a página do backlog mostra, numa única ida ao banco (batch).
+ * Também é devolvido depois de cada alteração, para a página não precisar
+ * fazer uma segunda requisição.
+ */
+async function estado(db, user) {
+  const [cfgRows, admins, times, membros, categorias, topicos, votos, pessoas] = await db.batch([
+    db.prepare("SELECT chave, valor FROM backlog_config"),
+    db.prepare("SELECT usuario_id AS id, nome FROM backlog_admins ORDER BY nome"),
+    db.prepare("SELECT id, nome, cor, ativo, devs, orcamento FROM backlog_times ORDER BY nome"),
+    db.prepare("SELECT time_id, usuario_id AS id, nome FROM backlog_membros ORDER BY nome"),
+    db.prepare("SELECT id, nome, cor, ativo FROM backlog_categorias ORDER BY ordem, nome"),
+    db.prepare("SELECT * FROM backlog_topicos ORDER BY criado_em DESC"),
+    db.prepare("SELECT topico_id, usuario_id AS id, nome, moscow, custo, beneficio FROM backlog_votos ORDER BY votado_em"),
+    db.prepare("SELECT id, nome, usuario FROM usuarios ORDER BY nome"),
+  ]);
+  const isAdmin = admins.results.some((a) => a.id === user.id);
+  const meusTimes = [...new Set(membros.results.filter((m) => m.id === user.id).map((m) => m.time_id))];
+  const votosPor = new Map();
+  for (const v of votos.results) {
+    if (!votosPor.has(v.topico_id)) votosPor.set(v.topico_id, []);
+    votosPor.get(v.topico_id).push({ id: v.id, nome: v.nome, moscow: v.moscow, custo: v.custo, beneficio: v.beneficio });
+  }
+  return {
+    eu: { id: user.id, nome: user.nome, admin: isAdmin, times: meusTimes },
+    admins: admins.results,
+    config: configDe(cfgRows.results),
+    times: times.results.map((t) => ({
+      id: t.id, nome: t.nome, cor: t.cor, ativo: t.ativo === 1, devs: t.devs ?? 0, orcamento: t.orcamento || null,
+      membros: membros.results.filter((m) => m.time_id === t.id).map(({ id, nome }) => ({ id, nome })),
+    })),
+    categorias: categorias.results.map((c) => ({ id: c.id, nome: c.nome, cor: c.cor, ativo: c.ativo === 1 })),
+    pessoas: isAdmin ? pessoas.results : [],
+    topicos: topicos.results.map((t) => ({
+      id: t.id,
+      timeId: t.time_id,
+      categoriaId: t.categoria_id,
+      titulo: t.titulo,
+      contexto: t.contexto,
+      status: t.status,
+      trimestre: t.trimestre,
+      autor: { id: t.autor_id, nome: t.autor_nome },
+      editadoPor: t.editado_por,
+      card: t.card_tarefa ? { projeto: t.card_projeto, tarefa: t.card_tarefa } : null,
+      estimativa: t.sem_min || t.complexidade
+        ? { semMin: t.sem_min ?? null, semMax: t.sem_max ?? null, complexidade: t.complexidade || null }
+        : null,
+      criadoEm: t.criado_em,
+      atualizadoEm: t.atualizado_em,
+      votos: votosPor.get(t.id) ?? [],
+    })),
+  };
+}
+
 export async function backlogRoute({ request, env, user, path, now, json, fail, readBody }) {
   if (!path.startsWith("/v1/backlog")) return null;
   const db = env.DB;
   const erro = (status, msg) => fail(request, status, msg);
 
-  const isAdmin = Boolean(await db.prepare("SELECT 1 FROM backlog_admins WHERE usuario_id = ?").bind(user.id).first());
-  const { results: meusTimes = [] } = await db.prepare("SELECT time_id FROM backlog_membros WHERE usuario_id = ?").bind(user.id).all();
-  const timesDoUsuario = new Set(meusTimes.map((r) => r.time_id));
+  // Permissões (e o tópico, quando a rota é de um tópico) numa só ida ao banco.
+  const mTopico = /^\/v1\/backlog\/topicos\/(\d+)(\/voto)?$/.exec(path);
+  const [rAdmin, rTimes, rTopico] = await db.batch([
+    db.prepare("SELECT 1 AS ok FROM backlog_admins WHERE usuario_id = ?").bind(user.id),
+    db.prepare("SELECT time_id FROM backlog_membros WHERE usuario_id = ?").bind(user.id),
+    ...(mTopico ? [db.prepare("SELECT * FROM backlog_topicos WHERE id = ?").bind(Number(mTopico[1]))] : []),
+  ]);
+  const isAdmin = rAdmin.results.length > 0;
+  const timesDoUsuario = new Set(rTimes.results.map((r) => r.time_id));
+  /** Resposta de alteração já com o estado novo da página. */
+  const feito = async (extra = {}) => json(request, 200, { ok: true, ...extra, estado: await estado(db, user) });
 
   // ── Leitura ──
   if (path === "/v1/backlog" && request.method === "GET") {
-    const config = await lerConfig(db);
-    const [admins, times, membros, categorias, topicos, votos] = await db.batch([
-      db.prepare("SELECT usuario_id AS id, nome FROM backlog_admins ORDER BY nome"),
-      db.prepare("SELECT id, nome, cor, ativo, devs, orcamento FROM backlog_times ORDER BY nome"),
-      db.prepare("SELECT time_id, usuario_id AS id, nome FROM backlog_membros ORDER BY nome"),
-      db.prepare("SELECT id, nome, cor, ativo FROM backlog_categorias ORDER BY ordem, nome"),
-      db.prepare("SELECT * FROM backlog_topicos ORDER BY criado_em DESC"),
-      db.prepare("SELECT topico_id, usuario_id AS id, nome, moscow, custo, beneficio FROM backlog_votos ORDER BY votado_em"),
-    ]);
-    const votosPor = new Map();
-    for (const v of votos.results) {
-      if (!votosPor.has(v.topico_id)) votosPor.set(v.topico_id, []);
-      votosPor.get(v.topico_id).push({ id: v.id, nome: v.nome, moscow: v.moscow, custo: v.custo, beneficio: v.beneficio });
-    }
-    const pessoas = isAdmin
-      ? (await db.prepare("SELECT id, nome, usuario FROM usuarios ORDER BY nome").all()).results
-      : [];
-    return json(request, 200, {
-      ok: true,
-      eu: { id: user.id, nome: user.nome, admin: isAdmin, times: [...timesDoUsuario] },
-      admins: admins.results,
-      config,
-      times: times.results.map((t) => ({
-        id: t.id, nome: t.nome, cor: t.cor, ativo: t.ativo === 1, devs: t.devs ?? 0, orcamento: t.orcamento || null,
-        membros: membros.results.filter((m) => m.time_id === t.id).map(({ id, nome }) => ({ id, nome })),
-      })),
-      categorias: categorias.results.map((c) => ({ id: c.id, nome: c.nome, cor: c.cor, ativo: c.ativo === 1 })),
-      pessoas,
-      topicos: topicos.results.map((t) => ({
-        id: t.id,
-        timeId: t.time_id,
-        categoriaId: t.categoria_id,
-        titulo: t.titulo,
-        contexto: t.contexto,
-        status: t.status,
-        trimestre: t.trimestre,
-        autor: { id: t.autor_id, nome: t.autor_nome },
-        editadoPor: t.editado_por,
-        card: t.card_tarefa ? { projeto: t.card_projeto, tarefa: t.card_tarefa } : null,
-        estimativa: t.sem_min || t.complexidade
-          ? { semMin: t.sem_min ?? null, semMax: t.sem_max ?? null, complexidade: t.complexidade || null }
-          : null,
-        criadoEm: t.criado_em,
-        atualizadoEm: t.atualizado_em,
-        votos: votosPor.get(t.id) ?? [],
-      })),
-    });
+    return json(request, 200, { ok: true, ...(await estado(db, user)) });
   }
 
   // ── Tópicos ──
@@ -141,13 +161,12 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
       `INSERT INTO backlog_topicos (time_id, categoria_id, titulo, contexto, autor_id, autor_nome, criado_em, atualizado_em)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(timeId, inteiro(body.categoriaId), titulo, texto(body.contexto, 4000), user.id, user.nome, now, now).run();
-    return json(request, 200, { ok: true, id: r.meta.last_row_id });
+    return feito({ id: r.meta.last_row_id });
   }
 
-  const mTopico = /^\/v1\/backlog\/topicos\/(\d+)(\/voto)?$/.exec(path);
   if (mTopico) {
     const id = Number(mTopico[1]);
-    const topico = await db.prepare("SELECT * FROM backlog_topicos WHERE id = ?").bind(id).first();
+    const topico = rTopico?.results[0];
     if (!topico) return erro(404, "Tópico não encontrado.");
 
     if (mTopico[2]) {
@@ -155,7 +174,7 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
       if (topico.status !== "votacao") return erro(409, "A votação desse tópico terminou.");
       if (request.method === "DELETE") {
         await db.prepare("DELETE FROM backlog_votos WHERE topico_id = ? AND usuario_id = ?").bind(id, user.id).run();
-        return json(request, 200, { ok: true });
+        return feito();
       }
       if (request.method === "PUT") {
         const body = await readBody(request);
@@ -168,7 +187,7 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
            ON CONFLICT(topico_id, usuario_id) DO UPDATE SET nome = ?3, moscow = ?4, custo = ?5, beneficio = ?6, votado_em = ?7`,
         ).bind(id, user.id, user.nome, moscow, custo, beneficio, now).run();
-        return json(request, 200, { ok: true });
+        return feito();
       }
       return null;
     }
@@ -176,7 +195,7 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
     if (request.method === "DELETE") {
       if (!isAdmin) return erro(403, "Só admin exclui tópicos.");
       await db.prepare("DELETE FROM backlog_topicos WHERE id = ?").bind(id).run();
-      return json(request, 200, { ok: true });
+      return feito();
     }
 
     if (request.method === "PUT") {
@@ -233,7 +252,7 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
       ).bind(novo.titulo, novo.contexto, novo.categoria_id, novo.time_id, novo.status, novo.trimestre,
         novo.card_projeto, novo.card_tarefa, novo.sem_min ?? null, novo.sem_max ?? null, novo.complexidade ?? null,
         editou && topico.autor_id !== user.id ? user.nome : topico.editado_por, now, id).run();
-      return json(request, 200, { ok: true });
+      return feito();
     }
     return null;
   }
@@ -320,7 +339,7 @@ export async function backlogRoute({ request, env, user, path, now, json, fail, 
           db.prepare("INSERT INTO backlog_membros (time_id, usuario_id, nome) VALUES (?, ?, ?)").bind(tid, m.id, m.nome)));
       }
     }
-    return json(request, 200, { ok: true });
+    return feito();
   }
 
   return erro(404, "Rota não encontrada.");
