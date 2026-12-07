@@ -11,9 +11,9 @@ const Message = globalThis.SKTMessage;
 const $ = (id) => document.getElementById(id);
 
 const STATUS = {
-  votacao: { titulo: 'Em votação', lead: 'Sugestões de melhoria técnica. Cada membro classifica pelo MoSCoW e dá notas de custo e benefício.' },
-  andamento: { titulo: 'Em andamento', lead: 'Tópicos escolhidos para o trimestre.' },
-  implementado: { titulo: 'Implementado', lead: 'Melhorias entregues.' },
+  votacao: { titulo: 'Em votação', lead: 'Melhorias técnicas sugeridas pelo time, na ordem de prioridade.' },
+  andamento: { titulo: 'Em andamento', lead: 'Tópicos escolhidos, por trimestre.' },
+  implementado: { titulo: 'Implementado', lead: 'Melhorias entregues, por trimestre.' },
   descartado: { titulo: 'Descartado', lead: 'Tópicos que não vão entrar.' },
 };
 
@@ -159,7 +159,7 @@ function render() {
   if (comTrimestre) {
     const usados = new Set(base.filter((t) => t.status === state.status && t.trimestre).map((t) => t.trimestre));
     const lista = [...new Set([...trimestres(), ...usados])].sort();
-    $('quarterFilter').innerHTML = '<option value="">Todos</option>'
+    $('quarterFilter').innerHTML = '<option value="">Todos os trimestres</option>'
       + lista.map((q) => `<option value="${q}">${nomeTrimestre(q)}</option>`).join('');
     $('quarterFilter').value = state.quarter;
   }
@@ -167,11 +167,16 @@ function render() {
   // Filtros
   const cats = d.categorias.filter((c) => c.ativo);
   if (state.category && !cats.some((c) => String(c.id) === state.category)) state.category = '';
-  $('categoryChips').innerHTML = '<span class="chips-label">Categoria</span>'
-    + chip('category', '', 'Todas') + cats.map((c) => chip('category', String(c.id), c.nome)).join('');
-  $('moscowChips').innerHTML = '<span class="chips-label">MoSCoW</span>'
-    + chip('moscow', '', 'Todos') + ORDEM_MOSCOW.map((k) => chip('moscow', k, `${MOSCOW[k].nome} · ${MOSCOW[k].pt.toLowerCase()}`)).join('') + chip('moscow', '-', 'Sem votos');
+  $('categoryFilter').innerHTML = '<option value="">Todas as categorias</option>'
+    + cats.map((c) => `<option value="${c.id}" data-dot="var(--c-${c.cor})">${esc(c.nome)}</option>`).join('');
+  $('categoryFilter').value = state.category;
+  $('moscowFilter').innerHTML = '<option value="">Todo o MoSCoW</option>'
+    + ORDEM_MOSCOW.map((k) => `<option value="${k}" data-dot="var(--${k === 'C' ? 'cc' : k.toLowerCase()})">${MOSCOW[k].nome} · ${MOSCOW[k].pt.toLowerCase()}</option>`).join('')
+    + '<option value="-">Sem votos</option>';
+  $('moscowFilter').value = state.moscow;
   document.querySelectorAll('#sortBy button').forEach((b) => b.classList.toggle('active', b.dataset.sort === state.sort));
+  const filtrando = Boolean(state.search || state.category || state.moscow || state.pendentes);
+  $('clearFilters').hidden = !filtrando;
   const pend = doTime(d.topicos).filter(aguardaMeuVoto).length;
   $('pendingToggle').hidden = state.status !== 'votacao' || (!pend && !state.pendentes);
   $('pendingToggle').classList.toggle('active', state.pendentes);
@@ -230,10 +235,24 @@ function renderNotice() {
   }
 }
 
+let posicao = new Map();
+
 function renderList() {
   const itens = visiveis();
+  // Posição na prioridade entre todos os tópicos em votação do time (não só os filtrados).
+  if (state.status === 'votacao') {
+    const todos = doTime(state.data.topicos).filter((t) => t.status === 'votacao')
+      .map((t) => ({ t, sc: pontuar(t.votos) })).filter(({ sc }) => sc.votos)
+      .sort((a, b) => b.sc.prioridade - a.sc.prioridade || b.sc.votos - a.sc.votos || b.t.criadoEm - a.t.criadoEm);
+    posicao = new Map(todos.map(({ t }, i) => [t.id, i + 1]));
+  }
   if (!itens.length) {
     const vazio = state.search || state.category || state.moscow || state.quarter || state.pendentes;
+    if (!vazio && state.status === 'votacao' && !state.data.topicos.length) {
+      $('list').innerHTML = `<div class="empty"><strong>Nenhuma sugestão ainda</strong>A primeira melhoria técnica pode ser sua.${
+        timesParaCriar().length ? '<br><button type="button" class="btn btn-primary btn-sm" data-new>Novo tópico</button>' : ''}</div>`;
+      return;
+    }
     if (state.pendentes && !state.search && !state.category && !state.moscow) {
       $('list').innerHTML = '<div class="empty"><strong>Nenhum tópico aguardando seu voto</strong>Todos os tópicos do seu time já têm o seu voto.</div>';
       return;
@@ -268,9 +287,15 @@ function topicHtml(t, sc, { semTrimestre = false } = {}) {
   const time = timeById(t.timeId);
   const meu = t.votos.find((v) => v.id === me.id);
 
+  const total = time?.membros.length ?? 0;
+  const rank = state.sort === 'prioridade' && t.status === 'votacao' && sc.votos ? posicao.get(t.id) : null;
   const score = sc.votos
-    ? `<div class="score ${sc.moscow}" title="Média dos votos"><b>${sc.moscow}</b><span>${MOSCOW[sc.moscow].nome}</span><em>${MOSCOW[sc.moscow].pt}</em><small>${sc.votos} ${sc.votos === 1 ? 'voto' : 'votos'}</small></div>`
-    : '<div class="score"><b>–</b><span>Sem votos</span></div>';
+    ? `<div class="score ${sc.moscow}" title="${moscowTexto(sc.moscow)} pela média de ${sc.votos} ${sc.votos === 1 ? 'voto' : 'votos'}">
+        ${rank ? `<span class="rank">${rank}º</span>` : ''}
+        <b>${sc.moscow}</b><span>${MOSCOW[sc.moscow].nome}</span><em>${MOSCOW[sc.moscow].pt}</em>
+        ${total && t.status === 'votacao' ? `<i class="turnout" title="${participacao(t)}"><i style="width:${Math.min(100, (sc.votos / total) * 100)}%"></i></i>` : ''}
+      </div>`
+    : `<div class="score empty-score"><b>–</b><span>Sem votos</span>${total && t.status === 'votacao' ? `<em>0 de ${total}</em>` : ''}</div>`;
 
   const tags = [
     cat ? `<span class="tag tag-color" style="${corVars(cat.cor)}">${esc(cat.nome)}</span>` : '',
@@ -282,10 +307,12 @@ function topicHtml(t, sc, { semTrimestre = false } = {}) {
 
   const metrics = sc.votos ? `<div class="metrics">
       <span class="dist">${ORDEM_MOSCOW.filter((k) => sc.contagem[k]).map((k) => `<span class="${k}" title="${moscowTexto(k)}: ${sc.contagem[k]} ${sc.contagem[k] === 1 ? 'voto' : 'votos'}">${k} ${sc.contagem[k]}</span>`).join('')}</span>
+      <span class="sep"></span>
       <span>Benefício <strong>${decimal(sc.beneficio)}</strong></span>
       <span>Custo <strong>${decimal(sc.custo)}</strong></span>
-      <span title="Benefício dividido pelo custo. Acima de 1, compensa.">Custo-benefício <strong>${decimal(sc.razao)}</strong></span>
-      <span class="voters" title="${esc(t.votos.map((v) => v.nome).join(', '))}">${t.votos.length === 1 ? '1 pessoa votou' : `${t.votos.length} pessoas votaram`}</span>
+      <span title="Benefício dividido pelo custo. Acima de 1, o ganho supera o esforço.">Custo-benefício <strong class="ratio ${razaoClasse(sc.razao)}">${decimal(sc.razao)}</strong></span>
+      <span class="sep"></span>
+      <span class="voters" title="${esc(t.votos.map((v) => v.nome).join(', '))}">${participacao(t)}</span>
     </div>` : '';
 
   const acoes = [];
@@ -293,14 +320,14 @@ function topicHtml(t, sc, { semTrimestre = false } = {}) {
   if (podeVotar(t)) {
     acoes.push(meu
       ? `<button type="button" class="btn btn-secondary btn-sm vote-chip ${meu.moscow}" data-act="vote" data-id="${t.id}" title="${moscowTexto(meu.moscow)} · clique para alterar">Seu voto: ${MOSCOW[meu.moscow].nome}</button>`
-      : `<button type="button" class="btn btn-${me.admin ? 'secondary' : 'primary'} btn-sm" data-act="vote" data-id="${t.id}">Votar</button>`);
+      : `<button type="button" class="btn btn-primary btn-sm" data-act="vote" data-id="${t.id}">Votar</button>`);
   }
   if (me.admin) {
     if (t.status === 'votacao') {
-      acoes.push(`<button type="button" class="btn btn-primary btn-sm" data-act="start" data-id="${t.id}">Iniciar</button>`);
+      acoes.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="start" data-id="${t.id}">Iniciar</button>`);
     } else if (t.status === 'andamento') {
       if (!t.card) acoes.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="card" data-id="${t.id}">Criar card</button>`);
-      acoes.push(`<button type="button" class="btn btn-primary btn-sm" data-act="done" data-id="${t.id}">Implementado</button>`);
+      acoes.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="done" data-id="${t.id}">Implementado</button>`);
     }
     if (t.status !== 'descartado') menu.push(['estimate', t.estimativa ? 'Ver estimativa' : 'Estimar']);
   }
@@ -320,7 +347,7 @@ function topicHtml(t, sc, { semTrimestre = false } = {}) {
     <div class="topic-body">
       ${tags ? `<div class="tags">${tags}</div>` : ''}
       <h3><button type="button" class="topic-title" data-act="details" data-id="${t.id}">${esc(t.titulo)}</button></h3>
-      ${t.contexto ? `<p class="context" data-act="toggle" data-id="${t.id}" title="Mostrar tudo">${esc(t.contexto)}</p>` : ''}
+      ${t.contexto ? `<p class="context">${esc(t.contexto)}</p>` : ''}
       ${metrics}
       <div class="topic-foot">
         <span class="byline">por ${esc(t.autor.nome || 'alguém')} · ${dia(t.criadoEm)}${t.editadoPor ? ` · editado por ${esc(t.editadoPor)}` : ''}</span>
@@ -329,6 +356,17 @@ function topicHtml(t, sc, { semTrimestre = false } = {}) {
     </div>
   </article>`;
 }
+
+/** "2 de 4 votaram" quando o time tem membros; senão, só a contagem. */
+function participacao(t) {
+  const total = timeById(t.timeId)?.membros.length ?? 0;
+  const n = t.votos.length;
+  if (total && t.status === 'votacao') return `${n} de ${total} ${total === 1 ? 'votou' : 'votaram'}`;
+  return n === 1 ? '1 pessoa votou' : `${n} pessoas votaram`;
+}
+
+/** Cor do custo-benefício: acima de 1,5 compensa bem; abaixo de 1 custa mais do que rende. */
+const razaoClasse = (r) => (r >= 1.5 ? 'good' : r < 1 ? 'bad' : '');
 
 function cxTag(t) {
   const e = estimativaDe(t, cfg());
@@ -460,6 +498,30 @@ async function deleteTopic(t) {
   if (await action(() => api('DELETE', `/v1/backlog/topicos/${t.id}`), 'Tópico excluído') && drawerOpen()) closeDrawer();
 }
 
+// ── Como funciona ────────────────────────────────────────────────────────
+
+function howItWorks() {
+  Dialog.fire({
+    title: 'Como funciona',
+    width: 620,
+    confirmButtonText: 'Entendi',
+    html: `<div class="howto">
+      <ol class="howto-steps">
+        <li><strong>Sugestão</strong><span>Alguém do time cria um tópico com a melhoria técnica.</span></li>
+        <li><strong>Voto</strong><span>Cada membro classifica pelo MoSCoW e dá notas de benefício e custo, de 1 a 5.</span></li>
+        <li><strong>Prioridade</strong><span>A lista ordena pelo MoSCoW médio e, no empate, pelo custo-benefício.</span></li>
+        <li><strong>Decisão</strong><span>O tech lead estima, escolhe o trimestre e cria o card no Kanboard.</span></li>
+      </ol>
+      <table class="howto-table">
+        <thead><tr><th>MoSCoW</th><th>Significa</th><th>Peso</th></tr></thead>
+        <tbody>${ORDEM_MOSCOW.map((k) => `<tr><td><span class="dist"><span class="${k}">${MOSCOW[k].nome}</span></span></td>
+          <td><strong>${MOSCOW[k].pt}</strong> · ${MOSCOW[k].desc.toLowerCase()}</td><td>${MOSCOW[k].peso}</td></tr>`).join('')}</tbody>
+      </table>
+      <p class="howto-note"><strong>Custo-benefício</strong> é o benefício médio dividido pelo custo médio. Acima de 1, o ganho supera o esforço.</p>
+    </div>`,
+  });
+}
+
 // ── Detalhes ─────────────────────────────────────────────────────────────
 
 function detailsForm(t) {
@@ -483,7 +545,7 @@ function detailsForm(t) {
         ${sc.votos ? `<div class="detail-score">
             <span class="score ${sc.moscow} mini"><b>${sc.moscow}</b><span>${moscowTexto(sc.moscow)}</span></span>
             <div class="metrics"><span>Benefício <strong>${decimal(sc.beneficio)}</strong></span><span>Custo <strong>${decimal(sc.custo)}</strong></span>
-              <span>Custo-benefício <strong>${decimal(sc.razao)}</strong></span></div></div>
+              <span>Custo-benefício <strong class="ratio ${razaoClasse(sc.razao)}">${decimal(sc.razao)}</strong></span></div></div>
           <table class="cap-table votes"><thead><tr><th>Pessoa</th><th>MoSCoW</th><th>Benefício</th><th>Custo</th></tr></thead>
             <tbody>${votos.map((v) => `<tr><td>${esc(v.nome)}${v.id === eu().id ? ' <span class="muted">(você)</span>' : ''}</td>
               <td><span class="dist"><span class="${v.moscow}">${MOSCOW[v.moscow].nome}</span></span> <span class="muted">${MOSCOW[v.moscow].pt.toLowerCase()}</span></td><td>${v.beneficio}</td><td>${v.custo}</td></tr>`).join('')}</tbody></table>`
@@ -513,6 +575,8 @@ function proximoPendente(atual) {
 function voteForm(t) {
   const meu = t.votos.find((v) => v.id === eu().id);
   const voto = { moscow: meu?.moscow ?? '', beneficio: meu?.beneficio ?? 0, custo: meu?.custo ?? 0 };
+  const NIVEL = ['', 'Muito baixo', 'Baixo', 'Médio', 'Alto', 'Muito alto'];
+  const nivel = (name) => (voto[name] ? `${voto[name]} · ${NIVEL[voto[name]]}` : 'Sem nota');
   const scale = (name, n) => `<div class="scale" data-scale="${name}">${[1, 2, 3, 4, 5].map((v) =>
     `<button type="button" data-v="${v}" class="${voto[name] === v ? 'on' : ''}" aria-pressed="${voto[name] === v}">${v}</button>`).join('')}</div>${n}`;
   openDrawer({
@@ -523,9 +587,9 @@ function voteForm(t) {
         <div class="choice" id="vMoscow">${ORDEM_MOSCOW.map((k) => `<button type="button" data-k="${k}" class="${k}${voto.moscow === k ? ' on' : ''}" aria-pressed="${voto.moscow === k}">
           <b>${MOSCOW[k].nome}</b><i>${MOSCOW[k].pt}</i><span>${MOSCOW[k].desc}</span></button>`).join('')}</div>
         <span class="help">Atalho: teclas M, S, C e W.</span></div>
-      <div class="field"><span class="label">Benefício</span>
+      <div class="field"><span class="label">Benefício <span class="level" data-level="beneficio">${nivel('beneficio')}</span></span>
         ${scale('beneficio', '<div class="scale-ends"><span>Pouco ganho</span><span>Muito ganho</span></div>')}</div>
-      <div class="field"><span class="label">Custo</span>
+      <div class="field"><span class="label">Custo <span class="level" data-level="custo">${nivel('custo')}</span></span>
         ${scale('custo', '<div class="scale-ends"><span>Pouco esforço e risco</span><span>Muito esforço e risco</span></div>')}</div>`,
     foot: `${meu ? '<button type="button" class="btn btn-danger" id="vRemove">Remover voto</button>' : ''}
       <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
@@ -550,6 +614,7 @@ function voteForm(t) {
         const b = e.target.closest('[data-v]');
         if (!b) return;
         voto[box.dataset.scale] = Number(b.dataset.v);
+        document.querySelector(`[data-level="${box.dataset.scale}"]`).textContent = nivel(box.dataset.scale);
         box.querySelectorAll('button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
         sync();
       }));
@@ -871,7 +936,7 @@ function renderCapacity() {
     const passou = u.orcamento && u.media > u.orcamento.max;
     const linhas = u.itens.map(({ t, e }) => `<tr>
         <td>${esc(t.titulo)}${t.status === 'implementado' ? ' <span class="tag success">implementado</span>' : ''}</td>
-        <td>${e ? `<span class="cx-chip" style="background:${corDe(e.final, cfg())}">${esc(e.final)}${e.marcada && !e.manual ? '*' : ''}</span>` : '<span class="muted">sem estimativa</span>'}</td>
+        <td>${e ? `<span class="cx-chip" style="background:${corDe(e.final, cfg())}">${esc(e.final)}${e.marcada && !e.manual ? '*' : ''}</span>` : (eu().admin ? `<button type="button" class="btn btn-ghost btn-sm" data-act="estimate" data-id="${t.id}">Estimar</button>` : '<span class="muted">sem estimativa</span>')}</td>
         <td>${e ? `${decimal(e.semMin)} a ${decimal(e.semMax)} (${decimal(e.media)})` : '–'}</td>
         <td>${e && u.base ? `${p(e.semMin)} a ${p(e.semMax)}` : '–'}</td>
         <td>${e && u.base ? p(e.media) : '–'}</td></tr>`).join('');
@@ -1106,6 +1171,16 @@ async function setStatus(t, status, okMsg, confirmText) {
 
 function bind() {
   $('searchIcon').innerHTML = icons.search;
+  const NAV = {
+    votacao: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m9 12 2 2 4-4"/>',
+    andamento: '<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/>',
+    implementado: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    descartado: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
+    capacidade: '<path d="M3 20h18M6 20v-6M11 20V8M16 20v-9M21 20V4"/>',
+  };
+  document.querySelectorAll('[data-ico]').forEach((el) => {
+    el.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV[el.dataset.ico]}</svg>`;
+  });
   $('drawerClose').innerHTML = icons.close;
 
   $('newTopic').addEventListener('click', () => topicForm());
@@ -1114,6 +1189,13 @@ function bind() {
   $('quarterFilter').addEventListener('change', (e) => { state.quarter = e.target.value; renderList(); });
   $('search').addEventListener('input', (e) => { state.search = e.target.value; renderList(); });
   $('pendingToggle').addEventListener('click', () => { state.pendentes = !state.pendentes; render(); });
+  $('clearFilters').addEventListener('click', () => {
+    Object.assign(state, { search: '', category: '', moscow: '', pendentes: false });
+    $('search').value = '';
+    render();
+  });
+  $('howtoOpen').addEventListener('click', howItWorks);
+  $('sortHelp').innerHTML = icons.help;
   document.addEventListener('keydown', (e) => {
     if (e.key === '/' && !drawerOpen() && !e.target.matches('input, textarea, select') && !$('toolbar').hidden) {
       e.preventDefault();
@@ -1136,11 +1218,13 @@ function bind() {
     state.sort = b.dataset.sort;
     render();
   });
-  $('toolbar').addEventListener('click', (e) => {
-    const b = e.target.closest('.chip');
-    if (!b) return;
-    state[b.dataset.kind] = b.dataset.value;
-    render();
+  $('categoryFilter').addEventListener('change', (e) => { state.category = e.target.value; render(); });
+  $('moscowFilter').addEventListener('change', (e) => { state.moscow = e.target.value; render(); });
+
+  $('list').addEventListener('click', (e) => {
+    if (e.target.closest('button, a, input, select, .menu, .more')) return;
+    const card = e.target.closest('.topic');
+    if (card && !getSelection().toString()) detailsForm(topicById(card.dataset.topic));
   });
 
   document.addEventListener('click', (e) => {

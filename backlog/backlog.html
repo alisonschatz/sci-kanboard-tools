@@ -27,23 +27,24 @@
 
       <button type="button" class="btn btn-primary" id="newTopic">Novo tópico</button>
 
+      <span class="side-label">Backlog</span>
       <nav class="side-nav" id="statusNav" aria-label="Situação">
-        <button type="button" data-status="votacao" class="active">Em votação <span class="count" data-count="votacao">0</span></button>
-        <button type="button" data-status="andamento">Em andamento <span class="count" data-count="andamento">0</span></button>
-        <button type="button" data-status="implementado">Implementado <span class="count" data-count="implementado">0</span></button>
-        <button type="button" data-status="descartado">Descartado <span class="count" data-count="descartado">0</span></button>
+        <button type="button" data-status="votacao" class="active"><span class="nav-ico" data-ico="votacao"></span>Em votação <span class="count" data-count="votacao">0</span></button>
+        <button type="button" data-status="andamento"><span class="nav-ico" data-ico="andamento"></span>Em andamento <span class="count" data-count="andamento">0</span></button>
+        <button type="button" data-status="implementado"><span class="nav-ico" data-ico="implementado"></span>Implementado <span class="count" data-count="implementado">0</span></button>
+        <button type="button" data-status="descartado"><span class="nav-ico" data-ico="descartado"></span>Descartado <span class="count" data-count="descartado">0</span></button>
       </nav>
 
+      <span class="side-label">Planejamento</span>
       <nav class="side-nav" aria-label="Planejamento">
-        <button type="button" id="capacityNav">Capacidade</button>
+        <button type="button" id="capacityNav"><span class="nav-ico" data-ico="capacidade"></span>Capacidade</button>
       </nav>
 
-      <div class="field" id="quarterBox" hidden>
-        <label for="quarterFilter">Trimestre</label>
-        <select class="input" id="quarterFilter"><option value="">Todos</option></select>
-      </div>
 
-      <button type="button" class="btn btn-ghost side-admin" id="openSettings" hidden>Configurações</button>
+      <div class="side-foot">
+        <button type="button" class="btn btn-ghost" id="howtoOpen">Como funciona</button>
+        <button type="button" class="btn btn-ghost" id="openSettings" hidden>Configurações</button>
+      </div>
     </aside>
 
     <main class="main">
@@ -64,14 +65,21 @@
             <input type="search" class="input" id="search" placeholder="Buscar tópico" aria-label="Buscar tópico" aria-keyshortcuts="/">
             <kbd class="search-key">/</kbd>
           </label>
-          <button type="button" class="chip pending" id="pendingToggle" aria-pressed="false" hidden>Aguardando seu voto</button>
-          <div class="segmented" id="sortBy" role="group" aria-label="Ordenar">
-            <button type="button" data-sort="prioridade" class="active">Prioridade</button>
-            <button type="button" data-sort="recentes">Recentes</button>
+          <div class="filter"><select class="input" id="categoryFilter" aria-label="Categoria"></select></div>
+          <div class="filter"><select class="input" id="moscowFilter" aria-label="MoSCoW"></select></div>
+          <div class="filter" id="quarterBox" hidden><select class="input" id="quarterFilter" aria-label="Trimestre"><option value="">Todos os trimestres</option></select></div>
+          <div class="toolbar-right">
+            <button type="button" class="chip pending" id="pendingToggle" aria-pressed="false" hidden>Aguardando seu voto</button>
+            <button type="button" class="chip clear" id="clearFilters" hidden>Limpar filtros</button>
+            <div class="segmented" id="sortBy" role="group" aria-label="Ordenar">
+              <button type="button" data-sort="prioridade" class="active">Prioridade</button>
+              <button type="button" data-sort="recentes">Recentes</button>
+            </div>
+            <button type="button" class="icon-btn" id="sortHelp" aria-label="Como a prioridade é calculada"
+              title="Prioridade: MoSCoW médio dos votos (Must 3, Should 2, Could 1, Won't 0) e, no empate, custo-benefício (benefício ÷ custo). Recentes: data de criação."></button>
           </div>
         </div>
-        <div class="chips" id="categoryChips" aria-label="Categoria"></div>
-        <div class="chips" id="moscowChips" aria-label="MoSCoW"></div>
+
       </section>
 
       <section class="list" id="list" aria-live="polite"></section>
