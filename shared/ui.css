@@ -178,6 +178,7 @@ code { font-family: var(--mono); font-size: 12px; }
   animation: cselIn 0.12s var(--ease);
 }
 .csel.up .csel-list { top: auto; bottom: calc(100% + 5px); }
+.csel.right .csel-list { left: auto; right: 0; }
 .csel-option {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 7px 9px; border-radius: var(--radius-sm);
@@ -186,7 +187,7 @@ code { font-family: var(--mono); font-size: 12px; }
 .csel-option:hover, .csel-option.active { background: #f1f4f9; }
 .csel-option.selected { color: var(--primary); font-weight: 600; }
 .csel-option.disabled { opacity: 0.45; cursor: not-allowed; }
-.csel-option .csel-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.csel-option .csel-text { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
 .csel-option .csel-dot { margin-right: 0; }
 .csel-option .check { flex-shrink: 0; visibility: hidden; color: var(--primary); }
 .csel-option.selected .check { visibility: visible; }

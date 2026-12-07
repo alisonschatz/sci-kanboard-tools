@@ -63,6 +63,7 @@ const UI = (() => {
     external: svg('<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>', 13),
     check: svg('<path d="M20 6 9 17l-5-5"/>', 16),
     user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', 16),
+    more: svg('<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>', 16, 'fill="currentColor"'),
     backlog: svg('<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/>', 18)
   };
 
@@ -129,6 +130,7 @@ const UI = (() => {
     const label = wrap.querySelector('.csel-value');
     const opt = select.selectedOptions[0];
     label.textContent = opt ? opt.textContent : '';
+    wrap.querySelector('.csel-face').title = opt && label.scrollWidth > label.clientWidth ? opt.textContent : '';
     if (opt?.dataset.dot) label.prepend(cselDot(opt.dataset.dot));
     wrap.querySelectorAll('.csel-option').forEach(li => {
       const selected = li.dataset.value === select.value;
@@ -146,6 +148,19 @@ const UI = (() => {
     if (focusFace) face.focus();
   }
 
+  /** Retângulo visível do ancestral que corta o conteúdo (overflow), ou a janela. */
+  function cselBoundary(el) {
+    const win = { top: 0, left: 0, right: window.innerWidth, bottom: window.innerHeight };
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+      const st = getComputedStyle(n);
+      if (/(auto|scroll|hidden)/.test(st.overflowX + st.overflowY)) {
+        const r = n.getBoundingClientRect();
+        return { top: Math.max(r.top, 0), left: Math.max(r.left, 0), right: Math.min(r.right, win.right), bottom: Math.min(r.bottom, win.bottom) };
+      }
+    }
+    return win;
+  }
+
   function closeAllCsels(except) {
     document.querySelectorAll('.csel.open').forEach(w => { if (w !== except) closeCsel(w); });
   }
@@ -154,6 +169,7 @@ const UI = (() => {
     const select = wrap.querySelector('select');
     if (select.disabled) return;
     closeAllCsels(wrap);
+    Tip.hide(); // a dica do rótulo cobriria a lista
     const face = wrap.querySelector('.csel-face');
     const list = wrap.querySelector('.csel-list');
 
@@ -174,10 +190,21 @@ const UI = (() => {
     list.hidden = false;
     face.setAttribute('aria-expanded', 'true');
 
-    // Abre para cima quando não há espaço embaixo (popup é uma janela pequena).
+    // A lista abre dentro da área visível do contêiner que rola (painel lateral,
+    // janela do popup): para cima quando falta espaço embaixo e alinhada à direita
+    // quando passaria da borda.
     const rect = face.getBoundingClientRect();
-    const below = window.innerHeight - rect.bottom;
-    wrap.classList.toggle('up', below < 190 && rect.top > below);
+    const area = cselBoundary(wrap);
+    const below = area.bottom - rect.bottom;
+    const above = rect.top - area.top;
+    wrap.classList.toggle('up', below < 190 && above > below);
+    list.style.maxWidth = '';
+    wrap.classList.remove('right');
+    const largura = list.getBoundingClientRect().width;
+    if (rect.left + largura > area.right - 4) {
+      if (rect.right - largura >= area.left + 4) wrap.classList.add('right');
+      else list.style.maxWidth = `${Math.max(rect.width, area.right - rect.left - 8)}px`;
+    }
 
     syncCsel(select);
     setCselActive(wrap, select.selectedIndex >= 0 ? select.selectedIndex : 0);
@@ -202,6 +229,8 @@ const UI = (() => {
 
   function enhanceSelect(select) {
     if (!(select instanceof HTMLSelectElement) || select.multiple || select.dataset.csel) return;
+    // O SweetAlert2 traz um <select> oculto próprio em todo diálogo: não é campo nosso.
+    if (select.classList.contains('swal2-select') || select.closest('.swal2-container')) return;
     select.dataset.csel = '1';
     select.classList.add('csel-native');
     select.tabIndex = -1;
@@ -319,6 +348,7 @@ const UI = (() => {
     function show(el) {
       const text = adopt(el);
       if (!text || !el.isConnected) return;
+      if (el.closest('.csel.open')) return; // lista aberta já mostra o texto inteiro
       current = el;
       const b = ensure();
       b.textContent = text;
@@ -336,7 +366,7 @@ const UI = (() => {
       b.style.left = `${left}px`;
       b.style.top = `${top}px`;
       b.style.visibility = '';
-      requestAnimationFrame(() => b.classList.add('show'));
+      requestAnimationFrame(() => { if (current === el && !el.closest('.csel.open')) b.classList.add('show'); });
     }
 
     function hide() {

@@ -61,8 +61,10 @@
         <div class="toolbar-row">
           <label class="search">
             <span class="search-icon" id="searchIcon"></span>
-            <input type="search" class="input" id="search" placeholder="Buscar tópico" aria-label="Buscar tópico">
+            <input type="search" class="input" id="search" placeholder="Buscar tópico" aria-label="Buscar tópico" aria-keyshortcuts="/">
+            <kbd class="search-key">/</kbd>
           </label>
+          <button type="button" class="chip pending" id="pendingToggle" aria-pressed="false" hidden>Aguardando seu voto</button>
           <div class="segmented" id="sortBy" role="group" aria-label="Ordenar">
             <button type="button" data-sort="prioridade" class="active">Prioridade</button>
             <button type="button" data-sort="recentes">Recentes</button>

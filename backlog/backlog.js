@@ -36,6 +36,9 @@ const state = {
   category: '',
   moscow: '',
   open: new Set(),
+  pendentes: false,
+  flash: null,
+  loading: true,
 };
 
 // ── Comunicação ──────────────────────────────────────────────────────────
@@ -62,16 +65,28 @@ async function load({ quiet = false } = {}) {
     state.error = e;
     if (quiet && state.data) return;
   }
+  state.loading = false;
   render();
 }
 
 // ── Dados derivados ──────────────────────────────────────────────────────
 
 const eu = () => state.data?.eu ?? { id: 0, admin: false, times: [] };
-const cfg = () => state.data?.config ?? { complexidades: [], semanasPorDev: 46, diasPorSemana: 5 };
+// Escala do PDF "TA Manutenção 2027", usada enquanto o serviço não devolve a configuração.
+const CONFIG_PADRAO = {
+  semanasPorDev: 46,
+  diasPorSemana: 5,
+  complexidades: [
+    { sigla: 'P', min: 0, max: 2, erro: 10 }, { sigla: 'M', min: 4, max: 6, erro: 20 },
+    { sigla: 'G', min: 7, max: 10, erro: 30 }, { sigla: 'GG', min: 11, max: 14, erro: 40 },
+    { sigla: 'XGG', min: 15, max: 20, erro: 50 }, { sigla: 'G1', min: 21, max: 30, erro: 80 },
+  ],
+};
+const cfg = () => ({ ...CONFIG_PADRAO, ...(state.data?.config ?? {}) });
 const timeById = (id) => state.data?.times.find((t) => t.id === id);
 const catById = (id) => state.data?.categorias.find((c) => c.id === id);
 const podeVotar = (t) => t.status === 'votacao' && eu().times.includes(t.timeId);
+const aguardaMeuVoto = (t) => podeVotar(t) && !t.votos.some((v) => v.id === eu().id);
 const podeEditar = (t) => eu().admin || (t.autor.id === eu().id && t.status === 'votacao');
 const timesParaCriar = () => (state.data?.times ?? []).filter((t) => t.ativo && (eu().admin || eu().times.includes(t.id)));
 const dia = (ts) => new Date(ts).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
@@ -85,6 +100,7 @@ function visiveis() {
   let list = doTime(state.data?.topicos ?? []).filter((t) => t.status === state.status);
   if (state.quarter && state.status !== 'votacao' && state.status !== 'descartado') list = list.filter((t) => t.trimestre === state.quarter);
   if (state.category) list = list.filter((t) => t.categoriaId === Number(state.category));
+  if (state.pendentes && state.status === 'votacao') list = list.filter(aguardaMeuVoto);
   if (q) list = list.filter((t) => `${t.titulo} ${t.contexto}`.toLowerCase().includes(q));
   const comNota = list.map((t) => ({ t, sc: pontuar(t.votos) }));
   const filtrados = state.moscow === '-'
@@ -100,13 +116,13 @@ function render() {
   renderNotice();
   if (!state.data) {
     $('toolbar').hidden = true;
-    $('list').innerHTML = '';
+    $('list').innerHTML = state.loading ? '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>' : '';
     $('newTopic').disabled = true;
     return;
   }
   const d = state.data;
   $('toolbar').hidden = false;
-  $('me').innerHTML = `${icons.user}${esc(d.eu.nome)}${d.eu.admin ? ' <span class="tag info">admin</span>' : ''}`;
+  renderMe(d);
   $('openSettings').hidden = !d.eu.admin;
   $('newTopic').disabled = !timesParaCriar().length;
 
@@ -156,8 +172,27 @@ function render() {
   $('moscowChips').innerHTML = '<span class="chips-label">MoSCoW</span>'
     + chip('moscow', '', 'Todos') + ORDEM_MOSCOW.map((k) => chip('moscow', k, MOSCOW[k].nome)).join('') + chip('moscow', '-', 'Sem votos');
   document.querySelectorAll('#sortBy button').forEach((b) => b.classList.toggle('active', b.dataset.sort === state.sort));
+  const pend = doTime(d.topicos).filter(aguardaMeuVoto).length;
+  $('pendingToggle').hidden = state.status !== 'votacao' || (!pend && !state.pendentes);
+  $('pendingToggle').classList.toggle('active', state.pendentes);
+  $('pendingToggle').setAttribute('aria-pressed', state.pendentes);
+  $('pendingToggle').textContent = pend ? `Aguardando seu voto (${pend})` : 'Aguardando seu voto';
+  const badge = document.querySelector('[data-count="votacao"]');
+  badge.title = pend ? `${pend} aguardando seu voto` : '';
+  badge.classList.toggle('attention', pend > 0);
 
   renderList();
+}
+
+function renderMe(d) {
+  const nomes = String(d.eu.nome || '').trim().split(/\s+/);
+  const iniciais = ((nomes[0]?.[0] ?? '') + (nomes.length > 1 ? nomes.at(-1)[0] : '')).toUpperCase() || '?';
+  const times = d.times.filter((t) => d.eu.times.includes(t.id)).map((t) => t.nome);
+  const papel = d.eu.admin ? 'Admin do backlog' : times.length ? 'Membro' : 'Sem time';
+  const detalhe = times.length ? ` · ${times.join(', ')}` : '';
+  $('me').innerHTML = `<span class="avatar${d.eu.admin ? ' admin' : ''}" aria-hidden="true">${esc(iniciais)}</span>
+    <span class="me-text"><strong>${esc(d.eu.nome)}</strong><span>${papel}${esc(detalhe)}</span></span>`;
+  $('me').title = `${d.eu.nome} · ${papel}${detalhe}`;
 }
 
 const chip = (kind, value, label) =>
@@ -179,7 +214,11 @@ function renderNotice() {
   }
   const d = state.data;
   if (!d) return;
-  if (!d.admins.length) {
+  if (d.eu.admin && !d.config) {
+    el.hidden = false;
+    el.classList.add('warning');
+    el.textContent = 'O serviço da equipe ainda está na versão anterior. Estimativas e capacidade passam a ser salvas depois da próxima publicação.';
+  } else if (!d.admins.length) {
     el.hidden = false;
     el.textContent = 'O backlog ainda não tem admin.';
   } else if (!d.eu.admin && !d.eu.times.length) {
@@ -194,16 +233,36 @@ function renderNotice() {
 function renderList() {
   const itens = visiveis();
   if (!itens.length) {
-    const vazio = state.search || state.category || state.moscow || state.quarter;
+    const vazio = state.search || state.category || state.moscow || state.quarter || state.pendentes;
+    if (state.pendentes && !state.search && !state.category && !state.moscow) {
+      $('list').innerHTML = '<div class="empty"><strong>Nenhum tópico aguardando seu voto</strong>Todos os tópicos do seu time já têm o seu voto.</div>';
+      return;
+    }
     $('list').innerHTML = `<div class="empty"><strong>${vazio ? 'Nenhum tópico com esses filtros' : 'Nenhum tópico aqui'}</strong>${
       !vazio && state.status === 'votacao' && timesParaCriar().length
         ? '<button type="button" class="btn btn-primary btn-sm" data-new>Novo tópico</button>' : ''}</div>`;
     return;
   }
-  $('list').innerHTML = itens.map(({ t, sc }) => topicHtml(t, sc)).join('');
+  const agrupar = (state.status === 'andamento' || state.status === 'implementado') && !state.quarter && state.sort === 'prioridade';
+  if (!agrupar) {
+    const semTrimestre = Boolean(state.quarter);
+    $('list').innerHTML = itens.map(({ t, sc }) => topicHtml(t, sc, { semTrimestre })).join('');
+    return;
+  }
+  const grupos = new Map();
+  for (const it of [...itens].sort((a, b) => String(a.t.trimestre).localeCompare(String(b.t.trimestre)))) {
+    const k = it.t.trimestre || '';
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(it);
+  }
+  $('list').innerHTML = [...grupos].map(([q, lista]) => {
+    const semanas = lista.reduce((soma, { t }) => soma + (estimativaDe(t, cfg())?.media ?? 0), 0);
+    return `<h2 class="group-title">${q ? nomeTrimestre(q) : 'Sem trimestre'} <span>${lista.length}</span>${semanas ? `<em>${decimal(semanas)} semanas estimadas</em>` : ''}</h2>
+    ${lista.map(({ t, sc }) => topicHtml(t, sc, { semTrimestre: true })).join('')}`;
+  }).join('');
 }
 
-function topicHtml(t, sc) {
+function topicHtml(t, sc, { semTrimestre = false } = {}) {
   const me = eu();
   const cat = catById(t.categoriaId);
   const time = timeById(t.timeId);
@@ -216,7 +275,7 @@ function topicHtml(t, sc) {
   const tags = [
     cat ? `<span class="tag tag-color" style="${corVars(cat.cor)}">${esc(cat.nome)}</span>` : '',
     time && !state.team ? `<span class="tag tag-color" style="${corVars(time.cor)}">${esc(time.nome)}</span>` : '',
-    t.trimestre ? `<span class="tag tag-quarter">${nomeTrimestre(t.trimestre)}</span>` : '',
+    t.trimestre && !semTrimestre ? `<span class="tag tag-quarter">${nomeTrimestre(t.trimestre)}</span>` : '',
     cxTag(t),
     t.card ? `<button type="button" class="tag tag-card" data-act="card-open" data-id="${t.id}" title="Abrir no Kanboard">Card #${t.card.tarefa} ${icons.external}</button>` : '',
   ].join('');
@@ -230,32 +289,37 @@ function topicHtml(t, sc) {
     </div>` : '';
 
   const acoes = [];
+  const menu = [];
   if (podeVotar(t)) {
-    if (meu) acoes.push(`<span class="my-vote">Seu voto: ${MOSCOW[meu.moscow].nome}</span>`);
-    acoes.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="vote" data-id="${t.id}">${meu ? 'Alterar voto' : 'Votar'}</button>`);
+    acoes.push(meu
+      ? `<button type="button" class="btn btn-secondary btn-sm vote-chip ${meu.moscow}" data-act="vote" data-id="${t.id}" title="Alterar voto">Seu voto: ${MOSCOW[meu.moscow].nome}</button>`
+      : `<button type="button" class="btn btn-${me.admin ? 'secondary' : 'primary'} btn-sm" data-act="vote" data-id="${t.id}">Votar</button>`);
   }
   if (me.admin) {
     if (t.status === 'votacao') {
       acoes.push(`<button type="button" class="btn btn-primary btn-sm" data-act="start" data-id="${t.id}">Iniciar</button>`);
-      acoes.push(`<button type="button" class="btn btn-ghost btn-sm" data-act="discard" data-id="${t.id}">Descartar</button>`);
     } else if (t.status === 'andamento') {
       if (!t.card) acoes.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="card" data-id="${t.id}">Criar card</button>`);
       acoes.push(`<button type="button" class="btn btn-primary btn-sm" data-act="done" data-id="${t.id}">Implementado</button>`);
-      acoes.push(`<button type="button" class="btn btn-ghost btn-sm" data-act="reopen" data-id="${t.id}">Voltar para votação</button>`);
-    } else {
-      acoes.push(`<button type="button" class="btn btn-ghost btn-sm" data-act="reopen" data-id="${t.id}">Voltar para votação</button>`);
     }
+    if (t.status !== 'descartado') menu.push(['estimate', t.estimativa ? 'Ver estimativa' : 'Estimar']);
   }
-  if (me.admin && t.status !== 'descartado') {
-    acoes.push(`<button type="button" class="btn btn-ghost btn-sm" data-act="estimate" data-id="${t.id}">${t.estimativa ? 'Estimativa' : 'Estimar'}</button>`);
+  if (podeEditar(t)) menu.push(['edit', 'Editar']);
+  if (me.admin) {
+    if (t.status === 'votacao') menu.push(['discard', 'Descartar']);
+    else menu.push(['reopen', 'Voltar para votação']);
+    menu.push(['delete', 'Excluir', 'danger']);
   }
-  if (podeEditar(t)) acoes.push(`<button type="button" class="btn btn-ghost btn-sm" data-act="edit" data-id="${t.id}">Editar</button>`);
+  if (menu.length) {
+    acoes.push(`<span class="more"><button type="button" class="icon-btn" data-menu="${t.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Mais ações">${icons.more}</button>
+      <span class="menu" role="menu" hidden>${menu.map(([act, label, kind]) => `<button type="button" role="menuitem" class="${kind || ''}" data-act="${act}" data-id="${t.id}">${label}</button>`).join('')}</span></span>`);
+  }
 
-  return `<article class="topic${state.open.has(t.id) ? ' open' : ''}" data-topic="${t.id}">
+  return `<article class="topic${state.open.has(t.id) ? ' open' : ''}${state.flash === t.id ? ' flash' : ''}" data-topic="${t.id}">
     ${score}
     <div class="topic-body">
       ${tags ? `<div class="tags">${tags}</div>` : ''}
-      <h3>${esc(t.titulo)}</h3>
+      <h3><button type="button" class="topic-title" data-act="details" data-id="${t.id}">${esc(t.titulo)}</button></h3>
       ${t.contexto ? `<p class="context" data-act="toggle" data-id="${t.id}" title="Mostrar tudo">${esc(t.contexto)}</p>` : ''}
       ${metrics}
       <div class="topic-foot">
@@ -276,8 +340,12 @@ function cxTag(t) {
 // ── Painel lateral ───────────────────────────────────────────────────────
 
 let drawerCleanup = null;
+let drawerKeys = null; // atalhos de teclado do painel aberto
+let drawerGuard = null; // () => true quando há alteração não salva
 
 function openDrawer({ title, lead = '', body, foot, mount }) {
+  drawerKeys = null;
+  drawerGuard = null;
   $('drawerTitle').textContent = title;
   $('drawerLead').textContent = lead;
   $('drawerBody').innerHTML = body;
@@ -289,6 +357,17 @@ function openDrawer({ title, lead = '', body, foot, mount }) {
   first?.focus();
 }
 
+async function requestClose() {
+  if (drawerGuard?.()) {
+    const ok = await Dialog.fire({
+      title: 'Descartar as alterações?', text: 'O que foi mudado neste painel não foi salvo.', icon: 'warning',
+      showCancelButton: true, confirmButtonText: 'Descartar', cancelButtonText: 'Continuar editando',
+    });
+    if (!ok.isConfirmed) return;
+  }
+  closeDrawer();
+}
+
 function closeDrawer() {
   $('drawer').hidden = true;
   $('drawerBackdrop').hidden = true;
@@ -297,6 +376,15 @@ function closeDrawer() {
 }
 
 const drawerOpen = () => !$('drawer').hidden;
+
+let openMenu = null;
+function closeMenu(focus = false) {
+  if (!openMenu) return;
+  openMenu.nextElementSibling.hidden = true;
+  openMenu.setAttribute('aria-expanded', 'false');
+  if (focus) openMenu.focus();
+  openMenu = null;
+}
 
 async function busy(btn, fn) {
   const label = btn.textContent;
@@ -356,20 +444,71 @@ function topicForm(t = null) {
         await load();
         Toast.fire({ icon: 'success', title: t ? 'Tópico salvo' : 'Tópico criado' });
       }));
-      $('fDelete')?.addEventListener('click', async () => {
-        const ok = await Dialog.fire({
-          title: 'Excluir este tópico?', text: 'Os votos saem junto.', icon: 'warning',
-          showCancelButton: true, confirmButtonText: 'Excluir', cancelButtonText: 'Cancelar',
-        });
-        if (!ok.isConfirmed) return;
-        await action(() => api('DELETE', `/v1/backlog/topicos/${t.id}`), 'Tópico excluído');
-        closeDrawer();
-      });
+      $('fDelete')?.addEventListener('click', () => deleteTopic(t));
+      const inicial = JSON.stringify([$('fTitulo').value, $('fTime').value, $('fCat').value, $('fContexto').value]);
+      drawerGuard = () => JSON.stringify([$('fTitulo').value, $('fTime').value, $('fCat').value, $('fContexto').value]) !== inicial;
     },
   });
 }
 
+async function deleteTopic(t) {
+  const ok = await Dialog.fire({
+    title: 'Excluir este tópico?', text: 'Os votos e a estimativa saem junto.', icon: 'warning',
+    showCancelButton: true, confirmButtonText: 'Excluir', cancelButtonText: 'Cancelar',
+  });
+  if (!ok.isConfirmed) return;
+  if (await action(() => api('DELETE', `/v1/backlog/topicos/${t.id}`), 'Tópico excluído') && drawerOpen()) closeDrawer();
+}
+
+// ── Detalhes ─────────────────────────────────────────────────────────────
+
+function detailsForm(t) {
+  const sc = pontuar(t.votos);
+  const e = estimativaDe(t, cfg());
+  const cat = catById(t.categoriaId);
+  const time = timeById(t.timeId);
+  const votos = [...t.votos].sort((a, b) => (MOSCOW[b.moscow]?.peso ?? 0) - (MOSCOW[a.moscow]?.peso ?? 0) || a.nome.localeCompare(b.nome));
+  const membros = time?.membros ?? [];
+  const faltam = t.status === 'votacao' ? membros.filter((m) => !t.votos.some((v) => v.id === m.id)) : [];
+  const primaria = podeVotar(t)
+    ? `<button type="button" class="btn btn-primary" data-act="vote" data-id="${t.id}">${t.votos.some((v) => v.id === eu().id) ? 'Alterar voto' : 'Votar'}</button>`
+    : eu().admin && t.status === 'votacao' ? `<button type="button" class="btn btn-primary" data-act="start" data-id="${t.id}">Iniciar</button>` : '';
+  openDrawer({
+    title: t.titulo,
+    lead: [STATUS[t.status].titulo, time?.nome, cat?.nome, t.trimestre ? nomeTrimestre(t.trimestre) : ''].filter(Boolean).join(' · '),
+    body: `
+      ${t.contexto ? `<p class="detail-context">${esc(t.contexto)}</p>` : '<p class="muted">Sem contexto.</p>'}
+      <section class="detail-block">
+        <h3>Votação</h3>
+        ${sc.votos ? `<div class="detail-score">
+            <span class="score ${sc.moscow} mini"><b>${sc.moscow}</b><span>${MOSCOW[sc.moscow].nome}</span></span>
+            <div class="metrics"><span>Benefício <strong>${decimal(sc.beneficio)}</strong></span><span>Custo <strong>${decimal(sc.custo)}</strong></span>
+              <span>Custo-benefício <strong>${decimal(sc.razao)}</strong></span></div></div>
+          <table class="cap-table votes"><thead><tr><th>Pessoa</th><th>MoSCoW</th><th>Benefício</th><th>Custo</th></tr></thead>
+            <tbody>${votos.map((v) => `<tr><td>${esc(v.nome)}${v.id === eu().id ? ' <span class="muted">(você)</span>' : ''}</td>
+              <td><span class="dist"><span class="${v.moscow}">${MOSCOW[v.moscow].nome}</span></span></td><td>${v.beneficio}</td><td>${v.custo}</td></tr>`).join('')}</tbody></table>`
+          : '<p class="muted">Ninguém votou ainda.</p>'}
+        ${faltam.length ? `<p class="help">Ainda não votaram: ${faltam.map((m) => esc(m.nome)).join(', ')}.</p>` : ''}
+      </section>
+      <section class="detail-block">
+        <h3>Estimativa</h3>
+        ${e ? `<div class="estimate-main"><span class="cx-chip big" style="background:${corDe(e.final, cfg())}">${esc(e.final)}${e.marcada && !e.manual ? '*' : ''}</span>
+          <div><strong>${decimal(e.semMin)} a ${decimal(e.semMax)} semanas</strong><span>${e.diasMin} a ${e.diasMax} dias · média de ${decimal(e.media)} semanas${e.manual ? ' · ajustada pelo admin' : ''}</span></div></div>`
+          : '<p class="muted">Sem estimativa.</p>'}
+      </section>
+      ${t.card ? `<section class="detail-block"><h3>Kanboard</h3><button type="button" class="tag tag-card" data-act="card-open" data-id="${t.id}">Card #${t.card.tarefa} ${icons.external}</button></section>` : ''}
+      <p class="byline">Criado por ${esc(t.autor.nome || 'alguém')} em ${dia(t.criadoEm)}${t.editadoPor ? ` · editado por ${esc(t.editadoPor)}` : ''}</p>`,
+    foot: `<button type="button" class="btn btn-secondary" data-close>Fechar</button>${primaria}`,
+  });
+}
+
 // ── Voto ─────────────────────────────────────────────────────────────────
+
+/** Próximo tópico visível que ainda espera o voto da pessoa. */
+function proximoPendente(atual) {
+  const lista = visiveis().map(({ t }) => t).filter((t) => t.id !== atual.id && aguardaMeuVoto(t));
+  return lista[0] ?? null;
+}
 
 function voteForm(t) {
   const meu = t.votos.find((v) => v.id === eu().id);
@@ -382,17 +521,23 @@ function voteForm(t) {
     body: `
       <div class="field"><span class="label">MoSCoW</span>
         <div class="choice" id="vMoscow">${ORDEM_MOSCOW.map((k) => `<button type="button" data-k="${k}" class="${k}${voto.moscow === k ? ' on' : ''}" aria-pressed="${voto.moscow === k}">
-          <b>${MOSCOW[k].nome}</b><span>${MOSCOW[k].desc}</span></button>`).join('')}</div></div>
+          <b>${MOSCOW[k].nome}</b><span>${MOSCOW[k].desc}</span></button>`).join('')}</div>
+        <span class="help">Atalho: teclas M, S, C e W.</span></div>
       <div class="field"><span class="label">Benefício</span>
         ${scale('beneficio', '<div class="scale-ends"><span>Pouco ganho</span><span>Muito ganho</span></div>')}</div>
       <div class="field"><span class="label">Custo</span>
         ${scale('custo', '<div class="scale-ends"><span>Pouco esforço e risco</span><span>Muito esforço e risco</span></div>')}</div>`,
     foot: `${meu ? '<button type="button" class="btn btn-danger" id="vRemove">Remover voto</button>' : ''}
       <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
+      ${proximoPendente(t) ? '<button type="button" class="btn btn-secondary" id="vNext">Salvar e próximo</button>' : ''}
       <button type="button" class="btn btn-primary" id="vSave">Salvar voto</button>`,
     mount() {
       const save = $('vSave');
-      const sync = () => { save.disabled = !(voto.moscow && voto.beneficio && voto.custo); };
+      const sync = () => {
+        const ok = Boolean(voto.moscow && voto.beneficio && voto.custo);
+        save.disabled = !ok;
+        if ($('vNext')) $('vNext').disabled = !ok;
+      };
       sync();
       $('vMoscow').addEventListener('click', (e) => {
         const b = e.target.closest('[data-k]');
@@ -409,9 +554,20 @@ function voteForm(t) {
         sync();
       }));
       save.addEventListener('click', () => busy(save, async () => {
-        const ok = await action(() => api('PUT', `/v1/backlog/topicos/${t.id}/voto`, voto), 'Voto salvo');
+        const ok = await action(() => api('PUT', `/v1/backlog/topicos/${t.id}/voto`, voto), 'Voto salvo', null, t.id);
         if (ok) closeDrawer();
       }));
+      $('vNext')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+        const ok = await action(() => api('PUT', `/v1/backlog/topicos/${t.id}/voto`, voto), 'Voto salvo');
+        if (!ok) return;
+        const prox = proximoPendente(t);
+        if (prox) voteForm(prox); else closeDrawer();
+      }));
+      drawerKeys = (e) => {
+        if (e.target.matches('input, textarea')) return;
+        const k = e.key.toUpperCase();
+        if (ORDEM_MOSCOW.includes(k)) $('vMoscow').querySelector(`[data-k="${k}"]`)?.click();
+      };
       $('vRemove')?.addEventListener('click', async () => {
         const ok = await action(() => api('DELETE', `/v1/backlog/topicos/${t.id}/voto`), 'Voto removido');
         if (ok) closeDrawer();
@@ -583,14 +739,17 @@ function cardForm(t) {
 }
 
 /** Executa, recarrega e avisa. Devolve true se deu certo. */
-async function action(fn, okMsg, failPrefix = null) {
+async function action(fn, okMsg, failPrefix = null, flashId = null) {
   try {
     await fn();
   } catch (e) {
     Toast.fire({ icon: 'error', title: failPrefix ? `${failPrefix}: ${e.message}` : e.message });
     return false;
   }
+  state.flash = flashId;
   await load();
+  state.flash = null;
+  if (flashId) document.querySelector(`[data-topic="${flashId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   if (okMsg) Toast.fire({ icon: 'success', title: okMsg });
   return true;
 }
@@ -755,9 +914,9 @@ function settingsForm() {
     times: d.times.map((t) => ({ ...t, membros: t.membros.map((m) => ({ ...m })) })),
     categorias: d.categorias.map((c) => ({ ...c })),
     capacidade: {
-      semanasPorDev: d.config.semanasPorDev,
-      diasPorSemana: d.config.diasPorSemana,
-      complexidades: d.config.complexidades.map((c) => ({ ...c })),
+      semanasPorDev: cfg().semanasPorDev,
+      diasPorSemana: cfg().diasPorSemana,
+      complexidades: cfg().complexidades.map((c) => ({ ...c })),
     },
   };
   const pessoas = d.pessoas ?? [];
@@ -838,6 +997,8 @@ function settingsForm() {
       <button type="button" class="btn btn-primary" id="cSave">Salvar</button>`,
     mount() {
       draw();
+      const inicial = JSON.stringify(conf);
+      drawerGuard = () => JSON.stringify(conf) !== inicial;
       const body = $('drawerBody');
       const pessoa = (id) => pessoas.find((p) => p.id === Number(id));
       const onChange = (e) => {
@@ -926,6 +1087,13 @@ function bind() {
   $('teamFilter').addEventListener('change', (e) => { state.team = e.target.value; render(); });
   $('quarterFilter').addEventListener('change', (e) => { state.quarter = e.target.value; renderList(); });
   $('search').addEventListener('input', (e) => { state.search = e.target.value; renderList(); });
+  $('pendingToggle').addEventListener('click', () => { state.pendentes = !state.pendentes; render(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && !drawerOpen() && !e.target.matches('input, textarea, select') && !$('toolbar').hidden) {
+      e.preventDefault();
+      $('search').focus();
+    }
+  });
 
   $('capacityNav').addEventListener('click', () => { state.view = 'capacidade'; render(); });
   $('statusNav').addEventListener('click', (e) => {
@@ -952,7 +1120,7 @@ function bind() {
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act], [data-close], [data-new], [data-open], [data-retry], [data-settings]');
     if (!el) return;
-    if (el.matches('[data-close]')) return closeDrawer();
+    if (el.matches('[data-close]')) return requestClose();
     if (el.matches('[data-new]')) return topicForm();
     if (el.matches('[data-settings]')) return settingsForm();
     if (el.matches('[data-retry]')) return load();
@@ -962,7 +1130,10 @@ function bind() {
     }
     const t = topicById(el.dataset.id);
     if (!t) return;
+    closeMenu();
     switch (el.dataset.act) {
+      case 'details': detailsForm(t); break;
+      case 'delete': deleteTopic(t); break;
       case 'toggle':
         state.open.has(t.id) ? state.open.delete(t.id) : state.open.add(t.id);
         el.closest('.topic').classList.toggle('open');
@@ -980,11 +1151,42 @@ function bind() {
     }
   });
 
-  $('drawerClose').addEventListener('click', closeDrawer);
-  $('drawerBackdrop').addEventListener('click', closeDrawer);
+  $('drawerClose').addEventListener('click', requestClose);
+  $('drawerBackdrop').addEventListener('click', requestClose);
+  // Esc numa lista aberta fecha só a lista, não o painel.
+  let listaAberta = false;
+  document.addEventListener('keydown', () => { listaAberta = Boolean(document.querySelector('.csel.open')); }, true);
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && drawerOpen() && !document.querySelector('.swal2-container')) closeDrawer();
+    if (document.querySelector('.swal2-container') || e.defaultPrevented || listaAberta) return;
+    if (e.key === 'Escape' && openMenu) return closeMenu(true);
+    if (e.key === 'Escape' && drawerOpen()) return requestClose();
   });
+  $('drawer').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      const primary = [...$('drawerFoot').querySelectorAll('.btn-primary')].pop();
+      if (primary && !primary.disabled) { e.preventDefault(); primary.click(); }
+      return;
+    }
+    drawerKeys?.(e);
+  });
+
+  // Menu "Mais ações" do tópico
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-menu]');
+    if (btn) {
+      const menu = btn.nextElementSibling;
+      const abrir = menu.hidden;
+      closeMenu();
+      if (abrir) {
+        menu.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+        openMenu = btn;
+        menu.querySelector('button')?.focus();
+      }
+      return;
+    }
+    if (openMenu && !e.target.closest('.menu')) closeMenu();
+  }, true);
 
   // Mantém atualizado enquanto a página está aberta.
   setInterval(() => {
