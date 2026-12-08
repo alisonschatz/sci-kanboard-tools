@@ -23,13 +23,36 @@
 
   <div class="layout">
     <nav class="nav" aria-label="Seções">
-      <a href="#kanboard">Conta do Kanboard</a>
-      <a href="#perfil">Perfil</a>
-      <a href="#solicitacao">Solicitações SCI</a>
-      <a href="#painel">Painel de erros SQL</a>
-      <a href="#cronometro">Controle de horas</a>
-      <a href="#modelos">Modelos de texto</a>
-      <p class="nav-hint">A bolinha laranja marca o que ainda falta para tudo funcionar. As alterações são salvas sozinhas.</p>
+      <div class="nav-secao" role="group" aria-labelledby="ng-contas">
+        <p class="nav-grupo" id="ng-contas">Contas</p>
+        <ul>
+          <li><a href="#kanboard"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg><span class="nav-texto">Kanboard</span></a></li>
+          <li><a href="#intranet"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="nav-texto">Intranet</span></a></li>
+          <li><a href="#painel"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span class="nav-texto">Painel de erros SQL</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-secao" role="group" aria-labelledby="ng-voce">
+        <p class="nav-grupo" id="ng-voce">Você</p>
+        <ul>
+          <li><a href="#perfil"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="nav-texto">Perfil e assinatura</span></a></li>
+          <li><a href="#solicitacao"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span class="nav-texto">Dados da solicitação</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-secao" role="group" aria-labelledby="ng-recursos">
+        <p class="nav-grupo" id="ng-recursos">Recursos</p>
+        <ul>
+          <li><a href="#cronometro"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4"/></svg><span class="nav-texto">Controle de horas</span></a></li>
+          <li><a href="#modelos"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg><span class="nav-texto">Modelos de texto</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-rodape">
+        <ul class="nav-legenda" aria-label="Legenda">
+          <li><span class="dot dot-ok"></span>Pronto</li>
+          <li><span class="dot dot-falta"></span>Falta para funcionar</li>
+          <li><span class="dot dot-opcional"></span>Opcional</li>
+        </ul>
+        <p class="nav-hint">As alterações são salvas sozinhas.</p>
+      </div>
     </nav>
 
     <main class="content">
@@ -53,13 +76,19 @@
         <ol class="setup-list" id="setupList"></ol>
       </section>
 
-      <!-- Kanboard -->
-      <section class="card" id="kanboard">
+
+      <!-- ── Contas ─────────────────────────────────────────────── -->
+      <div class="grupo" id="grupoContas">
+        <p class="grupo-titulo">Contas</p>
+        <p class="grupo-lead">Cada conta libera um conjunto de recursos: o Kanboard e a Intranet, a Nova solicitação; o painel de erros SQL, a aba Erros e os avisos de erro que voltou. Senhas e token ficam criptografados neste navegador.</p>
+      </div>
+
+      <section class="card conta" id="kanboard">
         <div class="card-head">
-          <h2>Conta do Kanboard</h2>
-          <p id="kbLead">Usada para acompanhar seus cards e buscar suas sprints.</p>
+          <h2>Kanboard</h2>
+          <p id="kbLead">Acompanha seus cards, busca suas sprints e deixa a descrição das solicitações formatada no card.</p>
         </div>
-        <div class="grid">
+        <div class="grid grid-2">
           <div class="field">
             <label for="kbUser">Usuário</label>
             <input id="kbUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário de login no Kanboard">
@@ -69,56 +98,156 @@
             <input id="kbToken" class="input" type="password" autocomplete="off" placeholder="Cole o token aqui">
           </div>
         </div>
-        <p class="help">No Kanboard, gere o token em <b>Meu perfil › API</b>. <a href="https://kanboard.sci.com.br" target="_blank" rel="noopener">Abrir o Kanboard</a></p>
+        <p class="help">O token fica no Kanboard, em <b>Meu perfil › API</b>. <a href="https://kanboard.sci.com.br" target="_blank" rel="noopener">Abrir o Kanboard</a></p>
         <div class="row">
           <button type="button" class="btn btn-secondary" id="testKb">Testar conexão</button>
           <span class="connection" id="kbStatus"></span>
         </div>
         <p class="cloud-status" id="cloudStatus" role="status" aria-live="polite" hidden></p>
-        <details class="advanced" id="cloudAdvanced" hidden>
+        <details class="advanced" id="kbAvancado" hidden>
           <summary>Opções avançadas</summary>
-          <button type="button" class="btn btn-danger btn-sm" id="cloudDelete">Apagar meus dados do serviço</button>
+          <div class="avancado-item">
+            <div>
+              <span class="label">Remover a conta do Kanboard</span>
+              <p class="help">Usuário e token saem desta extensão. A Nova solicitação e o controle de horas ficam indisponíveis até conectar de novo.</p>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" data-remover="kanboard">Remover conta</button>
+          </div>
+          <div class="avancado-item" id="cloudAdvanced" hidden>
+            <div>
+              <span class="label">Dados no serviço da equipe</span>
+              <p class="help">Configurações e modelos pessoais guardados na sua conta.</p>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" id="cloudDelete">Apagar meus dados do serviço</button>
+          </div>
         </details>
       </section>
 
-      <!-- Perfil -->
+      <section class="card conta" id="intranet">
+        <div class="card-head">
+          <h2>Intranet</h2>
+          <p>Registra a Solicitação SCI sem abrir abas da Intranet. A extensão entra com este acesso sempre que a sessão expira.</p>
+        </div>
+        <div class="grid grid-2">
+          <div class="field">
+            <label for="intranetUser">Usuário</label>
+            <input id="intranetUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário da Intranet">
+          </div>
+          <div class="field">
+            <label for="intranetPass">Senha</label>
+            <input id="intranetPass" class="input" type="password" autocomplete="off" placeholder="Não definida">
+          </div>
+        </div>
+        <div class="option">
+          <div>
+            <span class="label">Manter a sessão ativa</span>
+            <p class="help">A solicitação sai na hora, sem esperar o login.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="intranetKeepAlive"><span class="track"></span></label>
+        </div>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="testIntranet">Testar sessão</button>
+          <span class="connection" id="intranetStatus"></span>
+        </div>
+        <details class="advanced" id="intranetAvancado" hidden>
+          <summary>Opções avançadas</summary>
+          <div class="avancado-item">
+            <div>
+              <span class="label">Remover a conta da Intranet</span>
+              <p class="help">Usuário e senha saem desta extensão. A Nova solicitação fica indisponível até conectar de novo.</p>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" data-remover="intranet">Remover conta</button>
+          </div>
+        </details>
+      </section>
+
+      <section class="card conta" id="painel">
+        <div class="card-head">
+          <h2>Painel de erros SQL</h2>
+          <p>Resume os erros de cada projeto na aba Erros, avisa quando um erro resolvido volta e libera, no painel, a criação da solicitação pela extensão. Também entra no painel quando a sessão vence.</p>
+        </div>
+        <div class="grid grid-2">
+          <div class="field">
+            <label for="painelUser">Usuário</label>
+            <input id="painelUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário do painel">
+          </div>
+          <div class="field">
+            <label for="painelPass">Senha</label>
+            <input id="painelPass" class="input" type="password" autocomplete="off" placeholder="Não definida">
+          </div>
+        </div>
+        <div class="option">
+          <div>
+            <span class="label">Entrar automaticamente</span>
+            <p class="help">Quando o painel abre sem sessão ou a sessão vence. A senha só é enviada ao painel-erros-sql.sci.com.br.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="painelAuto"><span class="track"></span></label>
+        </div>
+        <div class="option">
+          <div>
+            <span class="label">Avisar quando um erro resolvido voltar</span>
+            <p class="help">Notificação com o card que tinha resolvido o erro, de qualquer projeto do painel.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="painelAvisos"><span class="track"></span></label>
+        </div>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="testPainel">Testar acesso</button>
+          <span class="connection" id="painelStatus"></span>
+          <a class="row-link" href="https://painel-erros-sql.sci.com.br/" target="_blank" rel="noopener">Abrir o painel</a>
+        </div>
+        <details class="advanced" id="painelAvancado" hidden>
+          <summary>Opções avançadas</summary>
+          <div class="avancado-item">
+            <div>
+              <span class="label">Remover a conta do painel</span>
+              <p class="help">Usuário e senha saem desta extensão. A criação pela extensão e a entrada automática no painel ficam indisponíveis.</p>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" data-remover="painel">Remover conta</button>
+          </div>
+        </details>
+      </section>
+
+      <!-- ── Você ───────────────────────────────────────────────── -->
+      <div class="grupo">
+        <p class="grupo-titulo">Você</p>
+      </div>
+
       <section class="card" id="perfil">
         <div class="card-head">
-          <h2>Perfil</h2>
-          <p>Nome, cargo e setor entram na assinatura dos modelos.</p>
+          <h2>Perfil e assinatura <span class="tag">Opcional</span></h2>
+          <p>Nome, cargo e setor assinam as solicitações e os modelos de texto. Sem eles, a solicitação sai sem assinatura.</p>
         </div>
-        <div class="grid">
-          <div class="field">
-            <label for="userName">Nome</label>
-            <input id="userName" class="input" type="text" placeholder="Ex.: João Silva" autocomplete="name">
+        <div class="perfil-layout">
+          <div class="grid">
+            <div class="field">
+              <label for="userName">Nome</label>
+              <input id="userName" class="input" type="text" placeholder="Ex.: João Silva" autocomplete="name">
+            </div>
+            <div class="field">
+              <label for="userRole">Cargo</label>
+              <input id="userRole" class="input" type="text" placeholder="Ex.: Analista de Testes" autocomplete="organization-title">
+            </div>
+            <div class="field">
+              <label for="userSector">Setor</label>
+              <select id="userSector" class="input">
+                <option value="">Selecione</option>
+                <option value="RH Net Social">RH Net Social</option>
+                <option value="SCI WEB">SCI WEB</option>
+              </select>
+            </div>
           </div>
-          <div class="field">
-            <label for="userRole">Cargo</label>
-            <input id="userRole" class="input" type="text" placeholder="Ex.: Analista de Testes" autocomplete="organization-title">
+          <div class="preview">
+            <span class="preview-label">Prévia da assinatura</span>
+            <pre id="signaturePreview"></pre>
           </div>
-          <div class="field">
-            <label for="userSector">Setor</label>
-            <select id="userSector" class="input">
-              <option value="">Selecione</option>
-              <option value="RH Net Social">RH Net Social</option>
-              <option value="SCI WEB">SCI WEB</option>
-            </select>
-          </div>
-        </div>
-        <div class="preview">
-          <span class="preview-label">Assinatura</span>
-          <pre id="signaturePreview"></pre>
         </div>
       </section>
 
-      <!-- Solicitações -->
       <section class="card" id="solicitacao">
         <div class="card-head">
-          <h2>Solicitações SCI</h2>
-          <p>Solicitação SCI na Intranet sem sair do Kanboard. Estes dados já vêm preenchidos no formulário.</p>
+          <h2>Dados da solicitação <span class="tag">Opcional</span></h2>
+          <p>Cliente, solicitante e e-mail chegam preenchidos na Nova solicitação, que fica recolhida e com o foco no título e na descrição. Sem eles, esses campos aparecem no formulário.</p>
         </div>
-
-        <h3>Dados da solicitação</h3>
         <div class="grid">
           <div class="field">
             <label for="reqCliente">Cliente ID</label>
@@ -133,62 +262,13 @@
             <input id="reqEmail" class="input" type="email" placeholder="nome@empresa.com.br">
           </div>
         </div>
-
-        <h3>Sessão da Intranet</h3>
-        <div class="option">
-          <div>
-            <span class="label">Manter a sessão da Intranet ativa</span>
-            <p class="help">A solicitação é criada sem abrir abas da Intranet.</p>
-          </div>
-          <label class="switch"><input type="checkbox" id="intranetKeepAlive"><span class="track"></span></label>
-        </div>
-        <div class="grid">
-          <div class="field">
-            <label for="intranetUser">Usuário da Intranet <span class="help">(opcional)</span></label>
-            <input id="intranetUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário da Intranet">
-          </div>
-          <div class="field">
-            <label for="intranetPass">Senha da Intranet <span class="help">(opcional)</span></label>
-            <input id="intranetPass" class="input" type="password" autocomplete="off" placeholder="Não definida">
-          </div>
-        </div>
-        <p class="help">Com usuário e senha, a extensão entra sozinha quando a sessão expira. A senha fica criptografada.</p>
-        <div class="row">
-          <button type="button" class="btn btn-secondary" id="testIntranet">Testar sessão</button>
-          <span class="connection" id="intranetStatus"></span>
-        </div>
       </section>
 
-      <!-- Painel de erros SQL -->
-      <section class="card" id="painel">
-        <div class="card-head">
-          <h2>Painel de erros SQL</h2>
-          <p>Com o acesso salvo, a extensão entra no painel quando a sessão vence. No painel, o botão "Criar solicitação" abre a Nova solicitação já preenchida com o erro.</p>
-        </div>
-        <div class="option">
-          <div>
-            <span class="label">Entrar automaticamente</span>
-            <p class="help">Quando o painel abre sem sessão ou a sessão vence.</p>
-          </div>
-          <label class="switch"><input type="checkbox" id="painelAuto"><span class="track"></span></label>
-        </div>
-        <div class="grid">
-          <div class="field">
-            <label for="painelUser">Usuário do painel</label>
-            <input id="painelUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário do painel">
-          </div>
-          <div class="field">
-            <label for="painelPass">Senha do painel</label>
-            <input id="painelPass" class="input" type="password" autocomplete="off" placeholder="Não definida">
-          </div>
-        </div>
-        <p class="help">A senha fica criptografada neste navegador e só é enviada ao painel-erros-sql.sci.com.br.</p>
-        <div class="row">
-          <button type="button" class="btn btn-secondary" id="testPainel">Testar acesso</button>
-          <span class="connection" id="painelStatus"></span>
-          <a class="row-link" href="https://painel-erros-sql.sci.com.br/" target="_blank" rel="noopener">Abrir o painel</a>
-        </div>
-      </section>
+      <!-- ── Recursos ───────────────────────────────────────────── -->
+      <div class="grupo">
+        <p class="grupo-titulo">Recursos</p>
+      </div>
+
 
       <!-- Cronômetro -->
       <section class="card" id="cronometro">

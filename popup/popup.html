@@ -10,15 +10,15 @@
   <header class="header">
     <img class="logo" id="logo" src="../assets/icons/sci-logo.png" alt="">
     <div class="header-text">
-      <h1 id="screenTitle">Agora</h1>
+      <h1 id="screenTitle">Controle de horas</h1>
       <p id="screenSub"></p>
     </div>
     <span class="header-actions" id="headerActions"></span>
     <button type="button" class="icon-btn" id="openOptions" title="Configurações" aria-label="Configurações"></button>
   </header>
 
-  <!-- Agora: expediente e cards -->
-  <main class="view" id="viewAgora" aria-label="Agora">
+  <!-- Horas: expediente e cards -->
+  <main class="view" id="viewAgora" aria-label="Controle de horas">
     <div id="agora"></div>
   </main>
 
@@ -37,6 +37,8 @@
 
   <!-- Nova solicitação -->
   <main class="view" id="viewSolicitacao" aria-label="Nova solicitação" hidden>
+    <div id="requestGate" hidden></div>
+    <div class="view-body" id="requestBody">
     <section>
       <h2 class="section-title">Backlog</h2>
       <div class="backlogs">
@@ -54,13 +56,25 @@
     </section>
     <section id="requestDefaults"></section>
     <p class="muted-note">O formulário abre no Kanboard, no backlog escolhido. Antes de enviar, um resumo mostra o que vai para a Intranet.</p>
+    </div>
+  </main>
+
+  <!-- Erros SQL: resumo do painel e os erros resolvidos que voltaram -->
+  <main class="view" id="viewErros" aria-label="Erros SQL" hidden>
+    <div id="erros"></div>
+  </main>
+
+  <!-- Atalhos: as ferramentas que a extensão reúne -->
+  <main class="view" id="viewAtalhos" aria-label="Atalhos" hidden>
+    <div id="atalhos"></div>
   </main>
 
   <nav class="tabs" aria-label="Seções">
-    <button type="button" class="tab" data-view="agora" aria-current="page"><span class="tab-ico" data-ico="agora"></span>Agora</button>
-    <button type="button" class="tab" data-view="modelos"><span class="tab-ico" data-ico="modelos"></span>Modelos</button>
+    <button type="button" class="tab" data-view="agora" aria-current="page"><span class="tab-ico" data-ico="agora"></span>Horas</button>
+    <button type="button" class="tab" data-view="erros"><span class="tab-ico" data-ico="erros"></span>Erros</button>
     <button type="button" class="tab" data-view="solicitacao"><span class="tab-ico" data-ico="solicitacao"></span>Solicitação</button>
-    <button type="button" class="tab" id="openBacklog" hidden><span class="tab-ico" data-ico="backlog"></span>Backlog</button>
+    <button type="button" class="tab" data-view="modelos"><span class="tab-ico" data-ico="modelos"></span>Modelos</button>
+    <button type="button" class="tab" data-view="atalhos"><span class="tab-ico" data-ico="atalhos"></span>Atalhos</button>
   </nav>
 
   <!-- Painel inferior: motivo da pausa e encerrar o dia -->

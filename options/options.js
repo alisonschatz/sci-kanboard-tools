@@ -16,10 +16,19 @@ let libraryApi = { isDirty: () => false, isEditing: () => false, save() {}, refr
 
 const INTRANET_KEY = 'intranet';
 const PAINEL_KEY = 'painelErros';
+const VALIDADAS_KEY = 'contasValidadas';
+let validadas = {};
+let contaSalva = { kanboard: '', intranet: '', painel: '' };
+const CONTAS = {
+  kanboard: { user: 'kbUser', secret: () => secrets.kbToken, avancado: 'kbAvancado', nome: 'do Kanboard', itens: 'Usuário e token' },
+  intranet: { user: 'intranetUser', secret: () => secrets.intranetPass, avancado: 'intranetAvancado', nome: 'da Intranet', itens: 'Usuário e senha' },
+  painel: { user: 'painelUser', secret: () => secrets.painelPass, avancado: 'painelAvancado', nome: 'do painel', itens: 'Usuário e senha' }
+};
+let nuvemConectada = false;
 
 const FIELDS = ['userName', 'userRole', 'userSector', 'kbUser', 'monitorEnabled',
   's1', 'e1', 's2', 'e2', 'alertsEnabled', 'autoPause', 'autoStartOnTimer', 'renotify', 'sprintIds', 'myName', 'reqCliente', 'reqNome', 'reqEmail',
-  'intranetKeepAlive', 'intranetUser', 'painelAuto', 'painelUser'];
+  'intranetKeepAlive', 'intranetUser', 'painelAuto', 'painelAvisos', 'painelUser'];
 
 const secrets = {};
 
@@ -54,6 +63,7 @@ function makeSecretField(inputId, defaultPlaceholder) {
   let saved = '';
   let editing = false;
   let removal = false;
+  let locked = false;
 
   function render() {
     const hasSaved = !!saved && !removal;
@@ -62,6 +72,8 @@ function makeSecretField(inputId, defaultPlaceholder) {
     keep.hidden = !(hasSaved && editing);
     input.hidden = hasSaved && !editing;
     input.placeholder = hasSaved ? 'Digite o novo valor' : defaultPlaceholder;
+    chip.classList.toggle('travado', locked);
+    chip.querySelectorAll('.secret-action').forEach(b => { b.style.display = locked ? 'none' : ''; });
   }
 
   function changed() { render(); updateSavebar(); }
@@ -102,6 +114,13 @@ function makeSecretField(inputId, defaultPlaceholder) {
       render();
     },
     hasSaved: () => !!saved && !removal,
+    /** Conta conectada: o valor salvo aparece, sem Alterar nem Remover. */
+    setLocked(value) {
+      locked = !!value;
+      if (locked) { editing = false; removal = false; input.value = ''; }
+      render();
+    },
+    clear() { saved = ''; editing = false; removal = false; locked = false; input.value = ''; render(); },
     resolve() {
       if (removal) return { value: '', removed: true };
       return { value: input.value.trim() || saved, removed: false };
@@ -152,8 +171,10 @@ async function renderCloud() {
   const available = !!s?.available;
   $('kbLead').textContent = available
     ? 'Entre com sua conta. Suas configurações ficam salvas nela e voltam em qualquer navegador.'
-    : 'Usada para acompanhar seus cards e buscar suas sprints.';
-  $('cloudAdvanced').hidden = !available || !s.connected;
+    : 'Acompanha seus cards, busca suas sprints e deixa a descrição das solicitações formatada no card.';
+  nuvemConectada = available && !!s.connected;
+  $('cloudAdvanced').hidden = !nuvemConectada;
+  renderContas();
   const el = $('cloudStatus');
   const { kind, text } = available ? cloudText(s) : { kind: '', text: '' };
   el.className = `cloud-status ${kind}`;
@@ -205,27 +226,41 @@ function grantAccess() {
 
 // ── Primeiros passos (onboarding) ────────────────────────────────────────
 // Some quando tudo está pronto; reaparece se algo essencial for removido.
+/** Seções opcionais: verde quando configuradas, cinza quando não. */
+const OPCIONAIS = [
+  // sem perfil, a solicitação sai sem assinatura; sem os dados, o formulário abre para preencher
+  { anchor: 'perfil', done: () => $('userName').value.trim().length > 0 },
+  { anchor: 'solicitacao', done: () => !!($('reqCliente').value.trim() && $('reqNome').value.trim() && $('reqEmail').value.trim()) },
+  { anchor: 'modelos', done: () => true } // os modelos da equipe já funcionam sem configurar nada
+];
+
 const SETUP_STEPS = [
   { anchor: 'kanboard', title: 'Conta do Kanboard',
     desc: 'Usuário e token da API. Se você já usou a extensão, suas configurações voltam.',
     done: () => !!$('kbUser').value.trim() && !!secrets.kbToken.resolve().value },
-  { anchor: 'perfil', title: 'Seu perfil',
-    desc: 'Nome, cargo e setor assinam os modelos de texto.',
-    done: () => $('userName').value.trim().length > 0 },
-  { anchor: 'solicitacao', title: 'Dados da solicitação',
-    desc: 'Cliente, solicitante e e-mail preenchem a Solicitação SCI sozinhos.',
-    done: () => $('reqCliente').value.trim() && $('reqNome').value.trim() && $('reqEmail').value.trim() },
+  { anchor: 'intranet', title: 'Acesso à Intranet',
+    desc: 'Usuário e senha da Intranet registram a Nova solicitação.',
+    done: () => !!$('intranetUser').value.trim() && !!secrets.intranetPass.resolve().value },
+  { anchor: 'painel', title: 'Conta do painel de erros SQL',
+    desc: 'Usuário e senha do painel liberam a aba Erros e os avisos de erro que voltou.',
+    done: () => !!$('painelUser').value.trim() && !!secrets.painelPass?.resolve().value },
   { anchor: 'cronometro', title: 'Sprints acompanhadas',
-    desc: 'Diga em quais sprints estão os seus cards.',
-    done: () => sprintIdsList().length > 0 },
+    desc: 'As sprints onde estão os seus cards.',
+    // só conta com o controle de horas ligado
+    done: () => !$('monitorEnabled').checked || sprintIdsList().length > 0 },
 ];
 
 function renderChecklist() {
   const pending = SETUP_STEPS.filter((s) => !s.done());
   document.querySelectorAll('.nav a').forEach((a) => {
-    const step = SETUP_STEPS.find((s) => `#${s.anchor}` === a.getAttribute('href'));
-    a.classList.toggle('pending', !!step && !step.done());
-    a.classList.toggle('done', !!step && step.done());
+    const href = a.getAttribute('href');
+    const passos = SETUP_STEPS.filter((s) => `#${s.anchor}` === href);
+    const opcional = OPCIONAIS.find((s) => `#${s.anchor}` === href);
+    const ok = passos.length ? passos.every((s) => s.done()) : !!opcional?.done();
+    a.classList.toggle('pending', passos.length > 0 && !ok);
+    a.classList.toggle('done', ok);
+    a.classList.toggle('optional', !passos.length && !!opcional && !ok);
+    a.title = ok ? 'Pronto' : passos.length ? 'Falta para funcionar' : opcional ? 'Opcional' : '';
   });
   const hasAccount = !!$('kbUser').value.trim() && !!secrets.kbToken.resolve().value;
   $('loadSprints').disabled = !hasAccount;
@@ -306,7 +341,8 @@ function buildDays() {
 }
 
 async function load() {
-  const local = await chrome.storage.local.get(['userInfo', 'kbCreds', REQUEST_KEY, INTRANET_KEY, PAINEL_KEY]);
+  const local = await chrome.storage.local.get(['userInfo', 'kbCreds', REQUEST_KEY, INTRANET_KEY, PAINEL_KEY, VALIDADAS_KEY]);
+  validadas = local[VALIDADAS_KEY] || {};
   const sync = await chrome.storage.sync.get(SETTINGS_KEY);
   settings = normalizeSettings(sync[SETTINGS_KEY]);
 
@@ -342,6 +378,7 @@ async function load() {
 
   const painel = local[PAINEL_KEY] || {};
   $('painelAuto').checked = painel.auto !== false;
+  $('painelAvisos').checked = painel.avisos !== false;
   $('painelUser').value = painel.user || '';
   secrets.painelPass.setSaved(await SKTCrypto.decryptText(painel.pass || ''));
   setPainelStatus('', painel.user && painel.pass ? 'Acesso salvo' : 'Nenhum acesso salvo');
@@ -352,9 +389,74 @@ async function load() {
   updateAlertsState();
   updateSignature();
   updateSavebar();
-  if (secrets.kbToken.hasSaved()) setConnection('ok', 'Token salvo');
+  contaSalva = {
+    kanboard: secrets.kbToken.hasSaved() ? creds.user || '' : '',
+    intranet: secrets.intranetPass.hasSaved() ? intranet.user || '' : '',
+    painel: secrets.painelPass.hasSaved() ? painel.user || '' : ''
+  };
+  if (validadas.kanboard?.user && validadas.kanboard.user === contaSalva.kanboard) setConnection('ok', `Conectado como ${validadas.kanboard.nome || contaSalva.kanboard}`);
+  else if (secrets.kbToken.hasSaved()) setConnection('', 'Conferindo a conta…');
   else setConnection('', 'Nenhuma conta conectada');
+  if (validadas.painel?.user && validadas.painel.user === contaSalva.painel) setPainelStatus('ok', `Conectado como ${contaSalva.painel}`);
+  renderContas();
   renderChecklist();
+  // conta salva antes desta versão, ainda sem conferência: confere sem avisos
+  if (contaSalva.kanboard && !travada('kanboard')) testConnection({ silencioso: true });
+  if (contaSalva.painel && !travada('painel')) testPainel({ silencioso: true });
+}
+
+// ── Contas conectadas ────────────────────────────────────────────────────
+// Depois de conferida, a conta fica preenchida e travada; trocar passa por
+// Opções avançadas › Remover conta. A Intranet não tem como ser conferida
+// sem o reCAPTCHA, então trava assim que usuário e senha estão salvos.
+
+function travada(c) {
+  const u = contaSalva[c];
+  if (!u) return false;
+  return c === 'intranet' ? true : validadas[c]?.user === u;
+}
+
+function renderContas() {
+  for (const [c, cfg] of Object.entries(CONTAS)) {
+    const t = travada(c);
+    const input = $(cfg.user);
+    input.readOnly = t;
+    input.classList.toggle('travado', t);
+    if (t) input.value = contaSalva[c];
+    cfg.secret().setLocked(t);
+    $(cfg.avancado).hidden = !t && !(c === 'kanboard' && nuvemConectada);
+    $(cfg.avancado).querySelector('[data-remover]').closest('.avancado-item').hidden = !t;
+  }
+}
+
+async function marcarValidada(c, nome) {
+  validadas = { ...validadas, [c]: { user: contaSalva[c], nome: nome || contaSalva[c] } };
+  try { await chrome.storage.local.set({ [VALIDADAS_KEY]: validadas }); } catch (e) { /* tenta de novo na próxima conferência */ }
+  renderContas();
+}
+
+async function removerConta(c) {
+  const cfg = CONTAS[c];
+  const r = await Dialog.fire({
+    title: `Remover a conta ${cfg.nome}?`,
+    text: `${cfg.itens} saem desta extensão. Para voltar a usar, é preciso conectar de novo.`,
+    icon: 'warning', showCancelButton: true, confirmButtonText: 'Remover conta', cancelButtonText: 'Cancelar'
+  });
+  if (!r.isConfirmed) return;
+  const { [c]: _, ...resto } = validadas;
+  validadas = resto;
+  contaSalva[c] = '';
+  await chrome.storage.local.set({ [VALIDADAS_KEY]: validadas });
+  const input = $(cfg.user);
+  input.readOnly = false;
+  input.classList.remove('travado');
+  input.value = '';
+  cfg.secret().clear();
+  await save({ auto: true });
+  await load();
+  if (c === 'kanboard') setConnection('', 'Nenhuma conta conectada');
+  if (c === 'painel') setPainelStatus('', 'Nenhum acesso salvo');
+  Toast.fire({ icon: 'success', title: `Conta ${cfg.nome} removida` });
 }
 
 function setRenotify(minutes) {
@@ -434,6 +536,7 @@ function bindEvents() {
   document.querySelector('.content').addEventListener('change', onChange);
   $('testKb').addEventListener('click', testConnection);
   $('cloudDelete').addEventListener('click', cloudDelete);
+  document.querySelectorAll('[data-remover]').forEach(b => b.addEventListener('click', () => removerConta(b.dataset.remover)));
   $('testIntranet').addEventListener('click', testIntranet);
   $('testPainel').addEventListener('click', testPainel);
   $('loadSprints').addEventListener('click', loadSprints);
@@ -554,10 +657,14 @@ async function save({ auto = false } = {}) {
     },
     [PAINEL_KEY]: {
       auto: $('painelAuto').checked,
+      avisos: $('painelAvisos').checked,
       user: $('painelUser').value.trim(),
       pass: await SKTCrypto.encryptText(secrets.painelPass.resolve().value)
     }
   };
+  const prevPainel = (await chrome.storage.local.get(PAINEL_KEY))[PAINEL_KEY] || {};
+  const painelMudou = local[PAINEL_KEY].user !== (prevPainel.user || '') ||
+    secrets.painelPass.resolve().value !== await SKTCrypto.decryptText(prevPainel.pass || '');
   const prevCreds = (await chrome.storage.local.get('kbCreds')).kbCreds;
   const prevToken = await SKTCrypto.decryptText(prevCreds?.token || '');
   const credsChanged = user !== (prevCreds?.user || '') || token !== prevToken;
@@ -581,11 +688,20 @@ async function save({ auto = false } = {}) {
   }
   saving = false;
   // Só recarrega os campos quando um segredo mudou (o campo volta a mostrar "••••").
-  if (secretsChanged || credsChanged) await load();
-  else { saved = snapshot(); savedData = dataSnapshot(); }
+  if (secretsChanged || (credsChanged && user && token)) await load();
+  else {
+    saved = snapshot(); savedData = dataSnapshot();
+    contaSalva = {
+      kanboard: secrets.kbToken.hasSaved() ? $('kbUser').value.trim() : '',
+      intranet: secrets.intranetPass.hasSaved() ? $('intranetUser').value.trim() : '',
+      painel: secrets.painelPass.hasSaved() ? $('painelUser').value.trim() : ''
+    };
+    renderContas();
+  }
   setSaveState('ok', 'Tudo salvo');
   if (!auto) Toast.fire({ icon: 'success', title: 'Configurações salvas' });
   if (credsChanged && user && token) testConnection();
+  if (painelMudou && contaSalva.painel) testPainel({ silencioso: true });
 }
 
 // ── Conta do Kanboard ────────────────────────────────────────────────────
@@ -614,11 +730,11 @@ async function loadSprints() {
   else Toast.fire({ icon: 'success', title: `${r.projects.length} ${r.projects.length === 1 ? 'sprint encontrada' : 'sprints encontradas'}. Marque as que você acompanha.` });
 }
 
-async function testConnection() {
+async function testConnection({ silencioso = false } = {}) {
   const user = $('kbUser').value.trim();
   const token = secrets.kbToken.resolve().value;
   if (!user || !token) {
-    setConnection('error', 'Preencha o usuário e o token da API para testar.');
+    setConnection('error', 'Usuário e token da API são necessários para conferir a conta.');
     return;
   }
   const btn = $('testKb');
@@ -628,7 +744,8 @@ async function testConnection() {
   btn.disabled = false;
   if (r?.ok) {
     setConnection('ok', `Conectado como ${r.name} (${r.username})`);
-    Toast.fire({ icon: 'success', title: `Conectado como ${r.name}` });
+    if (!silencioso) Toast.fire({ icon: 'success', title: `Conectado como ${r.name}` });
+    if (user === contaSalva.kanboard && secrets.kbToken.hasSaved() && !travada('kanboard')) marcarValidada('kanboard', `${r.name} (${r.username})`);
   } else {
     setConnection('error', r?.error || 'Não foi possível testar a conexão.');
   }
@@ -672,13 +789,15 @@ function setPainelStatus(kind, text) {
   el.textContent = text;
 }
 
-async function testPainel() {
-  if (dataSnapshot() !== savedData) await save({ auto: true });
+async function testPainel({ silencioso = false } = {}) {
+  if (!silencioso && dataSnapshot() !== savedData) await save({ auto: true });
   const btn = $('testPainel');
   btn.disabled = true;
   setPainelStatus('', 'Conferindo o acesso no painel…');
   const r = await send({ action: Message.painelTestar });
   btn.disabled = false;
-  if (r?.ok) setPainelStatus('ok', `Acesso confirmado como ${r.usuario}.`);
-  else setPainelStatus('error', r?.erro || 'Sem conexão com o painel de erros SQL.');
+  if (r?.ok) {
+    setPainelStatus('ok', `Conectado como ${r.usuario}`);
+    if (contaSalva.painel && !travada('painel')) marcarValidada('painel', r.usuario);
+  } else setPainelStatus('error', r?.erro || 'Sem conexão com o painel de erros SQL.');
 }

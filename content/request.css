@@ -126,6 +126,24 @@
 }
 #skt-request-menu button:hover, #skt-request-menu button:focus-visible { background: #eef2f8; outline: none; }
 #skt-request-fab.open { background: #2a3652; }
+
+/* Estado vazio: contas do Kanboard e da Intranet ainda não conectadas */
+#skt-request-menu.vazio { width: 272px; padding: 14px; }
+#skt-request-menu .skt-vazio-titulo { margin: 0; font-size: 14px; font-weight: 700; color: #1f2a44; }
+#skt-request-menu .skt-vazio-texto { margin: 4px 0 10px; color: #56627c; line-height: 1.45; }
+#skt-request-menu .skt-vazio-contas { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+#skt-request-menu .skt-vazio-contas li { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #1f2a44; }
+#skt-request-menu .skt-vazio-contas li > span {
+  display: grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0;
+  border: 1.5px dashed #a3adc2; border-radius: 50%; box-sizing: border-box;
+}
+#skt-request-menu .skt-vazio-contas li.ok > span { border: 0; background: #1f9d63; color: #fff; }
+#skt-request-menu .skt-vazio-contas em { margin-left: auto; font-style: normal; font-weight: 400; font-size: 12px; color: #7b88a3; }
+#skt-request-menu .skt-vazio-contas li.ok em { color: #1f9d63; }
+#skt-request-menu button.skt-vazio-botao {
+  background: #1f2a44; color: #fff; text-align: center;
+}
+#skt-request-menu button.skt-vazio-botao:hover, #skt-request-menu button.skt-vazio-botao:focus-visible { background: #2a3652; }
 @media (prefers-reduced-motion: reduce) { #skt-request-menu { animation: none; } }
 
 @media print {

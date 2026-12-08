@@ -1,12 +1,15 @@
 import "../shared/messages.js";
 import { SETTINGS_KEY, normalizeSettings } from "../shared/settings.js";
 
-// Popup: três abas fixas (Agora, Modelos, Solicitação) e o backlog numa aba nova.
-// "Agora" mostra o expediente e o apontamento de horas nos cards.
+// Popup: cinco abas fixas (Horas, Erros, Solicitação, Modelos, Atalhos).
+// "Horas" mostra o expediente e o apontamento de horas nos cards; "Atalhos"
+// reúne os sites e as páginas que a extensão complementa.
 
 const { icons, escapeHtml, relativeTime, clockTime, send } = UI;
 const Message = globalThis.SKTMessage;
 const KANBOARD_URL = 'https://kanboard.sci.com.br';
+const PAINEL_URL = 'https://painel-erros-sql.sci.com.br/';
+const INTRANET_URL = 'https://www.s1991.com.br/';
 const DEFAULT_BACKLOG = '43';
 const REQUEST_DEFAULTS_KEY = 'kanboardRequestDefaults';
 const $ = (id) => document.getElementById(id);
@@ -20,8 +23,16 @@ const TAB_ICONS = {
   agora: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>',
   modelos: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg>',
   solicitacao: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 8v8M8 12h8"/></svg>',
-  backlog: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h4M3 12h4M3 19h4M10 5h11M10 12h11M10 19h11"/></svg>',
+  erros: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v5.5c0 1.66 3.36 3 7.5 3M19.5 6v4M4.5 11.5V17c0 1.66 3.36 3 7.5 3"/><path d="M18 14v3.2M18 20.2v.1"/></svg>',
+  atalhos: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>',
 };
+const SITE_ICONS = {
+  kanboard: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>',
+  painel: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>',
+  intranet: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  backlog: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h4M3 12h4M3 19h4M10 5h11M10 12h11M10 19h11"/></svg>',
+};
+const CHEVRON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 const PLAY = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>';
 const CLOCK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 
@@ -37,6 +48,10 @@ let requestDefaults = {};
 let profile = null;
 let checking = false;
 let accessMissing = false;
+let contas = { kanboard: false, intranet: false, painel: false };
+let cloudAvailable = false;
+let painelResumo = null;
+let atualizandoErros = false;
 let busy = '';          // ação do expediente em andamento ("pausar", "retomar"…), para o botão mostrar o progresso
 let flashError = '';     // erro curto mostrado no cartão do expediente
 
@@ -76,11 +91,11 @@ async function init() {
   $('openOptions').innerHTML = icons.settings;
   $('searchIcon').innerHTML = icons.search;
   document.querySelectorAll('[data-ico]').forEach((el) => { el.innerHTML = TAB_ICONS[el.dataset.ico]; });
-  document.querySelectorAll('.backlog-go').forEach((el) => { el.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>'; });
-  send({ action: Message.cloudStatus }).then((s) => { $('openBacklog').hidden = !s?.available; });
+  document.querySelectorAll('.backlog-go').forEach((el) => { el.innerHTML = CHEVRON; });
+  send({ action: Message.cloudStatus }).then((s) => { cloudAvailable = !!s?.available; if (view === 'atalhos') renderAtalhos(); });
 
   const [data, sync] = await Promise.all([
-    chrome.storage.local.get(['userInfo', 'teamSnippets', 'snippetLibrary', 'usageStats', 'syncStatus', 'lastSync', 'monitorStatus', REQUEST_DEFAULTS_KEY]),
+    chrome.storage.local.get(['userInfo', 'teamSnippets', 'snippetLibrary', 'usageStats', 'syncStatus', 'lastSync', 'monitorStatus', REQUEST_DEFAULTS_KEY, 'painelResumo', ...CONTA_KEYS]),
     chrome.storage.sync.get(SETTINGS_KEY),
   ]);
   settings = normalizeSettings(sync[SETTINGS_KEY] || {});
@@ -92,9 +107,12 @@ async function init() {
   monitorStatus = data.monitorStatus || null;
   requestDefaults = data[REQUEST_DEFAULTS_KEY] || {};
   profile = data.userInfo || null;
+  contas = lerContas(data);
+  painelResumo = data.painelResumo || null;
 
   bindEvents();
   renderRequest();
+  atualizarBadgeErros();
   showView('agora');
   checkAccess();
   setInterval(() => { if (view === 'agora') renderAgora(); else if (view === 'modelos') renderSync(); }, 30000);
@@ -102,10 +120,9 @@ async function init() {
 
 function bindEvents() {
   $('openOptions').addEventListener('click', () => openOptions());
-  $('openBacklog').addEventListener('click', () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL('backlog/backlog.html') });
-    window.close();
-  });
+  $('atalhos').addEventListener('click', onAtalhosClick);
+  $('erros').addEventListener('click', onErrosClick);
+  $('requestGate').addEventListener('click', (e) => { const b = e.target.closest('[data-conectar]'); if (b) openOptions(b.dataset.conectar); });
   document.querySelectorAll('.tab[data-view]').forEach((t) => t.addEventListener('click', () => showView(t.dataset.view)));
   document.querySelectorAll('.backlog').forEach((btn) => btn.addEventListener('click', () => openBacklog(btn.dataset.backlog)));
   $('search').addEventListener('input', renderSnippets);
@@ -145,7 +162,21 @@ function bindEvents() {
     if (changes.monitorStatus) { monitorStatus = changes.monitorStatus.newValue; if (view === 'agora' && $('sheet').hidden) renderAgora(); }
     if (changes.userInfo) { profile = changes.userInfo.newValue; renderHeader(); }
     if (changes[REQUEST_DEFAULTS_KEY]) { requestDefaults = changes[REQUEST_DEFAULTS_KEY].newValue || {}; renderRequest(); }
+    if (CONTA_KEYS.some((k) => changes[k])) {
+      chrome.storage.local.get(CONTA_KEYS).then((d) => { contas = lerContas(d); renderRequest(); if (view === 'atalhos') renderAtalhos(); if (view === 'erros') renderErros(); });
+    }
+    if (changes.painelResumo) { painelResumo = changes.painelResumo.newValue || null; if (view === 'erros') renderErros(); else atualizarBadgeErros(); }
   });
+}
+
+/** Só a presença das contas salvas; o token é conferido quando a Nova solicitação abre. */
+const CONTA_KEYS = ['kbCreds', 'intranet', 'painelErros'];
+function lerContas(d) {
+  return {
+    kanboard: !!(d.kbCreds?.user && d.kbCreds?.token),
+    intranet: !!(d.intranet?.user && d.intranet?.pass),
+    painel: !!(d.painelErros?.user && d.painelErros?.pass),
+  };
 }
 
 function publishSnippets() {
@@ -158,23 +189,27 @@ function openOptions(section) {
 }
 
 function showView(name) {
-  view = ['agora', 'modelos', 'solicitacao'].includes(name) ? name : 'agora';
+  view = ['agora', 'modelos', 'solicitacao', 'erros', 'atalhos'].includes(name) ? name : 'agora';
   $('viewAgora').hidden = view !== 'agora';
   $('viewModelos').hidden = view !== 'modelos';
   $('viewSolicitacao').hidden = view !== 'solicitacao';
+  $('viewErros').hidden = view !== 'erros';
+  $('viewAtalhos').hidden = view !== 'atalhos';
   document.querySelectorAll('.tab[data-view]').forEach((t) => {
     if (t.dataset.view === view) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
   });
   renderHeader();
   if (view === 'agora') renderAgora();
   if (view === 'modelos') { renderSnippets(); renderSync(); $('search').focus(); }
-  if (view === 'solicitacao') (document.querySelector('.backlog.is-last') || document.querySelector('.backlog'))?.focus();
+  if (view === 'solicitacao') ($('requestGate').hidden ? document.querySelector('.backlog.is-last') || document.querySelector('.backlog') : $('requestGate').querySelector('button'))?.focus();
+  if (view === 'atalhos') renderAtalhos();
+  if (view === 'erros') { renderErros(); if (contas.painel && Date.now() - (painelResumo?.em || 0) > 2 * 60000) atualizarErros(); }
 }
 
 // ── Cabeçalho ────────────────────────────────────────────────────────────
 
 function renderHeader() {
-  const title = { agora: 'Agora', modelos: 'Modelos', solicitacao: 'Nova solicitação' }[view];
+  const title = { agora: 'Controle de horas', modelos: 'Modelos', solicitacao: 'Nova solicitação', erros: 'Erros SQL', atalhos: 'Atalhos' }[view];
   $('screenTitle').textContent = title;
   const sub = $('screenSub');
   const actions = $('headerActions');
@@ -187,6 +222,20 @@ function renderHeader() {
   }
   if (view === 'solicitacao') {
     sub.textContent = 'Abre no Kanboard e fica registrada na Intranet';
+    return;
+  }
+  if (view === 'atalhos') {
+    sub.textContent = 'Os sistemas que a extensão complementa';
+    return;
+  }
+  if (view === 'erros') {
+    sub.textContent = 'Resumo do painel de erros SQL';
+    if (contas.painel) {
+      const em = painelResumo?.em;
+      actions.innerHTML = `<button type="button" class="check-btn${atualizandoErros ? ' spinning' : ''}" id="atualizarErros" title="${em ? `Atualizado às ${clockTime(em)}. Atualizar agora.` : 'Atualizar agora'}" aria-label="Atualizar o resumo do painel">
+        <span>${atualizandoErros ? 'Atualizando…' : em ? relativeTime(em) : ''}</span>${sm(icons.refresh, 14)}</button>`;
+      $('atualizarErros').addEventListener('click', atualizarErros);
+    }
     return;
   }
   const name = profile?.name?.trim();
@@ -374,18 +423,13 @@ function setupHtml(s) {
       <div class="step-body"><strong>${title}</strong><p>${text}</p>${current ? action : ''}</div>
       ${done ? '<span class="sr-only">concluído</span>' : ''}</li>`;
   const p = settings.workIntervals.map((i) => `${i.start}–${i.end}`).join(' e ');
-  return `<div class="intro"><h2>Controle de horas</h2>
-      <p>Avisos de apontamento parado e pausa automática no intervalo e no fim do dia. Três passos, uma vez só.</p></div>
+  return `<div class="intro"><h2>Primeiros passos</h2>
+      <p>Avisos de apontamento parado e pausa automática no intervalo e no fim do dia, com a conta do Kanboard conectada.</p></div>
     <ol class="steps">
       ${step(1, connected, !connected, 'Conta do Kanboard', 'Usuário e token da API. Configurações salvas antes voltam sozinhas.', '<button type="button" class="btn btn-primary" data-act="connect">Conectar</button>')}
       ${step(2, sprintsOk, connected && !sprintsOk, 'Sprints acompanhadas', connected ? 'Onde estão os seus cards.' : 'Onde estão os seus cards. Disponível depois de conectar.', '<button type="button" class="btn btn-primary" data-act="sprints">Escolher sprints</button>')}
       ${step(3, false, false, 'Horário de trabalho', `Já vem com ${p}. Dá para mudar nas configurações.`, '')}
-    </ol>
-    <section aria-label="Funcionam sem conectar"><h2 class="section-title">Funcionam sem conectar</h2>
-      <div class="shortcuts">
-        <button type="button" class="shortcut" data-act="goModelos"><strong>Modelos de texto</strong><span>Atalhos no Kanboard</span></button>
-        <button type="button" class="shortcut" data-act="goSolicitacao"><strong>Nova solicitação</strong><span>Kanboard e Intranet</span></button>
-      </div></section>`;
+    </ol>`;
 }
 
 function renderAgora() {
@@ -429,8 +473,6 @@ async function onAgoraClick(e) {
     case 'account': case 'connect': return openOptions('kanboard');
     case 'sprints': case 'enable': return openOptions('cronometro');
     case 'grant': return grantAccess();
-    case 'goModelos': return showView('modelos');
-    case 'goSolicitacao': return showView('solicitacao');
     default: return undefined;
   }
 }
@@ -703,7 +745,24 @@ async function syncNow() {
 
 // ── Solicitação ──────────────────────────────────────────────────────────
 
+const CHECK_MINI = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const contaItem = (ok, nome) => `<li class="${ok ? 'ok' : ''}"><span>${ok ? CHECK_MINI : ''}</span>${nome}<em>${ok ? 'conectada' : 'não conectada'}</em></li>`;
+
 function renderRequest() {
+  // sem as duas contas, o estado vazio no lugar dos backlogs
+  const pronto = contas.kanboard && contas.intranet;
+  const gate = $('requestGate');
+  gate.hidden = pronto;
+  $('requestBody').hidden = !pronto;
+  if (!pronto) {
+    gate.innerHTML = `<section class="gate">
+        <h2>Contas a conectar</h2>
+        <p>A Nova solicitação fica disponível com as contas do Kanboard e da Intranet conectadas nas configurações.</p>
+        <ul class="contas">${contaItem(contas.kanboard, 'Kanboard')}${contaItem(contas.intranet, 'Intranet')}</ul>
+        <button type="button" class="btn btn-primary btn-block" data-conectar="${contas.kanboard ? 'intranet' : 'kanboard'}">Conectar contas</button>
+      </section>`;
+    return;
+  }
   const d = requestDefaults || {};
   const last = String(d.sistemaId || '');
   document.querySelectorAll('.backlog').forEach((btn) => {
@@ -731,4 +790,237 @@ async function openBacklog(id) {
   if (tab?.id && tab.url?.startsWith(KANBOARD_URL)) await chrome.tabs.update(tab.id, { url });
   else await chrome.tabs.create({ url });
   window.close();
+}
+
+// ── Atalhos ──────────────────────────────────────────────────────────────
+
+function atalhoRow({ id, icon, title, sub, ok = false }) {
+  return `<div class="atalho-linha">
+      <button type="button" class="atalho" data-abrir="${id}">
+        <span class="atalho-ico">${SITE_ICONS[icon]}</span>
+        <span class="atalho-text"><strong>${esc(title)}</strong><span class="${ok ? 'ok' : ''}">${esc(sub)}</span></span>
+        <span class="atalho-go">${CHEVRON}</span>
+      </button></div>`;
+}
+
+function renderAtalhos() {
+  const sites = [
+    atalhoRow({ id: 'kanboard', icon: 'kanboard', title: 'Kanboard', sub: contas.kanboard ? 'Conta conectada' : 'Sprints, cards e apontamentos', ok: contas.kanboard }),
+    atalhoRow({
+      id: 'painel', icon: 'painel', title: 'Painel de erros SQL',
+      sub: contas.painel ? 'Conta conectada' : 'Erros SQL de cada projeto', ok: contas.painel,
+    }),
+    atalhoRow({ id: 'intranet', icon: 'intranet', title: 'Intranet', sub: contas.intranet ? 'Conta conectada' : 'Solicitações SCI', ok: contas.intranet }),
+  ].join('');
+  const extensao = cloudAvailable
+    ? `<section><h2 class="section-title">Na extensão</h2><div class="list">${atalhoRow({ id: 'backlog', icon: 'backlog', title: 'Backlog técnico', sub: 'Votação e relatório por período' })}</div></section>`
+    : '';
+  $('atalhos').innerHTML = `<section><h2 class="section-title">Sistemas</h2><div class="list">${sites}</div></section>${extensao}`;
+}
+
+function onAtalhosClick(e) {
+  const alvo = e.target.closest('[data-abrir]')?.dataset.abrir;
+  const url = { kanboard: KANBOARD_URL, painel: PAINEL_URL, intranet: INTRANET_URL, backlog: chrome.runtime.getURL('backlog/backlog.html') }[alvo];
+  if (!url) return undefined;
+  chrome.tabs.create({ url });
+  window.close();
+  return undefined;
+}
+
+// ── Erros SQL ────────────────────────────────────────────────────────────
+// Só o que ajuda a decidir se vale abrir o painel agora; a triagem continua lá.
+
+const foldTxt = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+async function atualizarErros() {
+  if (atualizandoErros) return;
+  atualizandoErros = true;
+  renderHeader();
+  await send({ action: Message.painelResumo });
+  atualizandoErros = false;
+  const d = await chrome.storage.local.get('painelResumo');
+  painelResumo = d.painelResumo || null;
+  if (view === 'erros') renderErros();
+}
+
+let projetoErros = null; // projeto escolhido na aba Erros
+
+const numero = (n) => Number(n || 0).toLocaleString('pt-BR');
+const diaCurto = (iso) => { const [, m, d] = String(iso).split('-'); return `${d}/${m}`; };
+function diaDaSerie(inicio, i) {
+  const d = new Date(`${inicio}T12:00:00`);
+  d.setDate(d.getDate() + i);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Variação contra os 7 dias anteriores: subir é ruim (mais erro), descer é bom. */
+function deltaHtml(atual, anterior) {
+  if (!anterior) return atual ? '<span class="delta sobe" title="Sem ocorrências nos 7 dias anteriores">novo</span>' : '';
+  const pct = Math.round(((atual - anterior) / anterior) * 100);
+  const cls = pct > 0 ? 'sobe' : pct < 0 ? 'desce' : '';
+  return `<span class="delta ${cls}" title="Contra ${numero(anterior)} nos 7 dias anteriores">${pct > 0 ? '▲' : pct < 0 ? '▼' : ''} ${Math.abs(pct)}%</span>`;
+}
+
+/** Barras dos 30 dias; os 7 últimos (a janela do painel) em destaque. */
+function serieSvg(serie, inicio) {
+  const n = serie.length;
+  const max = Math.max(1, ...serie);
+  const W = 352, H = 40, gap = 2;
+  const w = (W - gap * (n - 1)) / n;
+  const bars = serie.map((v, i) => {
+    const h = v ? Math.max(2, (v / max) * (H - 2)) : 0;
+    const x = i * (w + gap);
+    return `<g data-tip="${diaCurto(diaDaSerie(inicio, i))} · ${numero(v)} ${v === 1 ? 'ocorrência' : 'ocorrências'}">
+      <rect class="hit" x="${x.toFixed(1)}" y="0" width="${(w + gap).toFixed(1)}" height="${H}"></rect>
+      <rect class="bar${i >= n - 7 ? ' janela' : ''}" x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5"></rect></g>`;
+  }).join('');
+  return `<div class="chart">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Ocorrências por dia nos últimos 30 dias, máximo de ${numero(max)} num dia">
+        <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#e3e8f0" stroke-width="1"></line>${bars}</svg>
+      <div class="chart-tip" hidden></div>
+      <div class="chart-eixo"><span>${diaCurto(inicio)}</span><span>30 dias · em azul, os últimos 7</span><span>Hoje</span></div>
+    </div>`;
+}
+
+function situacaoHtml(sit) {
+  const itens = [['c-pend', 'pendentes', sit.pendentes], ['c-card', 'com card', sit.card], ['c-res', 'resolvidos', sit.resolvido], ['c-irr', 'não relevantes', sit.irrelevante]];
+  if (!itens.some(([, , v]) => v)) return '';
+  return `<div class="stackbar" role="img" aria-label="Erros com ocorrência em 30 dias: ${itens.map(([, n, v]) => `${v || 0} ${n}`).join(', ')}">
+      ${itens.filter(([, , v]) => v).map(([c, n, v]) => `<i class="${c}" style="flex:${v}" title="${numero(v)} ${n}"></i>`).join('')}</div>
+    <ul class="legenda" title="Erros com ocorrência nos últimos 30 dias">${itens.map(([c, n, v]) => `<li><i class="${c}"></i><b>${numero(v)}</b>${n}</li>`).join('')}</ul>`;
+}
+
+function visaoGeral(p) {
+  const sinais = [
+    p.voltaram ? `<b class="voltou">${p.voltaram}</b> ${p.voltaram === 1 ? 'voltou' : 'voltaram'}` : '',
+    p.novos ? `<b>${p.novos}</b> ${p.novos === 1 ? 'novo' : 'novos'}` : '',
+    p.crescendo ? `<b>${p.crescendo}</b> crescendo` : '',
+  ].filter(Boolean).join(' · ');
+  const temSerie = Array.isArray(p.serie) && p.serie.length;
+  return `<section class="painel-card" aria-label="Visão geral de ${esc(p.nome)}">
+      <div class="kpis">
+        <div><p class="kpi-label">Ocorrências · 7 dias</p>
+          <div class="kpi-row"><span class="kpi">${numero(p.ocorrencias)}</span>${deltaHtml(p.ocorrencias || 0, p.anterior || 0)}</div></div>
+        <div><p class="kpi-label">Pendentes de decisão</p>
+          <div class="kpi-row"><span class="kpi">${numero(p.pendentes)}</span></div>
+          <p class="kpi-sub">${sinais || 'Sem sinais de alerta'}</p></div>
+      </div>
+      ${temSerie ? serieSvg(p.serie, p.serie_inicio) : ''}
+      ${p.situacao ? situacaoHtml(p.situacao) : ''}
+    </section>`;
+}
+
+/** O pendente que mais acontece: o que a pessoa olha e pensa "esse precisa de atenção". */
+function destaqueHtml(p) {
+  const e = (p.mais_ocorrem || [])[0];
+  if (!e) return '';
+  const quente = e.voltou || e.em_alta;
+  const sinal = e.voltou ? ' · voltou' : e.em_alta ? ' · crescendo' : e.novo ? ' · novo' : '';
+  return `<button type="button" class="destaque${quente ? ' quente' : ''}" data-painel="${esc(p.id)}" data-fp="${esc(e.fp)}" title="${esc([e.sqlstate, e.mensagem].filter(Boolean).join(' · ') || 'Abrir este erro no painel')}">
+      <span class="destaque-head"><span class="kpi-label">Pendente com mais ocorrências${sinal}</span>${deltaHtml(e.ocorrencias, e.anterior)}</span>
+      <span class="destaque-path">${esc(e.path || 'Erro SQL')}</span>
+      <span class="destaque-nums"><strong>${numero(e.ocorrencias)}</strong>${e.ocorrencias === 1 ? 'ocorrência' : 'ocorrências'} em 7 dias · ${plural(e.empresas || 0, 'empresa', 'empresas')}</span>
+    </button>`;
+}
+
+const ICON_VOLTOU = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+
+/** Erro resolvido que voltou: aviso no topo, o mais recente do projeto; os demais, no painel. */
+function voltouHtml(lista, projeto) {
+  if (!lista.length) return '';
+  const r = lista[0];
+  const numeroCard = String(r.card || '').match(/solicitacao\/(\d+)/)?.[1];
+  const mais = lista.length > 1 ? ` · e mais ${lista.length - 1}` : '';
+  return `<section class="voltou-aviso" aria-label="Erro resolvido que voltou">
+      <span class="voltou-ico">${ICON_VOLTOU}</span>
+      <button type="button" class="voltou-text" data-painel="${esc(projeto)}" data-fp="${esc(r.fp)}" title="Abrir este erro no painel">
+        <strong>${lista.length === 1 ? 'Erro resolvido voltou' : `${lista.length} erros resolvidos voltaram`}</strong>
+        <span>${esc(r.path || r.mensagem || 'Erro SQL')}</span>
+        <small>${[r.voltou_em ? `voltou ${relativeTime(r.voltou_em)}` : '', plural(r.ocorrencias || 0, 'ocorrência', 'ocorrências'), plural(r.empresas || 0, 'empresa', 'empresas')].filter(Boolean).join(' · ')}${mais}</small>
+      </button>
+      ${r.card ? `<button type="button" class="btn btn-secondary btn-sm" data-card="${esc(r.card)}" title="Abrir o card que tinha resolvido o erro">${numeroCard ? `#${esc(numeroCard)}` : 'Card'}</button>` : ''}
+    </section>`;
+}
+
+/** Contador na aba Erros: erros resolvidos que voltaram, em todos os projetos. */
+function atualizarBadgeErros() {
+  const ico = document.querySelector('.tab[data-view="erros"] .tab-ico');
+  if (!ico) return;
+  ico.querySelector('.tab-badge')?.remove();
+  const n = contas.painel ? (painelResumo?.retornos || []).length : 0;
+  if (n) ico.insertAdjacentHTML('beforeend', `<span class="tab-badge" aria-label="${n} ${n === 1 ? 'erro resolvido voltou' : 'erros resolvidos voltaram'}">${n > 9 ? '9+' : n}</span>`);
+}
+
+function renderErros() {
+  renderHeader();
+  atualizarBadgeErros();
+  const host = $('erros');
+  if (!contas.painel) {
+    host.innerHTML = `<section class="gate">
+        <h2>Conta a conectar</h2>
+        <p>Com a conta do painel de erros SQL conectada, esta aba resume os erros de cada projeto e a extensão avisa quando um erro já resolvido volta a acontecer.</p>
+        <ul class="contas">${contaItem(false, 'Painel de erros SQL')}</ul>
+        <button type="button" class="btn btn-primary btn-block" data-conectar="painel">Conectar conta</button>
+      </section>`;
+    return;
+  }
+  const r = painelResumo;
+  if (!r?.projetos) {
+    host.innerHTML = r?.erro
+      ? `<section class="hero red"><div class="hero-head"><span class="dot red"></span><strong>Painel sem resposta</strong></div><p class="hero-text">${esc(r.erro)}</p>
+          <button type="button" class="btn btn-primary btn-block" data-atualizar>Tentar de novo</button></section>`
+      : '<section class="hero" aria-busy="true"><div class="hero-head"><span class="spinner" aria-hidden="true"></span><strong>Lendo o painel…</strong></div></section>';
+    return;
+  }
+  // o projeto do setor da pessoa vem primeiro e abre selecionado
+  const setor = foldTxt(profile?.sector);
+  const projetos = [...r.projetos].sort((a, b) => (foldTxt(b.nome) === setor) - (foldTxt(a.nome) === setor));
+  if (!projetos.some((p) => p.id === projetoErros)) projetoErros = projetos[0]?.id || null;
+  const p = projetos.find((x) => x.id === projetoErros);
+  const voltaram = (id) => (r.retornos || []).filter((x) => x.projeto?.id === id);
+  host.innerHTML = `${projetos.length > 1 ? `<div class="seg-ctl" role="group" aria-label="Projeto">${projetos.map((x) => {
+      const v = voltaram(x.id).length;
+      return `<button type="button" data-projeto="${esc(x.id)}" aria-pressed="${x.id === projetoErros}">${esc(x.nome)}<span class="seg-n${v ? ' voltou' : ''}" title="${v ? `${v} ${v === 1 ? 'voltou' : 'voltaram'} depois de resolvidos · ` : ''}${x.pendentes} pendentes">${numero(x.pendentes)}</span></button>`;
+    }).join('')}</div>` : ''}
+    ${p ? voltouHtml(voltaram(p.id), p.id) : ''}
+    ${p ? visaoGeral(p) : ''}
+    ${p ? destaqueHtml(p) : ''}
+    ${r.erro ? `<p class="kpi-sub" role="status">${esc(r.erro)}</p>` : ''}`;
+  ligarTooltip(host);
+}
+
+/** Dica sobre a barra do dia, no lugar do title nativo (que demora a aparecer). */
+function ligarTooltip(host) {
+  const chart = host.querySelector('.chart');
+  if (!chart) return;
+  const tip = chart.querySelector('.chart-tip');
+  chart.querySelectorAll('g[data-tip]').forEach((g) => {
+    g.addEventListener('mouseenter', () => {
+      const box = g.querySelector('.bar').getBoundingClientRect();
+      const base = chart.getBoundingClientRect();
+      tip.textContent = g.dataset.tip;
+      tip.style.left = `${Math.min(Math.max(box.left - base.left + box.width / 2, 50), base.width - 50)}px`;
+      tip.hidden = false;
+    });
+  });
+  chart.addEventListener('mouseleave', () => { tip.hidden = true; });
+}
+
+function onErrosClick(e) {
+  const el = e.target.closest('[data-conectar],[data-painel],[data-card],[data-atualizar],[data-projeto]');
+  if (!el) return undefined;
+  if (el.dataset.projeto) { projetoErros = el.dataset.projeto; renderErros(); return undefined; }
+  if (el.dataset.conectar) return openOptions(el.dataset.conectar);
+  if (el.hasAttribute('data-atualizar')) return atualizarErros();
+  let url = el.dataset.card;
+  if (!url) {
+    const q = new URLSearchParams();
+    if (el.dataset.painel) q.set('projeto', el.dataset.painel);
+    if (el.dataset.fp) q.set('erro', el.dataset.fp);
+    url = `${PAINEL_URL}${q.toString() ? `?${q}` : ''}`;
+  }
+  chrome.tabs.create({ url });
+  window.close();
+  return undefined;
 }

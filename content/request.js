@@ -74,21 +74,23 @@
     // A página aberta pode ser de qualquer sprint: o backlog é escolhido ao clicar.
     const menu = document.createElement('div');
     menu.id = MENU_ID;
-    menu.setAttribute('role', 'menu');
-    menu.setAttribute('aria-label', 'Backlog da nova solicitação');
     menu.hidden = true;
-    menu.innerHTML = `<p class="skt-menu-title">Backlog da solicitação</p>` +
-      BACKLOGS.map(b => `<button type="button" role="menuitem" data-backlog="${b.id}">${escapeHtml(b.name)}</button>`).join('');
     menu.addEventListener('click', (e) => {
+      const config = e.target.closest('[data-config]');
+      if (config) {
+        toggleMenu(false);
+        abrirConfiguracoes(config.dataset.config);
+        return;
+      }
       const item = e.target.closest('[data-backlog]');
       if (!item) return;
       toggleMenu(false);
       openFromKanboard(item.dataset.backlog);
     });
     menu.addEventListener('keydown', (e) => {
-      const itens = [...menu.querySelectorAll('[role="menuitem"]')];
+      const itens = [...menu.querySelectorAll('button')];
       const i = itens.indexOf(document.activeElement);
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && itens.length) {
         e.preventDefault();
         itens[(i + (e.key === 'ArrowDown' ? 1 : itens.length - 1)) % itens.length].focus();
       } else if (e.key === 'Escape') {
@@ -109,19 +111,59 @@
     }, { passive: true });
   }
 
-  function toggleMenu(aberto) {
+  /** Contas que a Nova solicitação usa: só a presença dos dados salvos (o token é conferido ao abrir). */
+  async function contas() {
+    let d = {};
+    try { d = await chrome.storage.local.get(['kbCreds', 'intranet', 'painelErros']); } catch (e) { /* extensão recarregada */ }
+    return {
+      kanboard: !!(d.kbCreds?.user && d.kbCreds?.token),
+      intranet: !!(d.intranet?.user && d.intranet?.pass),
+      painel: !!(d.painelErros?.user && d.painelErros?.pass)
+    };
+  }
+
+  async function abrirConfiguracoes(secao) {
+    try { await chrome.runtime.sendMessage({ action: Message.optionsOpen, secao: secao || 'kanboard' }); } catch (e) { /* extensão recarregada */ }
+  }
+
+  const ICON_OK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+
+  /** Com as contas salvas, os backlogs; sem elas, o estado vazio com o que falta. */
+  function montarMenu(menu, c) {
+    const pronto = c.kanboard && c.intranet;
+    if (pronto) {
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('aria-label', 'Backlog da nova solicitação');
+      menu.classList.remove('vazio');
+      menu.innerHTML = `<p class="skt-menu-title">Backlog da solicitação</p>` +
+        BACKLOGS.map(b => `<button type="button" role="menuitem" data-backlog="${b.id}">${escapeHtml(b.name)}</button>`).join('');
+      return;
+    }
+    const item = (ok, nome) => `<li class="${ok ? 'ok' : ''}"><span aria-hidden="true">${ok ? ICON_OK : ''}</span>${nome}<em>${ok ? 'conectada' : 'não conectada'}</em></li>`;
+    menu.setAttribute('role', 'dialog');
+    menu.setAttribute('aria-label', 'Nova solicitação indisponível');
+    menu.classList.add('vazio');
+    menu.innerHTML = `
+      <p class="skt-vazio-titulo">Nova solicitação</p>
+      <p class="skt-vazio-texto">Disponível com as contas do Kanboard e da Intranet conectadas nas Configurações da extensão.</p>
+      <ul class="skt-vazio-contas">${item(c.kanboard, 'Kanboard')}${item(c.intranet, 'Intranet')}</ul>
+      <button type="button" class="skt-vazio-botao" data-config="${c.kanboard ? 'intranet' : 'kanboard'}">Conectar contas</button>`;
+  }
+
+  async function toggleMenu(aberto) {
     const menu = document.getElementById(MENU_ID);
     const btn = document.getElementById(FAB_ID);
     if (!menu || !btn) return;
     const abrir = aberto ?? menu.hidden;
     if (abrir && host) return;
+    if (abrir) montarMenu(menu, await contas());
     menu.hidden = !abrir;
     btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
     btn.classList.toggle('open', abrir);
     if (abrir) {
-      menu.querySelector('[role="menuitem"]')?.focus();
+      menu.querySelector('button')?.focus();
       // adianta a conferência da conta enquanto a pessoa escolhe o backlog
-      chrome.runtime.sendMessage({ action: Message.kanboardValidarConta }).catch(() => {});
+      if (!menu.classList.contains('vazio')) chrome.runtime.sendMessage({ action: Message.kanboardValidarConta }).catch(() => {});
     }
   }
 
@@ -182,8 +224,10 @@
    */
   async function garantirConta() {
     let creds = null;
-    try { creds = (await chrome.storage.local.get('kbCreds')).kbCreds; } catch (e) { /* extensão recarregada */ }
+    let intranet = null;
+    try { ({ kbCreds: creds, intranet } = await chrome.storage.local.get(['kbCreds', 'intranet'])); } catch (e) { /* extensão recarregada */ }
     if (!creds?.user || !creds?.token) return avisoConta('sem-conta');
+    if (!intranet?.user || !intranet?.pass) return avisoConta('sem-intranet');
     let forcar = false;
     for (;;) {
       const r = await conferirConta(forcar);
@@ -219,6 +263,11 @@
       texto: 'A Nova solicitação usa a sua conta do Kanboard para deixar a descrição formatada no card. Com o usuário e o token salvos nas Configurações da extensão, ela fica disponível aqui.',
       botao: 'Abrir as Configurações', acao: 'config'
     },
+    'sem-intranet': {
+      title: 'Acesso à Intranet não configurado',
+      texto: 'A Nova solicitação entra na Intranet com o seu usuário e senha. Com eles salvos nas Configurações da extensão, ela fica disponível aqui.',
+      botao: 'Abrir as Configurações', acao: 'config', secao: 'intranet'
+    },
     'token-invalido': {
       title: 'Token do Kanboard recusado',
       texto: 'O Kanboard não aceitou o usuário e o token salvos nas Configurações. Com um token válido, a Nova solicitação fica disponível aqui.',
@@ -245,7 +294,7 @@
     });
     if (!r.isConfirmed) return false;
     if (a.acao === 'tentar') return 'tentar';
-    try { await chrome.runtime.sendMessage({ action: Message.optionsOpen, secao: 'kanboard' }); } catch (e) { /* extensão recarregada */ }
+    await abrirConfiguracoes(a.secao);
     return false;
   }
 
@@ -1030,6 +1079,8 @@
   // Fora do Kanboard (painel de erros SQL), o formulário só abre a pedido da página.
   globalThis.SKTRequest = {
     garantirConta,
+    contas,
+    abrirConfiguracoes,
     open(opts) {
       if (host) return false;
       openModal(opts?.sistemaId || '', opts);

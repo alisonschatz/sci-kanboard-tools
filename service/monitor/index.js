@@ -1120,7 +1120,7 @@ export function registerMonitor() {
   });
 
   chrome.notifications.onClicked.addListener(async (id) => {
-    if (id.startsWith("descricao:")) return; // tratado em service/descricao-card.js
+    if (id.startsWith("descricao:") || id.startsWith("retorno:")) return; // tratados em descricao-card.js e painel-erros.js
     const key = `notif:${id}`;
     const { [key]: ref } = await chrome.storage.session.get(key);
     if (id === "token") chrome.runtime.openOptionsPage();
@@ -1129,6 +1129,7 @@ export function registerMonitor() {
   });
 
   chrome.notifications.onButtonClicked.addListener(async (id, index) => {
+    if (id.startsWith("descricao:") || id.startsWith("retorno:")) return;
     const actKey = `notifAct:${id}`;
     const refKey = `notif:${id}`;
     const { [actKey]: acts = "", [refKey]: ref } = await chrome.storage.session.get([actKey, refKey]);

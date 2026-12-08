@@ -28,7 +28,25 @@
   const responder = (id, tipo, dados = {}) =>
     window.postMessage({ fonte: FONTE_EXTENSAO, tipo, id, ...dados }, location.origin);
 
-  const anunciar = () => responder(undefined, 'pronta', { versao: VERSAO });
+  /** Só a presença das contas salvas (nada de usuário ou senha sai daqui). */
+  async function contas() {
+    let d = {};
+    try { d = await chrome.storage.local.get(['kbCreds', 'intranet', 'painelErros']); } catch (e) { /* extensão recarregada */ }
+    return {
+      kanboard: !!(d.kbCreds?.user && d.kbCreds?.token),
+      intranet: !!(d.intranet?.user && d.intranet?.pass),
+      painel: !!(d.painelErros?.user && d.painelErros?.pass)
+    };
+  }
+
+  const anunciar = async () => responder(undefined, 'pronta', { versao: VERSAO, contas: await contas() });
+
+  // conectou ou removeu uma conta nas Configurações: o painel atualiza o botão sem recarregar
+  try {
+    chrome.storage.onChanged.addListener((mudou, area) => {
+      if (area === 'local' && ['kbCreds', 'intranet', 'painelErros'].some(k => k in mudou)) anunciar();
+    });
+  } catch (e) { /* extensão recarregada */ }
 
   async function enviarAoServico(msg) {
     try {
@@ -42,6 +60,11 @@
     const Request = globalThis.SKTRequest;
     if (!Request) return responder(id, 'falhou', { mensagem: 'O formulário da extensão não carregou nesta página. Recarregue o painel.' });
     if (Request.isOpen()) return responder(id, 'falhou', { mensagem: 'O formulário da Nova solicitação já está aberto.' });
+    const c = await contas();
+    if (!c.kanboard || !c.intranet || !c.painel) {
+      anunciar();
+      return responder(id, 'falhou', { mensagem: 'A criação pela extensão depende das contas do Kanboard, da Intranet e do painel conectadas.' });
+    }
     if (!(await Request.garantirConta())) return responder(id, 'cancelada');
     const sistemaId = backlogDe(pedido?.projeto);
     const abriu = Request.open({
@@ -101,6 +124,10 @@
     if (d.tipo === 'ping') anunciar();
     else if (d.tipo === 'criar-solicitacao') criarSolicitacao(d.id, d.pedido);
     else if (d.tipo === 'entrar') entrar(d.id);
+    else if (d.tipo === 'abrir-configuracoes') {
+      const secao = ['kanboard', 'intranet', 'painel'].includes(d.secao) ? d.secao : 'kanboard';
+      enviarAoServico({ action: Message.optionsOpen, secao });
+    }
   });
 
   document.documentElement.dataset.sciKanboardTools = VERSAO;
