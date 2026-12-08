@@ -18,6 +18,8 @@ import { registerCaptchaSolver } from "./service/captcha-solver.js";
 import { registerCloud, scheduleCloud } from "./service/cloud.js";
 import { registerBacklog } from "./service/backlog.js";
 import { registerPainel } from "./service/painel.js";
+import { registerDescricaoCard } from "./service/descricao-card.js";
+import { registerContaKanboard } from "./service/conta-kanboard.js";
 import { registerVersao, scheduleVersao, aposAtualizar } from "./service/versao.js";
 
 const Message = globalThis.SKTMessage;
@@ -30,6 +32,8 @@ registerCaptchaSolver();
 registerCloud();
 registerBacklog();
 registerPainel();
+registerDescricaoCard();
+registerContaKanboard();
 registerVersao();
 
 async function boot({ firstRun = false } = {}) {
@@ -53,7 +57,9 @@ chrome.runtime.onStartup.addListener(() => boot());
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.action === Message.optionsOpen) {
-    chrome.runtime.openOptionsPage();
+    // com seção: abre direto nela (ex.: #kanboard, quando falta a conta)
+    if (/^[a-z]+$/.test(message.secao || "")) chrome.tabs.create({ url: chrome.runtime.getURL(`options/options.html#${message.secao}`) });
+    else chrome.runtime.openOptionsPage();
     sendResponse(true);
   }
   return false;

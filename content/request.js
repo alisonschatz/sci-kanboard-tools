@@ -118,7 +118,11 @@
     menu.hidden = !abrir;
     btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
     btn.classList.toggle('open', abrir);
-    if (abrir) menu.querySelector('[role="menuitem"]')?.focus();
+    if (abrir) {
+      menu.querySelector('[role="menuitem"]')?.focus();
+      // adianta a conferência da conta enquanto a pessoa escolhe o backlog
+      chrome.runtime.sendMessage({ action: Message.kanboardValidarConta }).catch(() => {});
+    }
   }
 
   chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
@@ -172,9 +176,83 @@
     return d === 1 ? 'ontem' : `há ${d} dias`;
   }
 
+  /**
+   * A Nova solicitação depende da conta do Kanboard (é ela que grava a descrição formatada
+   * no card). Sem conta, explica e leva às Configurações em vez de abrir o formulário.
+   */
+  async function garantirConta() {
+    let creds = null;
+    try { creds = (await chrome.storage.local.get('kbCreds')).kbCreds; } catch (e) { /* extensão recarregada */ }
+    if (!creds?.user || !creds?.token) return avisoConta('sem-conta');
+    let forcar = false;
+    for (;;) {
+      const r = await conferirConta(forcar);
+      if (r?.ok) return true;
+      const motivo = r?.motivo || 'sem-conexao';
+      if (await avisoConta(motivo) !== 'tentar') return false;
+      forcar = true;
+    }
+  }
+
+  /** Confere no Kanboard; só mostra "Conferindo…" se passar de meio segundo (com o guardado, é na hora). */
+  async function conferirConta(forcar) {
+    let carregando = false;
+    const timer = setTimeout(() => {
+      if (!Dialog) return;
+      carregando = true;
+      Dialog.fire({
+        title: 'Conferindo a conta do Kanboard…',
+        allowOutsideClick: false, allowEscapeKey: false, showConfirmButton: false,
+        didOpen: () => window.Swal.showLoading()
+      });
+    }, 500);
+    let r = null;
+    try { r = await chrome.runtime.sendMessage({ action: Message.kanboardValidarConta, forcar }); } catch (e) { /* extensão recarregada */ }
+    clearTimeout(timer);
+    if (carregando) window.Swal?.close();
+    return r;
+  }
+
+  const AVISOS_CONTA = {
+    'sem-conta': {
+      title: 'Conta do Kanboard não conectada',
+      texto: 'A Nova solicitação usa a sua conta do Kanboard para deixar a descrição formatada no card. Com o usuário e o token salvos nas Configurações da extensão, ela fica disponível aqui.',
+      botao: 'Abrir as Configurações', acao: 'config'
+    },
+    'token-invalido': {
+      title: 'Token do Kanboard recusado',
+      texto: 'O Kanboard não aceitou o usuário e o token salvos nas Configurações. Com um token válido, a Nova solicitação fica disponível aqui.',
+      botao: 'Abrir as Configurações', acao: 'config'
+    },
+    'sem-conexao': {
+      title: 'Kanboard sem resposta',
+      texto: 'A conta não pôde ser conferida porque o Kanboard não respondeu. Costuma ser a rede ou a VPN.',
+      botao: 'Tentar de novo', acao: 'tentar'
+    }
+  };
+
+  /** Mostra por que o formulário não abriu; devolve 'tentar' quando a pessoa pede para conferir de novo. */
+  async function avisoConta(motivo) {
+    const a = AVISOS_CONTA[motivo] || AVISOS_CONTA['sem-conexao'];
+    if (!Dialog) return false;
+    const r = await Dialog.fire({
+      icon: motivo === 'sem-conexao' ? 'warning' : 'info',
+      title: a.title,
+      html: `<p class="skt-note" style="margin:0">${a.texto}</p>`,
+      showCancelButton: true,
+      confirmButtonText: a.botao,
+      cancelButtonText: 'Agora não'
+    });
+    if (!r.isConfirmed) return false;
+    if (a.acao === 'tentar') return 'tentar';
+    try { await chrome.runtime.sendMessage({ action: Message.optionsOpen, secao: 'kanboard' }); } catch (e) { /* extensão recarregada */ }
+    return false;
+  }
+
   /** Abre pelo Kanboard: com rascunho guardado, pergunta se reaproveita ou começa do zero. */
   async function openFromKanboard(forcedId) {
     if (host) return;
+    if (!(await garantirConta())) return;
     const saved = await loadDraft();
     let rascunho = null;
     if (saved && Dialog) {
@@ -241,6 +319,7 @@
         caretTopico = true;
       }
       updateResumo(shadow);
+      mostrarAssinatura(shadow);
       // tudo definido: os detalhes ficam resumidos numa linha; faltando algo, abertos
       setDetalhes(shadow, faltando(shadow).length > 0);
       focusFirst(shadow);
@@ -356,6 +435,70 @@
 
   /** Só o começo padrão, sem tópico nem descrição: conta como título vazio. */
   const tituloVazio = (v) => !v.trim() || /^\([^)]*-\s*\)\s*$/.test(v.trim());
+
+  // ── Assinatura (Configurações › Perfil) ao final da descrição ──────────
+  let perfil = { name: '', role: '', sector: '' };
+  chrome.storage.local.get('userInfo').then(r => { perfil = r.userInfo || perfil; }).catch(() => {});
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.userInfo) perfil = ch.userInfo.newValue || perfil; });
+
+  function assinatura() {
+    const nome = (perfil.name || '').trim();
+    if (!nome) return '';
+    const d = new Date();
+    const data = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    const resto = [perfil.sector, perfil.role, data].map(x => (x || '').trim()).filter(Boolean);
+    // dois espaços no fim da linha: quebra de linha no markdown
+    return `Atenciosamente,  \n**${nome}**  \nFábrica WEB SCI - ${resto.join(' | ')}`;
+  }
+
+  /** Assinatura ao final, uma vez só (reenvio depois de erro não duplica). */
+  function comAssinatura(texto) {
+    const a = assinatura();
+    return a && !texto.endsWith(a) ? `${texto}\n\n---\n\n${a}` : texto;
+  }
+
+  /**
+   * Markdown → texto corrido, legível numa linha só (é assim que a Intranet mostra):
+   * sem #, **, crases, cercas de código e linhas de tabela; cada linha vira uma frase.
+   * Texto comum, sem markdown, passa quase igual.
+   */
+  function textoCorrido(md) {
+    const frases = [];
+    let codigo = null; // linhas do bloco de código aberto
+    const frase = (t, titulo = false) => {
+      t = t.replace(/\s+/g, ' ').trim();
+      if (t) frases.push({ t: /[.:;!?,]$/.test(t) ? t : `${t}.`, titulo });
+    };
+    for (let linha of String(md).split(/\r?\n/)) {
+      linha = linha.trim();
+      if (/^(`{3,}|~{3,})/.test(linha)) {
+        // bloco de código vira uma frase só (o SQL não ganha pontos no meio)
+        if (codigo) { frase(codigo.join(' ')); codigo = null; } else codigo = [];
+        continue;
+      }
+      if (codigo) { codigo.push(linha); continue; }
+      // linhas de tabela e separadores ficam só no card
+      if (!linha || /^-{3,}$/.test(linha) || /^\|.*\|$/.test(linha)) continue;
+      const titulo = /^#{1,6}\s/.test(linha);
+      frase(linha
+        .replace(/^#{1,6}\s+(.*)$/, '$1:')
+        .replace(/^>\s*/, '')
+        .replace(/^[*-]\s+/, '')
+        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1: $2')
+        .replace(/\*\*(.+?)\*\*/g, '$1')
+        .replace(/`([^`]*)`/g, '$1'), titulo);
+    }
+    if (codigo) frase(codigo.join(' '));
+    // título sem conteúdo depois (seção que era só tabela) sai
+    return frases.filter((f, i) => !f.titulo || (frases[i + 1] && !frases[i + 1].titulo)).map(f => f.t).join(' ');
+  }
+
+  function mostrarAssinatura(shadow) {
+    const nome = (perfil.name || '').trim();
+    const el = shadow.getElementById('assinaturaHint');
+    el.hidden = !nome;
+    if (nome) el.textContent = `A assinatura de ${[nome, perfil.role].filter(Boolean).join(', ')} e a data entram ao final da descrição.`;
+  }
 
   function focusFirst(shadow) {
     const titulo = shadow.getElementById('titulo');
@@ -474,7 +617,9 @@
       emailParaRetorno: v('emailParaRetorno'),
       emailParaRetornoPrestador: '',
       titulo: v('titulo'),
-      descricaoSolicitacao: shadow.getElementById('descricao').value.trim(),
+      // a Intranet junta tudo numa linha: lá vai texto corrido; o markdown vai para o card depois
+      descricaoSolicitacao: textoCorrido(comAssinatura(shadow.getElementById('descricao').value.trim())),
+      descricaoMarkdown: comAssinatura(shadow.getElementById('descricao').value.trim()),
       comentarioSCI: '',
       empresa: '',
       referencia: '',
@@ -526,11 +671,11 @@
     if (c && !c.concluido) c.onCancel?.();
   }
 
-  function redirectToBacklog(sistemaId, notice) {
+  function redirectToBacklog(sistemaId, notice, detalhe = '') {
     const id = String(sistemaId || '');
     if (!BACKLOGS.some(b => b.id === id)) return;
     if (notice) {
-      try { sessionStorage.setItem('skt-backlog-notice', JSON.stringify({ title: notice })); } catch (e) { /* navegação segue sem o aviso */ }
+      try { sessionStorage.setItem('skt-backlog-notice', JSON.stringify({ title: notice, detalhe })); } catch (e) { /* navegação segue sem o aviso */ }
     }
     location.assign(`${location.origin}/listar/${id}`);
   }
@@ -551,9 +696,10 @@
     el.id = 'skt-notice';
     el.setAttribute('role', 'status');
     el.innerHTML = `<span class="skt-notice-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-      <span class="skt-notice-text"><strong></strong><span>Registrada na Intranet com o mesmo título.</span></span>
+      <span class="skt-notice-text"><strong></strong><span class="skt-notice-detalhe"></span></span>
       <button type="button" class="skt-notice-close" aria-label="Fechar aviso">${ICON_CLOSE}</button>`;
     el.querySelector('strong').textContent = notice.title;
+    el.querySelector('.skt-notice-detalhe').textContent = notice.detalhe || 'Registrada na Intranet com o mesmo título.';
     const close = () => el.remove();
     el.querySelector('button').addEventListener('click', close);
     let timer = setTimeout(close, 8000);
@@ -651,6 +797,20 @@
 
     const numero = response?.solicitacaoId ? `nº ${response.solicitacaoId}` : '';
 
+    // A Intranet junta a descrição numa linha: a versão formatada vai direto para o card
+    // quando ele chegar ao Kanboard.
+    let formatada = null;
+    if ((response?.success || response?.partial) && response.solicitacaoId) {
+      try {
+        formatada = await chrome.runtime.sendMessage({
+          action: Message.requestDescricaoCard, solicitacaoId: response.solicitacaoId,
+          titulo: payload.titulo, descricao: payload.descricaoMarkdown, sistemaId: payload.sistemaId
+        });
+      } catch (e) { /* extensão recarregada: fica a descrição da Intranet */ }
+    }
+    const notaFormatada = formatada?.ok && !formatada.semConta
+      ? 'A descrição formatada vai para o card assim que ele chegar ao Kanboard.' : '';
+
     if (response?.success && ctx) {
       const c = ctx;
       c.concluido = true;
@@ -670,12 +830,12 @@
         await Dialog.fire({
           icon: 'info',
           title,
-          text: 'Conclua a classificação, a criticidade e o status na aba da Intranet.',
+          text: 'A classificação, a criticidade e o status ficaram para concluir na aba da Intranet.',
           confirmButtonText: 'Entendi'
         });
         redirectToBacklog(payload.sistemaId);
       } else {
-        redirectToBacklog(payload.sistemaId, title);
+        redirectToBacklog(payload.sistemaId, title, notaFormatada);
       }
       return;
     }
@@ -750,6 +910,7 @@
             <label for="descricao">Descrição <span class="req">*</span></label>
             <textarea id="descricao" rows="8" placeholder="O que precisa ser feito, onde ocorre e o resultado esperado."></textarea>
             <div class="error"></div>
+            <p class="hint-line" id="assinaturaHint" hidden></p>
           </div>
 
           <div class="resumo">
@@ -868,6 +1029,7 @@
   // ── Inicialização ───────────────────────────────────────────────────────
   // Fora do Kanboard (painel de erros SQL), o formulário só abre a pedido da página.
   globalThis.SKTRequest = {
+    garantirConta,
     open(opts) {
       if (host) return false;
       openModal(opts?.sistemaId || '', opts);

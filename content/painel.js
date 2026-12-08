@@ -42,6 +42,7 @@
     const Request = globalThis.SKTRequest;
     if (!Request) return responder(id, 'falhou', { mensagem: 'O formulário da extensão não carregou nesta página. Recarregue o painel.' });
     if (Request.isOpen()) return responder(id, 'falhou', { mensagem: 'O formulário da Nova solicitação já está aberto.' });
+    if (!(await Request.garantirConta())) return responder(id, 'cancelada');
     const sistemaId = backlogDe(pedido?.projeto);
     const abriu = Request.open({
       sistemaId,

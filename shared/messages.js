@@ -13,6 +13,8 @@ globalThis.SKTMessage = {
   snippetsPrepareAssistant: "snippets:prepare-assistant",
   requestSubmit: "request:submit",
   requestOpen: "request:open",
+  kanboardValidarConta: "kanboard:validar-conta",
+  requestDescricaoCard: "request:descricao-card",
   monitorCheck: "monitor:check",
   monitorTest: "monitor:test",
   monitorProjects: "monitor:projects",

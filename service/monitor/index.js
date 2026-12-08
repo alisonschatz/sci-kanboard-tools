@@ -1120,6 +1120,7 @@ export function registerMonitor() {
   });
 
   chrome.notifications.onClicked.addListener(async (id) => {
+    if (id.startsWith("descricao:")) return; // tratado em service/descricao-card.js
     const key = `notif:${id}`;
     const { [key]: ref } = await chrome.storage.session.get(key);
     if (id === "token") chrome.runtime.openOptionsPage();

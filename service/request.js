@@ -58,7 +58,9 @@ async function runKanboardRequestAutomation(payload) {
 async function krTryHeadless(payload) {
   const url = formUrl(payload?.sistemaId);
   const getRes = await fetch(url, { credentials: 'include', cache: 'no-store' });
-  const html1 = await getRes.text();
+  // A Intranet responde em ISO-8859-1: o texto é lido e enviado nesse charset, senão
+  // "integração" chega como "integraÃ§Ã£o".
+  const { text: html1, charset } = await krLerPagina(getRes);
   if (!getRes.ok || krLooksLikeLogin(getRes.url, html1) || !html1.includes('clienteId')) return null;
 
   const form1 = krParseFormWith(html1, 'btnSubmit');
@@ -81,9 +83,9 @@ async function krTryHeadless(payload) {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body1.toString(),
+    body: krCorpoForm(body1, charset),
   });
-  const html2 = await post1.text();
+  const html2 = (await krLerPagina(post1)).text;
   // Sessão caiu antes de gravar, ou o formulário voltou (validação barrou):
   // o fluxo com aba recomeça e mostra o motivo ao usuário.
   if (!post1.ok || krLooksLikeLogin(post1.url, html2)) return null;
@@ -100,7 +102,7 @@ async function krTryHeadless(payload) {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: step2.body.toString(),
+        body: krCorpoForm(step2.body, charset),
       });
       return { solicitacaoId: info.solicitacaoId, resultUrl: info.url, manualStep2: false };
     }
@@ -112,6 +114,51 @@ async function krTryHeadless(payload) {
     return { solicitacaoId: info.solicitacaoId, resultUrl: info.url, tabId: tab.id, manualStep2: true };
   }
   return { solicitacaoId: info.solicitacaoId, resultUrl: info.url, manualStep2: false };
+}
+
+/** Lê a resposta no charset da página (cabeçalho, ou meta charset do HTML). */
+async function krLerPagina(res) {
+  const buf = await res.arrayBuffer();
+  let cs = /charset=["']?([\w-]+)/i.exec(res.headers.get('content-type') || '')?.[1];
+  if (!cs) cs = /<meta[^>]+charset=["']?([\w-]+)/i.exec(new TextDecoder('latin1').decode(buf.slice(0, 4096)))?.[1];
+  // sem charset declarado, o navegador lê como windows-1252: aqui também
+  cs = (cs || 'windows-1252').toLowerCase();
+  try {
+    return { text: new TextDecoder(cs).decode(buf), charset: cs };
+  } catch (e) {
+    return { text: new TextDecoder().decode(buf), charset: 'utf-8' };
+  }
+}
+
+// Fora do ISO-8859-1: a Intranet descarta (o "—" sumia). Troca pelo equivalente simples.
+const SIMPLES = { '\u2014': '-', '\u2013': '-', '\u2012': '-', '\u2212': '-', '\u2018': "'", '\u2019': "'", '\u201A': "'",
+  '\u201C': '"', '\u201D': '"', '\u201E': '"', '\u2026': '...', '\u2022': '*', '\u00B7': '\u00B7', '\u20AC': 'EUR',
+  '\u2122': '(TM)', '\u2192': '->', '\u2190': '<-', '\u2713': 'ok', '\u00A0': ' ' };
+
+/**
+ * Corpo x-www-form-urlencoded no charset da página, como o navegador faria ao enviar o
+ * formulário: em ISO-8859-1 cada letra acentuada vira um byte; travessão, aspas curvas e
+ * reticências viram o equivalente simples, e o resto que não cabe vira "?".
+ */
+export function krCorpoForm(params, charset = 'utf-8') {
+  // O navegador envia as quebras de linha de um textarea como CRLF; só "\n" a Intranet
+  // junta tudo numa linha e a descrição em markdown perde a formatação.
+  params = new URLSearchParams([...params.entries()].map(([k, v]) => [k, String(v).replace(/\r?\n/g, '\r\n')]));
+  if (/utf-?8/i.test(charset)) return params.toString();
+  const byte = (b) => '%' + b.toString(16).toUpperCase().padStart(2, '0');
+  function codificar(str) {
+    let out = '';
+    for (const ch of String(str)) {
+      const cp = ch.codePointAt(0);
+      if (/[A-Za-z0-9*\-._]/.test(ch)) out += ch;
+      else if (ch === ' ') out += '+';
+      else if (SIMPLES[ch] && SIMPLES[ch] !== ch) out += codificar(SIMPLES[ch]);
+      else if (cp < 0x80 || (cp >= 0xA0 && cp <= 0xFF)) out += byte(cp);
+      else out += '%3F'; // sem equivalente no ISO-8859-1: "?" em vez de sumir ou virar código
+    }
+    return out;
+  }
+  return [...params.entries()].map(([k, v]) => `${codificar(k)}=${codificar(v)}`).join('&');
 }
 
 /** Monta o POST da etapa 2. Null se algum select não tem a opção pedida. */
@@ -544,4 +591,4 @@ function krExtractResultInfo() {
   }
 
   return { solicitacaoId, url, title: document.title };
-}
+}
