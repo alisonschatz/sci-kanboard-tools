@@ -37,4 +37,7 @@ globalThis.SKTMessage = {
   asrWarmup: "asr:warmup",
   asrTranscribe: "asr:transcribe",
   intranetTest: "intranet:test",
+  painelCredenciais: "painel:credenciais",
+  painelLinkCard: "painel:link-card",
+  painelTestar: "painel:testar",
 };

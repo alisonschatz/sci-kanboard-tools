@@ -26,6 +26,7 @@
       <a href="#kanboard">Conta do Kanboard</a>
       <a href="#perfil">Perfil</a>
       <a href="#solicitacao">Solicitações SCI</a>
+      <a href="#painel">Painel de erros SQL</a>
       <a href="#cronometro">Controle de horas</a>
       <a href="#modelos">Modelos de texto</a>
       <p class="nav-hint">A bolinha laranja marca o que ainda falta para tudo funcionar. As alterações são salvas sozinhas.</p>
@@ -155,6 +156,37 @@
         <div class="row">
           <button type="button" class="btn btn-secondary" id="testIntranet">Testar sessão</button>
           <span class="connection" id="intranetStatus"></span>
+        </div>
+      </section>
+
+      <!-- Painel de erros SQL -->
+      <section class="card" id="painel">
+        <div class="card-head">
+          <h2>Painel de erros SQL</h2>
+          <p>Com o acesso salvo, a extensão entra no painel quando a sessão vence. No painel, o botão "Criar solicitação" abre a Nova solicitação já preenchida com o erro.</p>
+        </div>
+        <div class="option">
+          <div>
+            <span class="label">Entrar automaticamente</span>
+            <p class="help">Quando o painel abre sem sessão ou a sessão vence.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="painelAuto"><span class="track"></span></label>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label for="painelUser">Usuário do painel</label>
+            <input id="painelUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário do painel">
+          </div>
+          <div class="field">
+            <label for="painelPass">Senha do painel</label>
+            <input id="painelPass" class="input" type="password" autocomplete="off" placeholder="Não definida">
+          </div>
+        </div>
+        <p class="help">A senha fica criptografada neste navegador e só é enviada ao painel-erros-sql.sci.com.br.</p>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="testPainel">Testar acesso</button>
+          <span class="connection" id="painelStatus"></span>
+          <a class="row-link" href="https://painel-erros-sql.sci.com.br/" target="_blank" rel="noopener">Abrir o painel</a>
         </div>
       </section>
 

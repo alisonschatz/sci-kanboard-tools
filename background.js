@@ -17,6 +17,7 @@ import { registerKeepAlive, scheduleKeepAlive } from "./service/keepalive.js";
 import { registerCaptchaSolver } from "./service/captcha-solver.js";
 import { registerCloud, scheduleCloud } from "./service/cloud.js";
 import { registerBacklog } from "./service/backlog.js";
+import { registerPainel } from "./service/painel.js";
 import { registerVersao, scheduleVersao, aposAtualizar } from "./service/versao.js";
 
 const Message = globalThis.SKTMessage;
@@ -28,6 +29,7 @@ registerKeepAlive();
 registerCaptchaSolver();
 registerCloud();
 registerBacklog();
+registerPainel();
 registerVersao();
 
 async function boot({ firstRun = false } = {}) {

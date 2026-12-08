@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SCI Kanboard Tools",
   "short_name": "SCI Kanboard",
-  "version": "5.6.0",
+  "version": "5.7.0",
   "description": "Modelos de texto, controle de horas e Solicitação SCI no Kanboard da equipe SCI.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -48,6 +48,26 @@
         "shared/messages.js",
         "shared/vendor/sweetalert2.min.js",
         "content/request.js"
+      ],
+      "css": [
+        "shared/vendor/sweetalert2.min.css",
+        "content/request.css"
+      ],
+      "run_at": "document_end",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://painel-erros-sql.sci.com.br/*",
+        "http://localhost:5173/*",
+        "http://127.0.0.1:8765/*",
+        "http://localhost:8765/*"
+      ],
+      "js": [
+        "shared/messages.js",
+        "shared/vendor/sweetalert2.min.js",
+        "content/request.js",
+        "content/painel.js"
       ],
       "css": [
         "shared/vendor/sweetalert2.min.css",

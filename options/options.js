@@ -15,10 +15,11 @@ let settings = null;
 let libraryApi = { isDirty: () => false, isEditing: () => false, save() {}, refreshPreview() {} };
 
 const INTRANET_KEY = 'intranet';
+const PAINEL_KEY = 'painelErros';
 
 const FIELDS = ['userName', 'userRole', 'userSector', 'kbUser', 'monitorEnabled',
   's1', 'e1', 's2', 'e2', 'alertsEnabled', 'autoPause', 'autoStartOnTimer', 'renotify', 'sprintIds', 'myName', 'reqCliente', 'reqNome', 'reqEmail',
-  'intranetKeepAlive', 'intranetUser'];
+  'intranetKeepAlive', 'intranetUser', 'painelAuto', 'painelUser'];
 
 const secrets = {};
 
@@ -117,6 +118,7 @@ async function init() {
   buildDays();
   secrets.kbToken = makeSecretField('kbToken', 'Cole o token aqui');
   secrets.intranetPass = makeSecretField('intranetPass', 'Digite a senha da Intranet');
+  secrets.painelPass = makeSecretField('painelPass', 'Digite a senha do painel');
   await load();
   try {
     const cached = (await chrome.storage.local.get(SPRINT_CACHE_KEY))[SPRINT_CACHE_KEY];
@@ -304,7 +306,7 @@ function buildDays() {
 }
 
 async function load() {
-  const local = await chrome.storage.local.get(['userInfo', 'kbCreds', REQUEST_KEY, INTRANET_KEY]);
+  const local = await chrome.storage.local.get(['userInfo', 'kbCreds', REQUEST_KEY, INTRANET_KEY, PAINEL_KEY]);
   const sync = await chrome.storage.sync.get(SETTINGS_KEY);
   settings = normalizeSettings(sync[SETTINGS_KEY]);
 
@@ -338,6 +340,12 @@ async function load() {
   $('intranetUser').value = intranet.user || '';
   secrets.intranetPass.setSaved(await SKTCrypto.decryptText(intranet.pass || ''));
 
+  const painel = local[PAINEL_KEY] || {};
+  $('painelAuto').checked = painel.auto !== false;
+  $('painelUser').value = painel.user || '';
+  secrets.painelPass.setSaved(await SKTCrypto.decryptText(painel.pass || ''));
+  setPainelStatus('', painel.user && painel.pass ? 'Acesso salvo' : 'Nenhum acesso salvo');
+
   saved = snapshot();
   savedData = dataSnapshot();
   updateDependentState();
@@ -361,7 +369,7 @@ function snapshot() {
     values[id] = el.type === 'checkbox' ? el.checked : el.value;
   });
   values.days = [...document.querySelectorAll('[data-day]:checked')].map(el => el.dataset.day).join(',');
-  values.secrets = [secrets.kbToken, secrets.intranetPass].map(s => s.snapshot()).join('|');
+  values.secrets = [secrets.kbToken, secrets.intranetPass, secrets.painelPass].map(s => s.snapshot()).join('|');
   return JSON.stringify(values);
 }
 
@@ -380,6 +388,7 @@ function dataSnapshot() {
   delete values.secrets;
   values.kbToken = secrets.kbToken?.resolve();
   values.intranetPass = secrets.intranetPass?.resolve();
+  values.painelPass = secrets.painelPass?.resolve();
   return JSON.stringify(values);
 }
 
@@ -426,6 +435,7 @@ function bindEvents() {
   $('testKb').addEventListener('click', testConnection);
   $('cloudDelete').addEventListener('click', cloudDelete);
   $('testIntranet').addEventListener('click', testIntranet);
+  $('testPainel').addEventListener('click', testPainel);
   $('loadSprints').addEventListener('click', loadSprints);
   $('grantAccess').addEventListener('click', grantAccess);
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -448,7 +458,7 @@ function bindEvents() {
 function onChange(e) {
   if (e.target.closest?.('#library')) return;
   // Conta, token e senha: salva ao sair do campo.
-  const onBlurOnly = ['kbUser', 'kbToken', 'intranetUser', 'intranetPass'].includes(e.target.id);
+  const onBlurOnly = ['kbUser', 'kbToken', 'intranetUser', 'intranetPass', 'painelUser', 'painelPass'].includes(e.target.id);
   if (onBlurOnly && e.type === 'input') {
     if (['kbUser', 'kbToken'].includes(e.target.id)) setConnection('', 'Salva ao sair do campo.');
     setSaveState('pending', 'Salva ao sair do campo');
@@ -541,6 +551,11 @@ async function save({ auto = false } = {}) {
       keepAlive: $('intranetKeepAlive').checked,
       user: $('intranetUser').value.trim(),
       pass: await SKTCrypto.encryptText(intranetPass)
+    },
+    [PAINEL_KEY]: {
+      auto: $('painelAuto').checked,
+      user: $('painelUser').value.trim(),
+      pass: await SKTCrypto.encryptText(secrets.painelPass.resolve().value)
     }
   };
   const prevCreds = (await chrome.storage.local.get('kbCreds')).kbCreds;
@@ -550,8 +565,8 @@ async function save({ auto = false } = {}) {
 
   saving = true;
   setSaveState('saving', 'Salvando…');
-  const secretsChanged = secrets.kbToken.resolve().removed || secrets.intranetPass.resolve().removed
-    || JSON.parse(secrets.kbToken.snapshot()).v || JSON.parse(secrets.intranetPass.snapshot()).v;
+  const secretsChanged = [secrets.kbToken, secrets.intranetPass, secrets.painelPass]
+    .some(s => s.resolve().removed || JSON.parse(s.snapshot()).v);
   try {
     await chrome.storage.local.set(local);
     if (!user || !token) await chrome.storage.local.remove('kbCreds');
@@ -648,4 +663,22 @@ async function testIntranet() {
   setIntranetStatus('error', hasCreds
     ? 'Sessão expirada. Na próxima solicitação, a extensão resolve o reCAPTCHA e entra sozinha.'
     : 'Sessão expirada. Na próxima solicitação, a extensão resolve o reCAPTCHA; sem usuário e senha salvos, você confirma o acesso.');
+}
+
+// ── Painel de erros SQL ──────────────────────────────────────────────────
+function setPainelStatus(kind, text) {
+  const el = $('painelStatus');
+  el.className = `connection ${kind}`;
+  el.textContent = text;
+}
+
+async function testPainel() {
+  if (dataSnapshot() !== savedData) await save({ auto: true });
+  const btn = $('testPainel');
+  btn.disabled = true;
+  setPainelStatus('', 'Conferindo o acesso no painel…');
+  const r = await send({ action: Message.painelTestar });
+  btn.disabled = false;
+  if (r?.ok) setPainelStatus('ok', `Acesso confirmado como ${r.usuario}.`);
+  else setPainelStatus('error', r?.erro || 'Sem conexão com o painel de erros SQL.');
 }

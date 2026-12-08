@@ -484,3 +484,5 @@ textarea.input:focus-visible { outline: none; }
   .model-actions { max-width: none; width: 100%; justify-content: flex-start; }
   .library-foot { flex-direction: column; align-items: stretch; }
 }
+.row-link { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--primary); text-decoration: none; }
+.row-link:hover { text-decoration: underline; }

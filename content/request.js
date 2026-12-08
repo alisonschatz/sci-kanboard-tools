@@ -32,6 +32,7 @@
   ];
   const DEFAULT_SISTEMA_ID = '43';
   const FAB_ID = 'skt-request-fab';
+  const MENU_ID = 'skt-request-menu';
   const HOST_ID = 'skt-request-host';
   const OPEN_HASH = '#skt-nova-solicitacao';
   const LOCKABLE = ['clienteId', 'nomeSolicitante', 'emailParaRetorno'];
@@ -45,7 +46,12 @@
   }) : null;
 
   let host = null;
-  let draft = null;
+  /** Rascunho guardado neste navegador (chrome.storage), só do formulário aberto no Kanboard. */
+  const DRAFT_KEY = 'kanboardRequestDraft';
+  const DRAFT_FIELDS = ['sistemaId', 'tipoSolicitacao', 'titulo', 'descricao', 'classificacao', 'criticidade', 'statusForm'];
+  /** Aberto por outra página (painel de erros SQL): valores iniciais e avisos de volta. */
+  let ctx = null;
+  const NO_KANBOARD = location.hostname === 'kanboard.sci.com.br';
 
   const ICON_PLUS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
   const ICON_CLOSE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
@@ -57,10 +63,43 @@
     btn.id = FAB_ID;
     btn.type = 'button';
     btn.setAttribute('aria-label', 'Nova solicitação');
-    btn.title = 'Abre o formulário da Solicitação SCI. Ao enviar, fica registrada na Intranet.';
+    btn.title = 'Nova Solicitação SCI, registrada na Intranet ao criar';
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', MENU_ID);
     btn.innerHTML = `${ICON_PLUS}<span>Nova solicitação</span>`;
-    btn.addEventListener('click', () => openModal());
+    btn.addEventListener('click', () => toggleMenu());
     document.body.appendChild(btn);
+
+    // A página aberta pode ser de qualquer sprint: o backlog é escolhido ao clicar.
+    const menu = document.createElement('div');
+    menu.id = MENU_ID;
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Backlog da nova solicitação');
+    menu.hidden = true;
+    menu.innerHTML = `<p class="skt-menu-title">Backlog da solicitação</p>` +
+      BACKLOGS.map(b => `<button type="button" role="menuitem" data-backlog="${b.id}">${escapeHtml(b.name)}</button>`).join('');
+    menu.addEventListener('click', (e) => {
+      const item = e.target.closest('[data-backlog]');
+      if (!item) return;
+      toggleMenu(false);
+      openFromKanboard(item.dataset.backlog);
+    });
+    menu.addEventListener('keydown', (e) => {
+      const itens = [...menu.querySelectorAll('[role="menuitem"]')];
+      const i = itens.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        itens[(i + (e.key === 'ArrowDown' ? 1 : itens.length - 1)) % itens.length].focus();
+      } else if (e.key === 'Escape') {
+        toggleMenu(false);
+        btn.focus();
+      }
+    });
+    document.body.appendChild(menu);
+    document.addEventListener('mousedown', (e) => {
+      if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) toggleMenu(false);
+    });
     // Ao rolar, recolhe para o ícone e volta quando a página para.
     let t = null;
     window.addEventListener('scroll', () => {
@@ -70,9 +109,21 @@
     }, { passive: true });
   }
 
+  function toggleMenu(aberto) {
+    const menu = document.getElementById(MENU_ID);
+    const btn = document.getElementById(FAB_ID);
+    if (!menu || !btn) return;
+    const abrir = aberto ?? menu.hidden;
+    if (abrir && host) return;
+    menu.hidden = !abrir;
+    btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    btn.classList.toggle('open', abrir);
+    if (abrir) menu.querySelector('[role="menuitem"]')?.focus();
+  }
+
   chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
-    if (request?.action === Message.requestOpen) {
-      openModal();
+    if (NO_KANBOARD && request?.action === Message.requestOpen) {
+      toggleMenu(true);
       sendResponse({ opened: true });
     }
   });
@@ -94,8 +145,61 @@
   }
 
   // ── Formulário ─────────────────────────────────────────────────────────
-  function openModal(forcedId) {
+  // ── Rascunho ───────────────────────────────────────────────────────────
+  async function loadDraft() {
+    try {
+      const d = (await chrome.storage.local.get(DRAFT_KEY))[DRAFT_KEY];
+      return d && (d.titulo || d.descricao) ? d : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function storeDraft(d) {
+    try {
+      if (d) await chrome.storage.local.set({ [DRAFT_KEY]: d });
+      else await chrome.storage.local.remove(DRAFT_KEY);
+    } catch (e) { /* extensão recarregada */ }
+  }
+
+  function guardadoHa(ms) {
+    const min = Math.max(0, Math.round((Date.now() - ms) / 60000));
+    if (min < 1) return 'agora há pouco';
+    if (min < 60) return `há ${min} min`;
+    const h = Math.round(min / 60);
+    if (h < 24) return `há ${h} h`;
+    const d = Math.round(h / 24);
+    return d === 1 ? 'ontem' : `há ${d} dias`;
+  }
+
+  /** Abre pelo Kanboard: com rascunho guardado, pergunta se reaproveita ou começa do zero. */
+  async function openFromKanboard(forcedId) {
     if (host) return;
+    const saved = await loadDraft();
+    let rascunho = null;
+    if (saved && Dialog) {
+      const r = await Dialog.fire({
+        icon: 'question',
+        title: 'Rascunho guardado',
+        html: `<div class="skt-summary"><div><span>Título</span><strong>${escapeHtml(saved.titulo || 'Sem título')}</strong></div>
+          ${backlogName(saved.sistemaId) ? `<div><span>Backlog</span><strong>${escapeHtml(backlogName(saved.sistemaId))}</strong></div>` : ''}</div>
+          <p class="skt-note">Guardado ${guardadoHa(saved.em || Date.now())} neste navegador.</p>`,
+        showDenyButton: true,
+        confirmButtonText: 'Usar o rascunho',
+        denyButtonText: 'Começar do zero',
+        denyButtonColor: '#64708a'
+      });
+      // o backlog escolhido agora vale mais que o do rascunho
+      if (r.isConfirmed) rascunho = forcedId ? { ...saved, sistemaId: forcedId } : saved;
+      else if (r.isDenied) await storeDraft(null);
+      else return;
+    }
+    openModal(forcedId, null, rascunho);
+  }
+
+  function openModal(forcedId, opts = null, rascunho = null) {
+    if (host) return;
+    ctx = opts;
     const chosen = BACKLOGS.some(b => b.id === forcedId) ? forcedId : '';
     host = document.createElement('div');
     host.id = HOST_ID;
@@ -117,19 +221,49 @@
     const locks = {};
     LOCKABLE.forEach(key => { locks[key] = createLockable(shadow, key); });
 
-    if (draft) {
-      ['sistemaId', 'tipoSolicitacao', 'titulo', 'descricao', 'classificacao', 'criticidade', 'statusForm']
-        .forEach(id => { if (draft[id]) $(id).value = draft[id]; });
+    if (ctx) aplicarContexto(shadow);
+    else if (rascunho) {
+      DRAFT_FIELDS.forEach(id => { if (rascunho[id]) $(id).value = rascunho[id]; });
     }
 
     getDefaults().then(defaults => {
       LOCKABLE.forEach(key => { if (defaults[key]) locks[key].lock(defaults[key]); });
       if (chosen) $('sistemaId').value = chosen;
-      else if (!draft?.sistemaId && BACKLOGS.some(b => b.id === String(defaults.sistemaId))) {
+      else if (!ctx && !rascunho?.sistemaId && BACKLOGS.some(b => b.id === String(defaults.sistemaId))) {
         $('sistemaId').value = String(defaults.sistemaId);
       }
+      // padrões preenchem o que ainda está vazio (um rascunho guardado mantém as escolhas dele)
+      Object.entries(PADROES).forEach(([id, valor]) => { if (!$(id).value) $(id).value = valor; });
+      // título já com o começo padrão do projeto: "(RH NET Social - " tópico ") " descrição
+      if (!$('titulo').value) {
+        $('titulo').value = prefixoTitulo($('sistemaId').value);
+        $('titulo').dispatchEvent(new Event('input'));
+        caretTopico = true;
+      }
+      updateResumo(shadow);
+      // tudo definido: os detalhes ficam resumidos numa linha; faltando algo, abertos
+      setDetalhes(shadow, faltando(shadow).length > 0);
       focusFirst(shadow);
+      if (caretTopico) {
+        // cursor depois de "(Projeto - ", onde entra o tópico
+        const t = $('titulo');
+        const pos = t.value.indexOf(' - ') + 3;
+        t.focus();
+        t.setSelectionRange(pos, pos);
+      }
     });
+
+    let caretTopico = false;
+    shadow.getElementById('form').addEventListener('change', (e) => {
+      // trocar o backlog troca o projeto no começo do título
+      if (e.target.id === 'sistemaId') {
+        const t = $('titulo');
+        const novo = trocarProjetoNoTitulo(t.value, $('sistemaId').value);
+        if (novo !== t.value) { t.value = novo; t.dispatchEvent(new Event('input')); }
+      }
+      updateResumo(shadow);
+    });
+    $('resumoToggle').addEventListener('click', () => setDetalhes(shadow, $('detalhes').hidden));
 
     const counter = $('tituloCount');
     const updateCounter = () => {
@@ -159,11 +293,77 @@
     });
   }
 
+  /** Preenche com o que veio do painel (título e descrição). */
+  function aplicarContexto(shadow) {
+    const $ = (id) => shadow.getElementById(id);
+    const v = ctx.valores || {};
+    ['titulo', 'descricao'].forEach(id => { if (v[id]) $(id).value = v[id]; });
+    if (ctx.origem) {
+      $('origin').textContent = ctx.origem;
+      $('origin').hidden = false;
+      $('subtitle').textContent = 'Preenchida com o erro. Ao criar, o link do card volta para o painel.';
+    }
+    $('descricao').rows = 12;
+    ctx.inicial = { titulo: $('titulo').value, descricao: $('descricao').value };
+  }
+
+  /** Padrões de toda solicitação, no Kanboard e no painel; a pessoa troca em "Alterar". */
+  const PADROES = { tipoSolicitacao: 'Ajuste', classificacao: 'Recurso', criticidade: 'Normal', statusForm: 'Pertinente' };
+  const NOMES_DETALHE = {
+    sistemaId: 'backlog', clienteId: 'cliente', nomeSolicitante: 'solicitante', emailParaRetorno: 'e-mail',
+    tipoSolicitacao: 'tipo', classificacao: 'classificação', criticidade: 'criticidade', statusForm: 'status'
+  };
+
+  function faltando(shadow) {
+    return Object.keys(NOMES_DETALHE).filter(id => validators[id](shadow.getElementById(id).value.trim()));
+  }
+
+  function setDetalhes(shadow, aberto) {
+    shadow.getElementById('detalhes').hidden = !aberto;
+    const t = shadow.getElementById('resumoToggle');
+    t.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+    t.textContent = aberto ? 'Recolher' : 'Alterar';
+  }
+
+  /** Uma linha com o destino, o solicitante e a classificação; o que falta aparece em destaque. */
+  function updateResumo(shadow) {
+    const v = (id) => shadow.getElementById(id).value.trim();
+    const partes = [
+      backlogName(v('sistemaId')),
+      v('clienteId') && `Cliente ${v('clienteId')}${v('nomeSolicitante') ? ` · ${v('nomeSolicitante')}` : ''}`,
+      v('tipoSolicitacao'),
+      [v('classificacao'), v('criticidade')].filter(Boolean).join(' · '),
+      v('statusForm')
+    ].filter(Boolean);
+    const falta = faltando(shadow).map(id => NOMES_DETALHE[id]);
+    shadow.getElementById('resumoItens').innerHTML =
+      (partes.length ? `<span class="resumo-texto">${escapeHtml(partes.join(' · '))}</span>` : '') +
+      (falta.length ? `<span class="resumo-falta">Falta definir: ${escapeHtml(falta.join(', '))}</span>` : '');
+  }
+
+  /** "(RH NET Social - ) " — o tópico entra entre o traço e o parêntese. */
+  function prefixoTitulo(sistemaId) {
+    const nome = backlogName(sistemaId);
+    return nome ? `(${nome} - ) ` : '';
+  }
+
+  function trocarProjetoNoTitulo(titulo, sistemaId) {
+    const nome = backlogName(sistemaId);
+    if (!nome) return titulo;
+    const re = new RegExp(`^\\((${BACKLOGS.map(b => b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(\\s-\\s)`);
+    return re.test(titulo) ? titulo.replace(re, `(${nome}$2`) : titulo;
+  }
+
+  /** Só o começo padrão, sem tópico nem descrição: conta como título vazio. */
+  const tituloVazio = (v) => !v.trim() || /^\([^)]*-\s*\)\s*$/.test(v.trim());
+
   function focusFirst(shadow) {
-    const el = ['clienteId', 'nomeSolicitante', 'emailParaRetorno', 'tipoSolicitacao', 'titulo']
-      .map(id => shadow.getElementById(id))
-      .find(e => e && !e.hidden && !e.value);
-    (el || shadow.getElementById('titulo')).focus();
+    const titulo = shadow.getElementById('titulo');
+    const el = titulo.value ? null : titulo;
+    const alvo = el || (shadow.getElementById('descricao').value ? titulo : shadow.getElementById('descricao'));
+    alvo.focus();
+    // título longo já preenchido: mostra o começo, não o fim
+    if (alvo === titulo && titulo.value) { titulo.setSelectionRange(0, 0); titulo.scrollLeft = 0; }
   }
 
   function mountChoice(shadow, id, options) {
@@ -192,6 +392,7 @@
         current = value;
         paint();
         group.closest('.field')?.classList.remove('invalid');
+        group.dispatchEvent(new Event('change', { bubbles: true }));
       });
       group.appendChild(btn);
       buttons.push({ btn, value });
@@ -225,12 +426,14 @@
       input.hidden = true;
       text.textContent = value;
       chip.hidden = false;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
     };
     const unlock = () => {
       chip.hidden = true;
       input.hidden = false;
       input.value = '';
       input.focus();
+      input.dispatchEvent(new Event('change', { bubbles: true }));
     };
 
     input.addEventListener('blur', () => {
@@ -252,7 +455,7 @@
     nomeSolicitante: (v) => !v ? 'Informe o nome do solicitante.' : '',
     emailParaRetorno: (v) => !v ? 'Informe o e-mail para retorno.' : !/^\S+@\S+\.\S+$/.test(v) ? 'Informe um e-mail válido.' : '',
     tipoSolicitacao: (v) => !v ? 'Selecione o tipo.' : '',
-    titulo: (v) => !v ? 'Informe o título.' : v.length > MAX_TITULO ? `Use no máximo ${MAX_TITULO} caracteres.` : '',
+    titulo: (v) => tituloVazio(v) ? 'Informe o título.' : v.length > MAX_TITULO ? `Use no máximo ${MAX_TITULO} caracteres.` : '',
     descricao: (v) => !v ? 'Descreva a solicitação.' : '',
     classificacao: (v) => !v ? 'Selecione a classificação.' : '',
     criticidade: (v) => !v ? 'Selecione a criticidade.' : '',
@@ -292,6 +495,7 @@
       if (message && !first) first = el;
     });
     if (first) {
+      if (first.closest('#detalhes')) setDetalhes(shadow, true);
       if (first.hidden) {
         first.hidden = false;
         first.closest('.field').querySelector('.chip').hidden = true;
@@ -302,21 +506,24 @@
   }
 
   function isDirty(shadow) {
-    return ['titulo', 'descricao'].some(id => shadow.getElementById(id).value.trim());
+    // vindo do painel, só conta o que a pessoa mudou no que veio preenchido
+    if (ctx) return ['titulo', 'descricao'].some(id => shadow.getElementById(id).value !== (ctx.inicial?.[id] ?? ''));
+    return !tituloVazio(shadow.getElementById('titulo').value) || !!shadow.getElementById('descricao').value.trim();
   }
 
   function saveDraft(shadow) {
     const v = (id) => shadow.getElementById(id).value;
-    draft = {
-      sistemaId: v('sistemaId'),
-      tipoSolicitacao: v('tipoSolicitacao'), titulo: v('titulo'), descricao: v('descricao'),
-      classificacao: v('classificacao'), criticidade: v('criticidade'), statusForm: v('statusForm')
-    };
+    const d = { em: Date.now() };
+    DRAFT_FIELDS.forEach(id => { d[id] = v(id); });
+    return storeDraft(d);
   }
 
   function closeModal() {
     host?.remove();
     host = null;
+    const c = ctx;
+    ctx = null;
+    if (c && !c.concluido) c.onCancel?.();
   }
 
   function redirectToBacklog(sistemaId, notice) {
@@ -360,22 +567,36 @@
       closeModal();
       return;
     }
+    if (ctx) {
+      // o painel monta o texto de novo ao reabrir: não há rascunho a guardar
+      const r = await Dialog.fire({
+        icon: 'question',
+        title: 'Descartar as alterações?',
+        text: 'Na próxima vez, o título e a descrição voltam a vir do painel.',
+        showCancelButton: true,
+        confirmButtonText: 'Descartar',
+        cancelButtonText: 'Continuar editando',
+        confirmButtonColor: '#c62828'
+      });
+      if (r.isConfirmed) closeModal();
+      return;
+    }
     const r = await Dialog.fire({
       icon: 'question',
       title: 'Fechar o formulário?',
-      text: 'Você pode guardar o que já preencheu para continuar depois nesta página.',
+      text: 'O que foi preenchido pode ficar guardado neste navegador e voltar na próxima Nova solicitação.',
       showCancelButton: true,
       showDenyButton: true,
-      confirmButtonText: 'Guardar e fechar',
+      confirmButtonText: 'Guardar rascunho',
       denyButtonText: 'Descartar',
       cancelButtonText: 'Continuar editando',
       denyButtonColor: '#c62828'
     });
     if (r.isConfirmed) {
-      saveDraft(shadow);
+      await saveDraft(shadow);
       closeModal();
     } else if (r.isDenied) {
-      draft = null;
+      await storeDraft(null);
       closeModal();
     }
   }
@@ -403,7 +624,8 @@
       cancelButtonText: 'Revisar'
     });
     if (!confirm.isConfirmed) return;
-    setDefault('sistemaId', payload.sistemaId);
+    if (!ctx) setDefault('sistemaId', payload.sistemaId);
+    ctx?.onSubmit?.();
 
     Dialog.fire({
       title: 'Criando solicitação…',
@@ -429,8 +651,17 @@
 
     const numero = response?.solicitacaoId ? `nº ${response.solicitacaoId}` : '';
 
+    if (response?.success && ctx) {
+      const c = ctx;
+      c.concluido = true;
+      closeModal();
+      window.Swal?.close();
+      c.onDone?.({ ...response, payload });
+      return;
+    }
+
     if (response?.success) {
-      draft = null;
+      storeDraft(null);
       closeModal();
       const title = numero
         ? `Solicitação ${numero} criada${response.manualStep2 ? '' : ' e classificada'}`.replace('  ', ' ')
@@ -450,15 +681,18 @@
     }
 
     if (response?.partial) {
-      draft = null;
+      const c = ctx;
+      if (c) c.concluido = true;
+      else storeDraft(null);
       closeModal();
+      if (c) c.onDone?.({ ...response, payload, manualStep2: true });
       await Dialog.fire({
         icon: 'warning',
         title: numero ? `Solicitação ${numero} criada, mas não classificada` : 'Solicitação criada, mas não classificada',
         html: `${escapeHtml(response.error)}<br><br>Conclua a classificação na aba da Intranet aberta. <strong>Não envie novamente</strong>, para não duplicar a solicitação.`,
         confirmButtonText: 'Entendi'
       });
-      redirectToBacklog(payload.sistemaId);
+      if (!c) redirectToBacklog(payload.sistemaId);
       return;
     }
 
@@ -500,47 +734,45 @@
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="title">
         <div class="header">
           <div>
-            <h2 id="title">Nova Solicitação SCI</h2>
-            <p>Ao criar, a solicitação é registrada na Intranet da SCI.</p>
+            <span class="origin" id="origin" hidden></span>
+            <h2 id="title">Nova solicitação</h2>
+            <p id="subtitle">Registrada na Intranet da SCI ao criar.</p>
           </div>
           <button type="button" class="icon-btn" id="close" aria-label="Fechar">${ICON_CLOSE}</button>
         </div>
         <form id="form" class="body" novalidate>
-          <p class="section-title">Destino</p>
-          <div class="choices">
-            ${choice('sistemaId', 'Backlog')}
+          <div class="field">
+            <label for="titulo">Título <span class="req">*</span><span class="count" id="tituloCount"></span></label>
+            <input id="titulo" class="titulo" type="text" maxlength="${MAX_TITULO}" placeholder="Resumo objetivo da solicitação" autocomplete="off">
+            <div class="error"></div>
+          </div>
+          <div class="field">
+            <label for="descricao">Descrição <span class="req">*</span></label>
+            <textarea id="descricao" rows="8" placeholder="O que precisa ser feito, onde ocorre e o resultado esperado."></textarea>
+            <div class="error"></div>
           </div>
 
-          <p class="section-title">Solicitante</p>
-          <div class="grid">
-            ${lockable('clienteId', 'Cliente ID', 'text', 'Ex.: 12345', 'inputmode="numeric" maxlength="6"')}
-            ${lockable('nomeSolicitante', 'Nome do solicitante', 'text', 'Nome completo')}
-            ${lockable('emailParaRetorno', 'E-mail para retorno', 'email', 'nome@empresa.com.br')}
+          <div class="resumo">
+            <div class="resumo-itens" id="resumoItens"></div>
+            <button type="button" class="link-btn" id="resumoToggle" aria-expanded="false" aria-controls="detalhes">Alterar</button>
           </div>
-          <p class="hint-line">Cliente, solicitante e e-mail ficam salvos para as próximas solicitações.</p>
 
-          <p class="section-title">Solicitação</p>
-          <div class="choices">
-            ${choice('tipoSolicitacao', 'Tipo')}
-          </div>
-          <div class="grid grid-gap">
-            <div class="field full">
-              <label for="titulo">Título <span class="req">*</span><span class="count" id="tituloCount"></span></label>
-              <input id="titulo" type="text" maxlength="${MAX_TITULO}" placeholder="Resumo objetivo da solicitação" autocomplete="off">
-              <div class="error"></div>
+          <div id="detalhes" class="detalhes" hidden>
+            <div class="choices">
+              ${choice('sistemaId', 'Backlog')}
             </div>
-            <div class="field full">
-              <label for="descricao">Descrição <span class="req">*</span></label>
-              <textarea id="descricao" rows="5" placeholder="Descreva o que precisa ser feito, onde ocorre e o resultado esperado."></textarea>
-              <div class="error"></div>
+            <div class="grid">
+              ${lockable('clienteId', 'Cliente ID', 'text', 'Ex.: 12345', 'inputmode="numeric" maxlength="6"')}
+              ${lockable('nomeSolicitante', 'Nome do solicitante', 'text', 'Nome completo')}
+              ${lockable('emailParaRetorno', 'E-mail para retorno', 'email', 'nome@empresa.com.br')}
             </div>
-          </div>
-
-          <p class="section-title">Classificação</p>
-          <div class="choices">
-            ${choice('classificacao', 'Classificação')}
-            ${choice('criticidade', 'Criticidade')}
-            ${choice('statusForm', 'Status')}
+            <div class="choices">
+              ${choice('tipoSolicitacao', 'Tipo')}
+              ${choice('classificacao', 'Classificação')}
+              ${choice('criticidade', 'Criticidade')}
+              ${choice('statusForm', 'Status')}
+            </div>
+            <p class="hint-line">Cliente, solicitante e e-mail ficam guardados para as próximas solicitações.</p>
           </div>
         </form>
         <div class="footer">
@@ -563,10 +795,11 @@
       padding: 16px; background: rgba(15, 23, 42, .5); backdrop-filter: blur(2px); animation: fade .15s ease; }
     @keyframes fade { from { opacity: 0; } }
     @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.98); } }
-    .modal { width: 680px; max-width: 100%; max-height: 92vh; display: flex; flex-direction: column; background: #fff;
+    .modal { width: 640px; max-width: 100%; max-height: 92vh; display: flex; flex-direction: column; background: #fff;
       border-radius: 14px; overflow: hidden; color: #1f2a44; box-shadow: 0 24px 64px rgba(15, 23, 42, .35); animation: rise .2s ease; }
     .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 18px 22px 14px; border-bottom: 1px solid #e8ecf3; }
     .header h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .origin { display: inline-block; margin-bottom: 6px; padding: 2px 10px; border-radius: 999px; background: #e8ecf4; color: #38486c; font-size: 11.5px; font-weight: 600; }
     .header p { margin: 3px 0 0; font-size: 12.5px; color: #64708a; }
     .icon-btn { border: 0; background: transparent; color: #64708a; cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; }
     .icon-btn:hover { background: #f1f4f9; color: #1f2a44; }
@@ -615,19 +848,45 @@
     .btn-secondary:hover { background: #f1f4f9; }
     .btn-primary { background: #38486c; color: #fff; }
     .btn-primary:hover { background: #2a3652; }
-    @media (max-width: 620px) { .grid { grid-template-columns: 1fr; } }
+    .body { display: flex; flex-direction: column; gap: 14px; }
+    .titulo { font-size: 15px; font-weight: 600; padding: 10px 12px; }
+    textarea { min-height: 180px; }
+    .resumo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 10px 9px 12px;
+      border: 1px solid #e3e8f0; border-radius: 10px; background: #f8fafc; }
+    .resumo-itens { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; font-size: 12.5px; line-height: 1.45; color: #4a5672; }
+    .resumo-falta { padding: 2px 8px; border-radius: 999px; background: #fdecec; color: #b42318; font-size: 12px; font-weight: 600; }
+    .link-btn { flex-shrink: 0; border: 0; background: transparent; color: #38486c; font-size: 12.5px; font-weight: 700; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+    .link-btn:hover { background: #e9eef6; }
+    .link-btn:focus-visible { outline: 2px solid #38486c; outline-offset: 1px; }
+    .detalhes { display: flex; flex-direction: column; gap: 14px; padding: 14px; border: 1px solid #e3e8f0; border-radius: 10px; }
+    .detalhes .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .detalhes .hint-line { margin: 0; }
+    .pill { padding: 6px 12px; }
+    @media (max-width: 620px) { .grid, .detalhes .grid { grid-template-columns: 1fr; } }
   `;
 
   // ── Inicialização ───────────────────────────────────────────────────────
-  injectFloatingButton();
-  new MutationObserver(injectFloatingButton).observe(document.body, { childList: true });
+  // Fora do Kanboard (painel de erros SQL), o formulário só abre a pedido da página.
+  globalThis.SKTRequest = {
+    open(opts) {
+      if (host) return false;
+      openModal(opts?.sistemaId || '', opts);
+      return true;
+    },
+    isOpen: () => !!host
+  };
 
-  const preset = backlogPresetFromHash();
-  if (preset !== null) {
-    history.replaceState(null, '', location.pathname + location.search);
-    openModal(preset);
+  if (NO_KANBOARD) {
+    injectFloatingButton();
+    new MutationObserver(injectFloatingButton).observe(document.body, { childList: true });
+
+    const preset = backlogPresetFromHash();
+    if (preset !== null) {
+      history.replaceState(null, '', location.pathname + location.search);
+      openFromKanboard(preset);
+    }
+    showBacklogNotice();
   }
-  showBacklogNotice();
 
   function backlogPresetFromHash() {
     const hash = location.hash;
