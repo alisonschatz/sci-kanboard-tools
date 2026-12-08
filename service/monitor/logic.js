@@ -157,6 +157,9 @@ export function parseSubtasks(html) {
     const pause = [...row.matchAll(/<a href="([^"]+)"[^>]*>[^<]*<i[^>]*><\/i>\s*(Pausar[^<]*)</g)].map(
       (m) => decode(m[1]),
     )[0];
+    const resume = [...row.matchAll(/<a href="([^"]+)"[^>]*>[^<]*<i[^>]*><\/i>\s*((?:Retomar|Iniciar|Continuar)[^<]*)</g)].map(
+      (m) => decode(m[1]),
+    )[0];
     return {
       id,
       title,
@@ -168,6 +171,7 @@ export function parseSubtasks(html) {
       text: text(row.replace(/<select\b[\s\S]*?<\/select>/gi, (select) => selectedOption(select).label)),
       running: /inprogress/i.test(statusClass) || inProgressLabel(statusLabel, status),
       pauseHref: pause ?? null,
+      resumeHref: resume ?? null,
     };
   });
   const rows = [];
@@ -177,6 +181,7 @@ export function parseSubtasks(html) {
     if (seen.has(key)) {
       const prev = rows.find((item) => row.id && item.id === row.id);
       if (prev && !prev.pauseHref && row.pauseHref) prev.pauseHref = row.pauseHref;
+      if (prev && !prev.resumeHref && row.resumeHref) prev.resumeHref = row.resumeHref;
       if (prev && !prev.assignee && row.assignee) prev.assignee = row.assignee;
       if (prev && row.running) prev.running = true;
       continue;

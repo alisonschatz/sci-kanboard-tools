@@ -5,7 +5,7 @@ import "../../shared/messages.js";
 import "../../shared/platform.js";
 import { KANBOARD_URL, SETTINGS_KEY, getSettings } from "./config.js";
 import { TTL, clearCache, isFresh, loadCache, saveCache } from "./cache.js";
-import { fetchKanboard, getCreds, rpcOne } from "./api.js";
+import { fetchKanboard, getCreds, rpc, rpcOne } from "./api.js";
 import {
   PAUSE_COMMENT,
   getSubtasksByIds,
@@ -53,6 +53,11 @@ const MYPAUSED_KEY = "monitorMyPaused";
 const OVERRIDE_KEY = "monitorWorkOverride";
 const END_COMMENT = "pausa: fim do expediente";
 const START_GRACE_MS = 10 * 60_000;
+// Fim do expediente: a pausa automática espera 5 minutos, com avisos, para dar tempo de fazer hora extra.
+const END_GRACE_MS = 5 * 60_000;
+const ALARM_END = "monitorFim";
+const ALARM_GRACE_WARN = "monitorGracaAviso";
+const ALARM_GRACE = "monitorGraca";
 const CACHE_SCOPE = "mine-v10";
 
 export const cardUrl = (ref) => {
@@ -118,12 +123,12 @@ async function addMyPaused(items) {
  * action: o que o botão da notificação faz ("snooze" por padrão, "start-work" ou nenhum).
  * O Firefox não mostra botões; lá a mesma ação fica no menu da extensão.
  */
-function notify(id, title, message, ref, { snoozable = true, action } = {}) {
+function notify(id, title, message, ref, { snoozable = true, action, buttons: custom } = {}) {
   const extra = action === "start-work"
     ? { title: "Iniciar expediente agora", act: "start-work" }
     : snoozable ? { title: `Silenciar ${SNOOZE_MINUTES === 60 ? "1 hora" : `${SNOOZE_MINUTES} min`}`, act: "snooze" } : null;
-  // Com card: "Abrir o card" primeiro; depois a ação do aviso.
-  const buttons = [ref ? { title: "Abrir o card", act: "open" } : null, extra].filter(Boolean);
+  // Com card: "Abrir o card" primeiro; depois a ação do aviso. `custom` substitui os dois.
+  const buttons = custom ?? [ref ? { title: "Abrir o card", act: "open" } : null, extra].filter(Boolean);
   chrome.notifications.create(id, globalThis.SKTPlatform.notificationOptions({
     type: "basic",
     iconUrl: ICON,
@@ -274,6 +279,7 @@ async function runCheck(status, report, force) {
     return;
   }
 
+  const { [OVERRIDE_KEY]: rawOverride } = await chrome.storage.local.get(OVERRIDE_KEY);
   let override = await loadOverride();
   let workTime = effectiveWorkTime(Date.now(), cfg, override);
   const fillSchedule = () => {
@@ -285,7 +291,10 @@ async function runCheck(status, report, force) {
       until: override?.mode === "on" ? override.until : win.currentEnd,
       nextStart: win.nextStart,
     };
-    status.override = override ? { mode: override.mode, since: override.since, until: override.until, auto: !!override.auto } : null;
+    status.override = override ? {
+      mode: override.mode, since: override.since, until: override.until, auto: !!override.auto,
+      horaExtra: !!override.horaExtra, origem: override.origem ?? null,
+    } : null;
     status.workTime = workTime;
   };
   fillSchedule();
@@ -405,14 +414,17 @@ async function runCheck(status, report, force) {
     // Cronômetro que vem de antes (esquecido no fim do dia) continua sendo pausado.
     if (!workTime && toPause.length && cfg.autoStartOnTimer && cache.cleanOffSince) {
       const now = Date.now();
-      override = { mode: "on", since: now, until: startedWorkUntil(now, cfg), auto: true };
+      const first = cards.find((c) => c.entries.some((e) => !e.end && e.mine));
+      override = {
+        mode: "on", since: now, until: startedWorkUntil(now, cfg), auto: true,
+        origem: first ? { ref: first.ref, taskId: first.taskId, title: first.title } : null,
+      };
       await setOverride(override);
       workTime = true;
       fillSchedule();
       status.state = stateNow();
       ({ alerts, toPause } = evaluate({ cards, myName, workTime, cfg }));
       report.autoStarted = true;
-      const first = cards.find((c) => c.entries.some((e) => !e.end && e.mine));
       if (cfg.alertsEnabled) notify(
         `autostart:${now}`,
         "Expediente iniciado",
@@ -463,6 +475,22 @@ async function runCheck(status, report, force) {
   const runningRefs = new Set(runningCards.map((c) => c.ref));
   const runningSubs = new Set();
   for (const c of cards) for (const e of c.entries) if (!e.end && e.mine) runningSubs.add(`${c.ref}:${e.subtaskId}`);
+  // Requisito que a extensão viu contando e parou sem ela: pausado no Kanboard. Entra na lista para retomar.
+  const prevRunning = Array.isArray(cache.lastRunning) ? cache.lastRunning : [];
+  const pausedHere = prevRunning.filter((item) => {
+    if (runningSubs.has(`${item.ref}:${item.subtaskId}`)) return false;
+    const live = byRef.get(item.ref);
+    const [sprint] = String(item.ref).split("/");
+    return live && !failedSprints.has(sprint) && (live.columnKind || /teste/i.test(live.columnName ?? ""));
+  });
+  if (pausedHere.length) {
+    const now = Date.now();
+    await addMyPaused(pausedHere.map((item) => ({ ...item, at: now, origem: "kanboard" })));
+  }
+  cache.lastRunning = cards.flatMap((c) => c.entries.filter((e) => !e.end && e.mine && e.subtaskId).map((e) => ({
+    ref: c.ref, taskId: c.taskId, title: c.title, column: c.columnName, subtaskId: String(e.subtaskId), subtaskTitle: e.subtaskTitle ?? "",
+  })));
+  await saveCache(cache);
   const registry = await loadMyPaused();
   // Requisitos dos cards pausados: confere se ainda são seus (uma chamada para todos).
   let subInfo = new Map();
@@ -523,6 +551,7 @@ async function runCheck(status, report, force) {
         running: false,
         paused: true,
         pausedAt: item.at ?? 0,
+        origem: item.origem ?? "",
         subtask: item.subtaskTitle ?? "",
         mine: false,
       })),
@@ -539,10 +568,62 @@ async function runCheck(status, report, force) {
 
   if (workTime) {
     if (!dayPause) await resumeReminder(cfg);
+    // um alarme no fim do trecho atual: o primeiro aviso sai na hora, sem esperar a próxima verificação
+    const fim = override?.mode === "on" ? override.until : win.currentEnd;
+    if (fim) chrome.alarms.create(ALARM_END, { when: fim + 2_000 });
+    return;
+  }
+
+  // Acabou de terminar (trecho do horário ou hora extra): avisa e espera 5 minutos antes de pausar.
+  const endedAt = recentEnd(Date.now(), cfg, rawOverride);
+  if (endedAt && override?.mode !== "off" && cfg.autoPause && toPause.length) {
+    await graceWarnings({ cfg, endedAt, toPause, status, report });
     return;
   }
 
   await pauseOffHours({ cfg, creds, me, toPause, cache, status, report });
+}
+
+/** Fim de trecho (ou de hora extra) há menos de 5 minutos; senão null. */
+function recentEnd(now, cfg, rawOverride) {
+  const ends = [];
+  if (rawOverride?.mode === "on" && rawOverride.until <= now) ends.push(rawOverride.until);
+  const d = new Date(now);
+  if (cfg.days.includes(d.getDay())) {
+    for (const i of cfg.workIntervals) {
+      const [h, m] = String(i.end).split(":").map(Number);
+      ends.push(new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime());
+    }
+  }
+  const recent = ends.filter((t) => t <= now && now - t < END_GRACE_MS).sort((a, b) => b - a);
+  return recent[0] ?? null;
+}
+
+/** Durante os 5 minutos: o popup mostra a contagem e as notificações oferecem hora extra ou pausar agora. */
+async function graceWarnings({ cfg, endedAt, toPause, status, report }) {
+  const pauseAt = endedAt + END_GRACE_MS;
+  const refs = [...new Set(toPause.map((item) => item.ref))];
+  status.grace = { endedAt, pauseAt, cards: refs.length };
+  report.grace = { endedAt: new Date(endedAt).toLocaleTimeString("pt-BR"), cards: refs.length };
+  chrome.alarms.create(ALARM_GRACE_WARN, { when: pauseAt - 60_000 });
+  chrome.alarms.create(ALARM_GRACE, { when: pauseAt + 3_000 });
+  if (!cfg.alertsEnabled) return;
+  const lista = [...new Set(toPause.map((item) => item.title))].slice(0, 3).join("\n");
+  const buttons = [{ title: "Fazer hora extra (1 hora)", act: "overtime" }, { title: "Pausar agora", act: "pause-now" }];
+  const { [SENT_KEY]: sent = {} } = await chrome.storage.local.get(SENT_KEY);
+  const avisar = async (key, title, message) => {
+    if (sent[key]) return;
+    sent[key] = Date.now();
+    await chrome.storage.local.set({ [SENT_KEY]: sent });
+    notify(key, title, message, "", { buttons });
+  };
+  const umCard = refs.length === 1;
+  await avisar(`fim:${endedAt}`, `Expediente terminou às ${hhmm(endedAt)}`,
+    `Em 5 minutos, às ${hhmm(pauseAt)}, ${umCard ? "o card em andamento será pausado" : `os ${refs.length} cards em andamento serão pausados`} automaticamente.\n${lista}`);
+  if (Date.now() >= pauseAt - 70_000) {
+    await avisar(`fim1:${endedAt}`, "Pausa automática em 1 minuto",
+      `${umCard ? "O card em andamento será pausado" : `Os ${refs.length} cards em andamento serão pausados`} às ${hhmm(pauseAt)}.\n${lista}`);
+  }
 }
 
 /**
@@ -777,6 +858,7 @@ async function pauseOffHours({ cfg, creds, me, toPause, cache, status, report })
           subtaskId: String(item.subtaskId),
           subtaskTitle: item.subtaskTitle ?? "",
           at: now,
+          origem: "fim",
         })),
     );
     const { [PAUSED_KEY]: before = [] } = await chrome.storage.local.get(PAUSED_KEY);
@@ -800,7 +882,7 @@ async function pauseOffHours({ cfg, creds, me, toPause, cache, status, report })
 }
 
 /** Pausa o cronômetro de um card a partir do menu da extensão. `comment` é o motivo escolhido no popup. */
-export async function pauseCard(ref, comment = PAUSE_COMMENT) {
+export async function pauseCard(ref, comment = PAUSE_COMMENT, origem = "manual") {
   const creds = await getCreds();
   if (!creds) return { ok: false, error: "Conta do Kanboard não conectada." };
   const taskId = String(ref ?? "").split("/")[1];
@@ -836,6 +918,7 @@ export async function pauseCard(ref, comment = PAUSE_COMMENT) {
         subtaskId: String(id),
         subtaskTitle: titles.get(String(id)) ?? info?.subtask ?? "",
         at: Date.now(),
+        origem,
       })),
     );
   };
@@ -923,7 +1006,7 @@ export async function pauseDay(reason = "") {
   const errors = [];
   for (const card of running) {
     try {
-      const result = await pauseCard(card.ref, comment);
+      const result = await pauseCard(card.ref, comment, "pausa-dia");
       if (result?.ok) paused += 1;
       else errors.push(`${card.title}: ${result?.error ?? "não pausou"}`);
     } catch (e) {
@@ -948,10 +1031,11 @@ export async function pauseDay(reason = "") {
 
 /** Retoma o expediente: tira a pausa do dia e recalcula o estado. Retomar os
  *  cronômetros em si é no Kanboard. */
-export async function resumeDay() {
+export async function resumeDay(ref = "") {
   await clearDayPause();
   const { [OVERRIDE_KEY]: o } = await chrome.storage.local.get(OVERRIDE_KEY);
   if (o?.mode === "off") await clearOverride();
+  if (ref) return resumeCard(ref);
   const status = await check({ force: true });
   return { ok: true, status };
 }
@@ -961,14 +1045,155 @@ export async function resumeDay() {
  * intervalo ou depois do fim). Vale até o fim do próximo trecho de hoje.
  * Dentro do horário, só desfaz um "Encerrar o dia".
  */
-export async function startWork() {
+export async function startWork(ref = "") {
   const cfg = await getSettings();
   await clearDayPause();
   const now = Date.now();
   if (workWindow(new Date(now), cfg).inWork) await clearOverride();
-  else await setOverride({ mode: "on", since: now, until: startedWorkUntil(now, cfg), auto: false });
+  else await setOverride({ mode: "on", since: now, until: startedWorkUntil(now, cfg), auto: false, origem: await origemDe(ref) });
+  if (ref) return resumeCard(ref);
   const status = await check({ force: true });
   return { ok: true, status };
+}
+
+async function origemDe(ref) {
+  if (!ref) return null;
+  const item = (await loadMyPaused()).find((i) => i.ref === ref);
+  return { ref, taskId: item?.taskId ?? String(ref).split("/")[1], title: item?.title ?? "" };
+}
+
+/**
+ * Hora extra: o expediente continua até `minutes` a partir de agora (0 = até o fim do dia).
+ * Vale também durante os 5 minutos de tolerância: nada é pausado.
+ */
+export async function startOvertime(minutes = 60) {
+  const now = Date.now();
+  const { [OVERRIDE_KEY]: o } = await chrome.storage.local.get(OVERRIDE_KEY);
+  const base = o?.mode === "on" && o.until > now ? o.until : now;
+  const until = minutes > 0 ? Math.min(base + minutes * 60_000, endOfDay(now)) : endOfDay(now);
+  await clearDayPause();
+  await setOverride({
+    mode: "on", since: o?.mode === "on" && o.until > now ? o.since : now, until, auto: false,
+    horaExtra: true, origem: o?.origem ?? null,
+  });
+  await chrome.alarms.clear(ALARM_GRACE);
+  await chrome.alarms.clear(ALARM_GRACE_WARN);
+  const status = await check({ force: true });
+  return { ok: true, status };
+}
+
+/** Pausa agora os cards em andamento (fim do trecho, sem esperar os 5 minutos). */
+export async function pauseNow() {
+  const { [STATUS_KEY]: current } = await chrome.storage.local.get(STATUS_KEY);
+  const running = (current?.cards ?? []).filter((card) => card.running);
+  let paused = 0;
+  for (const card of running) {
+    const result = await pauseCard(card.ref, END_COMMENT, "fim").catch(() => null);
+    if (result?.ok) paused += 1;
+  }
+  await chrome.alarms.clear(ALARM_GRACE);
+  await chrome.alarms.clear(ALARM_GRACE_WARN);
+  const status = await check({ force: true });
+  return { ok: true, paused, failed: running.length - paused, status };
+}
+
+/** Abre o link "Retomar" do requisito na página do card (quando a API não inicia o apontamento). */
+async function resumeOnPage(projectId, taskId, subtaskIds) {
+  let html;
+  try {
+    html = await getHtml(`/sprint/${projectId}/solicitacao/${taskId}`);
+  } catch (e) {
+    return { ok: false, startedIds: [], error: e.message === "login" ? "Sem sessão do Kanboard neste navegador para retomar." : errorText(e) };
+  }
+  const wanted = new Set((subtaskIds ?? []).map(String));
+  const rows = parseSubtasks(html).filter((s) => s.resumeHref && wanted.has(s.id));
+  if (!rows.length) return { ok: false, startedIds: [], error: "Não encontrei o botão de retomar do seu requisito neste card." };
+  for (const row of rows) {
+    const url = new URL(row.resumeHref, `${KANBOARD_URL}/`).href;
+    const res = await fetchKanboard(url, { credentials: "include", headers: { "X-Requested-With": "XMLHttpRequest" } });
+    const body = await res.text();
+    if (isLoginPage(res.url, body)) return { ok: false, startedIds: [], error: "Sem sessão do Kanboard neste navegador para retomar." };
+    const form = /<form\b/i.test(body) ? parseConfirmForm(body, "") : null;
+    if (form) {
+      await fetchKanboard(new URL(form.action || url, `${KANBOARD_URL}/`).href, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "XMLHttpRequest" },
+        body: form.params.toString(),
+      });
+    }
+  }
+  return { ok: true, startedIds: rows.map((r) => r.id), error: "" };
+}
+
+/**
+ * Retoma o apontamento de um card pausado (os requisitos que a extensão registrou).
+ * pausarOutros: pausa antes os cards em andamento, para não contar tempo em dois ao mesmo tempo.
+ * Fora do expediente, retomar inicia o expediente com o card como origem.
+ */
+export async function resumeCard(ref, { pausarOutros = false } = {}) {
+  const creds = await getCreds();
+  if (!creds) return { ok: false, error: "Conta do Kanboard não conectada." };
+  const registry = await loadMyPaused();
+  const items = registry.filter((item) => item.ref === ref);
+  const ids = [...new Set(items.map((item) => String(item.subtaskId)).filter(Boolean))];
+  if (!ids.length) return { ok: false, error: "Este card não está mais entre os pausados." };
+  const [projectId, taskId] = String(ref).split("/");
+
+  const cache = await loadCache();
+  let me = cache.me;
+  if (!me?.id) {
+    try {
+      me = cache.me = { at: Date.now(), v: 2, ...readAccount(await rpcOne(creds, "getMe", {})) };
+    } catch (e) {
+      return { ok: false, error: errorText(e) };
+    }
+  }
+
+  if (pausarOutros) {
+    const { [STATUS_KEY]: current } = await chrome.storage.local.get(STATUS_KEY);
+    for (const card of (current?.cards ?? []).filter((c) => c.running && c.ref !== ref)) {
+      await pauseCard(card.ref, PAUSE_COMMENT, "troca").catch(() => null);
+    }
+  }
+
+  // Expediente: pausado ou fora do horário, retomar o card é voltar ao trabalho.
+  const cfg = await getSettings();
+  const now = Date.now();
+  await clearDayPause();
+  if (!effectiveWorkTime(now, cfg, await loadOverride())) {
+    await setOverride({ mode: "on", since: now, until: startedWorkUntil(now, cfg), auto: false, origem: { ref, taskId, title: items[0]?.title ?? "" } });
+  }
+
+  let okIds = new Set();
+  let apiError = "";
+  try {
+    const res = await rpc(creds, ids.map((id) => ({ method: "setSubtaskStartTime", params: { subtask_id: Number(id), user_id: Number(me.id) } })));
+    res.forEach((r, i) => { if (r?.result === true || r?.result === 1 || r?.result === "1") okIds.add(ids[i]); else if (r?.error) apiError = errorText(r.error); });
+  } catch (e) {
+    apiError = errorText(e);
+  }
+  try {
+    const open = await stillOpenTimers(creds, me.id, ids);
+    okIds = open;
+  } catch { /* sem conferência: fica com a resposta da API */ }
+  const faltam = ids.filter((id) => !okIds.has(id));
+  let pageError = "";
+  if (faltam.length) {
+    const page = await resumeOnPage(projectId, taskId, faltam);
+    if (page.ok) page.startedIds.forEach((id) => okIds.add(String(id)));
+    else pageError = page.error;
+  }
+  if (!okIds.size) {
+    return { ok: false, error: pageError || apiError || "O Kanboard não retomou o apontamento. Abra o card para retomar." };
+  }
+
+  await saveMyPaused(registry.filter((item) => !(item.ref === ref && okIds.has(String(item.subtaskId)))));
+  delete cache.tracking[taskId];
+  cache.myOpen = [...new Set([...(cache.myOpen ?? []), taskId])];
+  delete cache.cleanOffSince;
+  await saveCache(cache);
+  const status = await check({ force: true });
+  return { ok: true, status, started: okIds.size };
 }
 
 /** Encerra o dia: pausa os cards em andamento e desliga os avisos até o fim do dia. */
@@ -979,7 +1204,7 @@ export async function endWork() {
   const errors = [];
   for (const card of running) {
     try {
-      const result = await pauseCard(card.ref, END_COMMENT);
+      const result = await pauseCard(card.ref, END_COMMENT, "fim");
       if (result?.ok) paused += 1;
       else errors.push(`${card.title}: ${result?.error ?? "não pausou"}`);
     } catch (e) {
@@ -1105,6 +1330,7 @@ export async function resetMonitor() {
 export function registerMonitor() {
   chrome.alarms.onAlarm.addListener((a) => {
     if (a.name === ALARM) check().catch(console.error);
+    if ([ALARM_END, ALARM_GRACE_WARN, ALARM_GRACE].includes(a.name)) check({ force: true }).catch(console.error);
   });
 
   chrome.storage.onChanged.addListener(async (changes, area) => {
@@ -1143,6 +1369,14 @@ export function registerMonitor() {
       await startWork();
       return;
     }
+    if (act === "overtime") {
+      await startOvertime(60);
+      return;
+    }
+    if (act === "pause-now") {
+      await pauseNow();
+      return;
+    }
     await snooze();
     const { [STATUS_KEY]: st } = await chrome.storage.local.get(STATUS_KEY);
     if (st) await publish(st, (await chrome.storage.local.get(REPORT_KEY))[REPORT_KEY] ?? {});
@@ -1176,15 +1410,27 @@ export function registerMonitor() {
           .then(sendResponse, (e) => sendResponse({ ok: false, error: errorText(e) }));
         return true;
       case Message.monitorDayResume:
-        resumeDay()
+        resumeDay(msg.ref)
           .then(sendResponse, (e) => sendResponse({ ok: false, error: errorText(e) }));
         return true;
       case Message.monitorWorkStart:
-        startWork()
+        startWork(msg.ref)
           .then(sendResponse, (e) => sendResponse({ ok: false, error: errorText(e) }));
         return true;
       case Message.monitorWorkEnd:
         endWork()
+          .then(sendResponse, (e) => sendResponse({ ok: false, error: errorText(e) }));
+        return true;
+      case Message.monitorResume:
+        resumeCard(msg.ref, { pausarOutros: !!msg.pausarOutros })
+          .then(sendResponse, (e) => sendResponse({ ok: false, error: errorText(e) }));
+        return true;
+      case Message.monitorOvertime:
+        startOvertime(Number(msg.minutes) || 0)
+          .then(sendResponse, (e) => sendResponse({ ok: false, error: errorText(e) }));
+        return true;
+      case Message.monitorPauseNow:
+        pauseNow()
           .then(sendResponse, (e) => sendResponse({ ok: false, error: errorText(e) }));
         return true;
       case Message.monitorDismissPaused:

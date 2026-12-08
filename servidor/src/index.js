@@ -17,8 +17,8 @@
 //   /v1/backlog/...                                    backlog de manutenção técnica (src/backlog.js)
 // As rotas, menos saúde, cadastro e modelos padrão, pedem "Authorization: Bearer <chave da extensão>".
 //
-// Agendamento (a cada minuto): quem acabou de sair do horário entra na fila e tem os
-// cronômetros pausados, como a extensão faz quando está aberta.
+// Agendamento (a cada minuto): quem acabou de sair do horário entra na fila e, depois de
+// 5 minutos de tolerância, tem os cronômetros pausados, como a extensão faz quando está aberta.
 
 import { normalizeSettings } from "../../shared/settings.js";
 import { backlogRoute } from "./backlog.js";
@@ -29,11 +29,13 @@ import { decrypt, encrypt, newDeviceKey, sha256 } from "./crypto.js";
 import { setupKanboard } from "./kanboard.js";
 import { pauseUser } from "./pause.js";
 
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const MAX_TENTATIVAS = 15;
 const MAX_CORPO = 32 * 1024;
 const MAX_BIBLIOTECA = 256 * 1024;
 const DIA = 86_400_000;
+// Fim do expediente: a pausa espera 5 minutos (a extensão avisa e oferece hora extra nesse tempo).
+const TOLERANCIA_FIM = 5 * 60_000;
 
 // ── HTTP ─────────────────────────────────────────────────────────────────
 
@@ -437,10 +439,14 @@ export async function runSchedule(env, now = Date.now()) {
     if (queue) {
       report.entraramNaFila += 1;
       row.pendente = 1;
-      row.pendente_desde = now;
+      // pendente_desde no futuro: a pausa só acontece depois da tolerância
+      row.pendente_desde = now + TOLERANCIA_FIM;
       row.tentativas = 0;
     }
-    if (queue || expired || row.em_expediente !== work) {
+    // voltou ao expediente durante a tolerância (hora extra): a pausa marcada é cancelada
+    const cancelou = work === 1 && row.pendente === 1 && (row.pendente_desde ?? 0) > now;
+    if (cancelou) row.pendente = 0;
+    if (queue || cancelou || expired || row.em_expediente !== work) {
       writes.push(env.DB.prepare(
         "UPDATE usuarios SET em_expediente = ?, expediente = ?, pendente = ?, pendente_desde = ?, tentativas = ? WHERE id = ?",
       ).bind(work, override ? JSON.stringify(override) : null, row.pendente, row.pendente_desde, row.tentativas, row.id));
@@ -449,7 +455,7 @@ export async function runSchedule(env, now = Date.now()) {
   if (writes.length) await env.DB.batch(writes);
 
   const max = Math.max(1, Number(env.MAX_POR_EXECUCAO) || 8);
-  const queue = rows.filter((r) => r.pendente === 1).sort((a, b) => (a.pendente_desde ?? 0) - (b.pendente_desde ?? 0)).slice(0, max);
+  const queue = rows.filter((r) => r.pendente === 1 && (r.pendente_desde ?? 0) <= now).sort((a, b) => (a.pendente_desde ?? 0) - (b.pendente_desde ?? 0)).slice(0, max);
   for (const row of queue) {
     const cfg = normalizeSettings(parse(row.config, {}));
     try {

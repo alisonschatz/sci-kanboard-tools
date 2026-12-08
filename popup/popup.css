@@ -91,6 +91,29 @@ button.alert:hover { background: #ffecd0; }
 .empty-note { margin: 0; padding: 16px; text-align: center; font-size: 12.5px; color: var(--text-3); background: var(--surface); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); line-height: 1.45; }
 .empty-note strong { display: block; color: var(--text); font-size: 13px; margin-bottom: 2px; }
 
+/* Origem do expediente e hora extra */
+.origem { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin: 0; padding: 8px 10px; border: 0; border-radius: 10px; background: var(--bg); font: inherit; font-size: 12.5px; line-height: 1.4; text-align: left; color: var(--text-2); }
+button.origem { cursor: pointer; }
+button.origem:hover { background: #eef1f6; }
+.origem svg { flex-shrink: 0; margin-top: 1px; color: var(--text-3); }
+.origem b { color: var(--text); }
+.hero-hint { margin: 0; padding: 8px 10px; border-radius: 10px; background: #fff8eb; color: #7a3e06; font-size: 12.5px; }
+.hero-hint .link-btn { font-size: 12.5px; }
+.btn-retomar { gap: 5px; flex-shrink: 0; }
+.row .spinner { margin: 0 8px; }
+/* Escolha única (retomar, hora extra) */
+.opcoes { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+.opcao { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); font: inherit; text-align: left; color: var(--text); cursor: pointer; }
+.opcao:hover { border-color: var(--primary); }
+.opcao[aria-checked="true"] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); background: var(--primary-soft); }
+.opcao:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.opcao-marca { width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; border: 1.5px solid #9aa5ba; flex-shrink: 0; box-sizing: border-box; }
+.opcao[aria-checked="true"] .opcao-marca { border: 5px solid var(--primary); }
+.opcao-text { flex: 1; min-width: 0; }
+.opcao-text strong { display: block; font-size: 13px; font-weight: 600; }
+.opcao-text strong b { font-weight: 700; }
+.opcao-text span { display: block; margin-top: 1px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* Primeiros passos */
 .intro h2 { font-size: 16px; }
 .intro p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-2); }

@@ -77,6 +77,25 @@ function duration(ms) {
   return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
 }
 
+const minOf = (t) => { const d = new Date(t); return d.getHours() * 60 + d.getMinutes(); };
+const hhmmMin = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + m; };
+
+/** Onde caiu um início fora do horário: "antes do horário", "no intervalo" ou "depois do horário". */
+function foraDoHorario(t) {
+  const d = new Date(t);
+  if (!settings.days.includes(d.getDay())) return 'fora dos dias de trabalho';
+  const ivs = settings.workIntervals.map((i) => ({ s: hhmmMin(i.start), e: hhmmMin(i.end) })).sort((a, b) => a.s - b.s);
+  const m = minOf(t);
+  if (!ivs.length || m < ivs[0].s) return 'antes do horário';
+  if (m >= ivs.at(-1).e) return 'depois do horário';
+  return 'no intervalo';
+}
+
+const ORIGEM_PAUSA = {
+  manual: 'pela extensão', 'pausa-dia': 'na pausa do expediente', fim: 'no fim do expediente',
+  kanboard: 'no Kanboard', troca: 'ao retomar outro card',
+};
+
 /** "EM DESENVOLVIMENTO" → "Em desenvolvimento". */
 function tidyColumn(name) {
   const text = String(name || '').trim();
@@ -299,7 +318,7 @@ function button(id, label, { kind = 'secondary', icon = '', title = '', block = 
   return `<button type="button" class="btn btn-${kind}${block ? ' btn-block' : ''}${loading ? ' loading' : ''}" data-act="${id}"${title ? ` title="${esc(title)}"` : ''}${loading ? ' disabled aria-busy="true"' : ''}>
     ${loading ? '<span class="spinner" aria-hidden="true"></span>' : icon}<span>${esc(loading ? BUSY_LABEL[id] || 'Aguarde…' : label)}</span></button>`;
 }
-const BUSY_LABEL = { start: 'Iniciando…', resume: 'Retomando…', end: 'Encerrando…', pauseDay: 'Pausando…', retry: 'Verificando…' };
+const BUSY_LABEL = { start: 'Iniciando…', resume: 'Retomando…', end: 'Encerrando…', pauseDay: 'Pausando…', retry: 'Verificando…', pauseNow: 'Pausando…', overtime: 'Aguarde…' };
 
 function heroCard(s) {
   const meta = STATE_META[s.state];
@@ -312,15 +331,31 @@ function heroCard(s) {
     const ov = s.override;
     const side = sch.until ? `até ${clockTime(sch.until)}` : '';
     const notes = [];
-    if (ov?.mode === 'on' && ov.auto) notes.push('Iniciado com o primeiro card fora do horário.');
-    else if (ov?.mode === 'on') notes.push(`Iniciado às ${clockTime(ov.since)}, fora do horário.`);
+    let origem = '';
+    if (ov?.mode === 'on' && ov.horaExtra) {
+      notes.push(`A pausa automática volta às ${clockTime(ov.until)}, com 5 minutos de aviso.`);
+    } else if (ov?.mode === 'on') {
+      const onde = foraDoHorario(ov.since);
+      if (ov.origem?.taskId) {
+        origem = `<button type="button" class="origem" data-act="open" data-ref="${esc(ov.origem.ref)}" title="Abrir o card no Kanboard">
+            ${CLOCK}<span>Começou às <b>${clockTime(ov.since)}</b>, ${onde}, ${ov.auto ? 'quando o card' : 'ao retomar o card'} <b>#${esc(ov.origem.taskId)}</b> ${esc(ov.origem.title || '')} ${ov.auto ? 'começou a contar tempo' : ''}</span></button>`;
+      } else {
+        origem = `<p class="origem">${CLOCK}<span>Começou às <b>${clockTime(ov.since)}</b>, ${onde}, pelo botão Iniciar expediente.</span></p>`;
+      }
+    }
     if (snoozed) notes.push(`Avisos em silêncio até ${clockTime(s.snoozedUntil)}.`);
+    const fimPerto = !ov?.horaExtra && sch.until && sch.until - Date.now() <= 15 * 60000 && sch.until > Date.now();
+    const title = ov?.horaExtra ? 'Hora extra' : meta.title;
     return `<section class="hero" aria-label="Expediente">
-        <div class="hero-head"><span class="dot ${meta.dot}"></span><strong>${meta.title}</strong><span class="hero-side">${side}</span></div>
-        ${dayBar()}
-        ${notes.length ? `<p class="hero-note">${notes.join(' ')}</p>` : ''}${err}
+        <div class="hero-head"><span class="dot ${meta.dot}"></span><strong>${title}</strong><span class="hero-side">${side}</span></div>
+        ${ov?.horaExtra ? '' : dayBar()}
+        ${origem}
+        ${notes.length ? `<p class="hero-note">${notes.join(' ')}</p>` : ''}
+        ${fimPerto ? `<p class="hero-hint">O expediente termina às ${clockTime(sch.until)}. <button type="button" class="link-btn" data-act="overtime">Vou fazer hora extra</button></p>` : ''}${err}
         <div class="hero-actions">
-          ${button('pauseDay', 'Pausar', { icon: sm(icons.pause), title: 'Pausa os apontamentos em andamento, com o motivo, e silencia os avisos até a retomada.' })}
+          ${ov?.horaExtra
+            ? button('overtime', 'Estender', { icon: sm(icons.clock), title: 'Mais tempo de hora extra' })
+            : button('pauseDay', 'Pausar', { icon: sm(icons.pause), title: 'Pausa os apontamentos em andamento, com o motivo, e silencia os avisos até a retomada.' })}
           ${button('end', 'Encerrar o dia', { icon: sm(icons.moon), title: 'Pausa os cards em andamento e desliga os avisos até o próximo expediente.' })}
           ${bell}
         </div>
@@ -332,9 +367,23 @@ function heroCard(s) {
     return `<section class="hero amber" aria-label="Expediente">
         <div class="hero-head"><span class="dot amber"></span><strong>${meta.title}</strong></div>
         ${p.since ? `<div class="hero-big"><span class="big">${duration(Date.now() - p.since)}</span><span class="big-sub">${p.reason ? `de ${esc(p.reason.toLowerCase())}, ` : ''}desde ${clockTime(p.since)}</span></div>` : ''}
-        <p class="hero-text">Avisos em silêncio. Ao retomar, os apontamentos pausados voltam a contar no Kanboard.</p>${err}
+        <p class="hero-text">Avisos em silêncio. Ao retomar, você escolhe qual card volta a contar tempo.</p>${err}
         ${button('resume', 'Retomar expediente', { kind: 'primary', icon: PLAY, block: true })}
         ${button('end', 'Encerrar o dia', { kind: 'ghost', block: true })}
+      </section>`;
+  }
+
+  if (s.state === 'off' && s.grace && s.grace.pauseAt > Date.now()) {
+    const g = s.grace;
+    const faltam = Math.max(0, Math.ceil((g.pauseAt - Date.now()) / 60000));
+    return `<section class="hero amber" aria-label="Fim do expediente">
+        <div class="hero-head"><span class="dot amber"></span><strong>Expediente terminou às ${clockTime(g.endedAt)}</strong></div>
+        <div class="hero-big"><span class="big">${faltam} min</span><span class="big-sub">até a pausa automática, às ${clockTime(g.pauseAt)}</span></div>
+        <p class="hero-text">${g.cards === 1 ? 'O card em andamento será pausado.' : `Os ${g.cards} cards em andamento serão pausados.`} Com hora extra, eles continuam contando.</p>${err}
+        <div class="hero-actions">
+          ${button('overtime', 'Fazer hora extra', { kind: 'primary', icon: sm(icons.clock) })}
+          ${button('pauseNow', 'Pausar agora', { icon: sm(icons.pause) })}
+        </div>
       </section>`;
   }
 
@@ -365,7 +414,7 @@ function cardWhere(c) {
   const fold = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   let column = tidyColumn(c.column);
   if (c.paused && /^(pausad|parad)/.test(fold(column))) column = '';
-  const since = c.paused && c.pausedAt ? relativeTime(c.pausedAt) : '';
+  const since = c.paused && c.pausedAt ? `pausado ${relativeTime(c.pausedAt)}${ORIGEM_PAUSA[c.origem] ? ` ${ORIGEM_PAUSA[c.origem]}` : ''}` : '';
   return [since, column, c.subtask].filter(Boolean).join(' · ');
 }
 
@@ -390,9 +439,10 @@ function cardLists(s) {
   if (paused.length) {
     html += `<section aria-label="Pausados"><h2 class="section-title">Pausados · ${paused.length}</h2><div class="list">
       ${paused.map((c) => `<div class="row" data-ref="${esc(c.ref)}">
-          <button type="button" class="row-open" data-act="open" data-ref="${esc(c.ref)}" title="Abrir no Kanboard para retomar o apontamento">
+          <button type="button" class="row-open" data-act="open" data-ref="${esc(c.ref)}" title="Abrir no Kanboard">
             <span class="row-title">${cardTitle(c)}</span><span class="row-meta">${esc(cardWhere(c)) || 'Pausado'}</span>
           </button>
+          ${busy === `resume:${c.ref}` ? '<span class="spinner" aria-label="Retomando"></span>' : `<button type="button" class="btn btn-secondary btn-sm btn-retomar" data-act="resumeCard" data-ref="${esc(c.ref)}" title="Voltar a contar tempo neste card">${PLAY}Retomar</button>`}
           <button type="button" class="icon-btn" data-act="dismiss" data-ref="${esc(c.ref)}" title="Tirar da lista. O card não muda no Kanboard." aria-label="Tirar #${esc(c.taskId)} da lista">${sm(icons.close)}</button>
         </div>`).join('')}</div></section>`;
   }
@@ -466,8 +516,11 @@ async function onAgoraClick(e) {
     case 'pauseCard': return openPauseSheet({ ref });
     case 'pauseDay': return openPauseSheet({});
     case 'end': return askEndDay();
-    case 'start': return runAction('start', Message.monitorWorkStart, 'Não foi possível iniciar o expediente.');
-    case 'resume': return runAction('resume', Message.monitorDayResume, 'Não foi possível retomar.');
+    case 'start': return askStart();
+    case 'resume': return askResumeDay();
+    case 'resumeCard': return askResumeCard(ref);
+    case 'overtime': return openOvertimeSheet();
+    case 'pauseNow': return runAction('pauseNow', Message.monitorPauseNow, 'Não foi possível pausar.');
     case 'retry': return checkNow();
     case 'snooze': return toggleSnooze();
     case 'account': case 'connect': return openOptions('kanboard');
@@ -598,6 +651,186 @@ function askEndDay() {
     if (!res?.ok) showError(res?.error || 'Não foi possível encerrar o dia.');
     else if (res.failed > 0) showError(`${res.failed} ${res.failed === 1 ? 'card não pausou' : 'cards não pausaram'} no Kanboard.`);
     closeSheet();
+  });
+}
+
+// ── Retomar ──────────────────────────────────────────────────────────────
+
+const pausados = () => (monitorStatus?.cards || []).filter((c) => c.paused && !c.running).sort((a, b) => (b.pausedAt || 0) - (a.pausedAt || 0));
+const emAndamento = () => (monitorStatus?.cards || []).filter((c) => c.running);
+
+/**
+ * Escolha única num painel inferior: lista de opções, uma marcada, e o botão diz o que vai acontecer.
+ * options: [{ value, label, sub }]; confirmLabel(value) -> texto do botão.
+ */
+function openChoiceSheet({ title, text, options, value, confirmLabel, onConfirm }) {
+  let chosen = value;
+  const sheet = openSheet(`
+    <div class="sheet-head">
+      <div><h2 id="sheetTitle">${esc(title)}</h2>${text ? `<p>${text}</p>` : ''}</div>
+      <button type="button" class="icon-btn" data-close aria-label="Fechar">${sm(icons.close, 16)}</button>
+    </div>
+    <div class="opcoes" role="radiogroup" aria-labelledby="sheetTitle">
+      ${options.map((o) => `<button type="button" class="opcao" role="radio" data-value="${esc(o.value)}" aria-checked="${o.value === chosen}">
+        <span class="opcao-marca" aria-hidden="true"></span><span class="opcao-text"><strong>${o.label}</strong>${o.sub ? `<span>${esc(o.sub)}</span>` : ''}</span></button>`).join('')}
+    </div>
+    <p class="sheet-error" role="alert" hidden></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
+      <button type="button" class="btn btn-primary" id="sheetOk"></button>
+    </div>`);
+  const ok = $('sheetOk');
+  const sync = () => {
+    sheet.querySelectorAll('.opcao').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.value === chosen)));
+    ok.textContent = confirmLabel(chosen);
+  };
+  sheet.querySelectorAll('.opcao').forEach((b) => b.addEventListener('click', () => { chosen = b.dataset.value; sync(); }));
+  sheet.querySelector('.opcoes').addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const all = [...sheet.querySelectorAll('.opcao')];
+    const i = all.findIndex((b) => b.dataset.value === chosen);
+    const next = all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length];
+    chosen = next.dataset.value; sync(); next.focus();
+  });
+  sync();
+  (sheet.querySelector('.opcao[aria-checked="true"]') || ok).focus();
+  ok.addEventListener('click', async () => {
+    sheet.classList.add('saving');
+    ok.disabled = true;
+    ok.innerHTML = '<span class="spinner" aria-hidden="true"></span>Aguarde…';
+    const res = await onConfirm(chosen);
+    sheet.classList.remove('saving');
+    if (res && !res.ok) {
+      const errEl = sheet.querySelector('.sheet-error');
+      errEl.hidden = false;
+      errEl.textContent = res.error || 'Não foi possível concluir.';
+      ok.disabled = false;
+      sync();
+      return;
+    }
+    closeSheet();
+  });
+}
+
+const rotuloCard = (c) => `<b>#${esc(c.taskId)}</b> ${esc(c.title || '')}`;
+const curto = (c) => `#${c.taskId}`;
+
+async function enviarERenderizar(msg) {
+  const res = await send(msg);
+  if (res?.ok && res.status) monitorStatus = res.status;
+  return res;
+}
+
+/** Retomar um card: com outro contando, pergunta se pausa o outro; fora do expediente, avisa que ele começa. */
+function askResumeCard(ref) {
+  const card = (monitorStatus?.cards || []).find((c) => c.ref === ref);
+  if (!card) return;
+  const outros = emAndamento().filter((c) => c.ref !== ref);
+  const state = monitorStatus?.state;
+  const fora = state === 'off' || state === 'ended';
+  if (outros.length) {
+    const quem = outros.length === 1 ? `o ${curto(outros[0])}` : `os ${outros.length} cards em andamento`;
+    openChoiceSheet({
+      title: `Retomar o ${curto(card)}`,
+      text: `${outros.length === 1 ? `O ${rotuloCard(outros[0])} está` : `${outros.length} cards estão`} contando tempo agora.`,
+      options: [
+        { value: 'trocar', label: `Pausar ${quem} e retomar o ${curto(card)}`, sub: 'Só um card contando tempo' },
+        { value: 'ambos', label: 'Manter os dois contando', sub: 'Os dois apontamentos seguem abertos' },
+      ],
+      value: 'trocar',
+      confirmLabel: (v) => (v === 'trocar' ? `Pausar e retomar o ${curto(card)}` : `Retomar o ${curto(card)}`),
+      onConfirm: (v) => resumeCard(ref, v === 'trocar'),
+    });
+    return;
+  }
+  if (fora) {
+    openChoiceSheet({
+      title: `Retomar o ${curto(card)}`,
+      text: `Fora do horário, retomar o card inicia o expediente agora, com o ${rotuloCard(card)} como origem.`,
+      options: [{ value: 'sim', label: 'Iniciar o expediente e retomar', sub: 'A pausa automática volta no fim do próximo período' }],
+      value: 'sim',
+      confirmLabel: () => 'Iniciar expediente e retomar',
+      onConfirm: () => resumeCard(ref, false),
+    });
+    return;
+  }
+  resumeCard(ref, false).then((res) => { if (res && !res.ok) showError(res.error); });
+}
+
+async function resumeCard(ref, pausarOutros) {
+  busy = `resume:${ref}`;
+  renderAgora();
+  const res = await enviarERenderizar({ action: Message.monitorResume, ref, pausarOutros });
+  busy = '';
+  renderAgora();
+  return res?.ok ? res : { ok: false, error: res?.error || 'Não foi possível retomar.' };
+}
+
+/** Voltar ao trabalho com no máximo um card: a pessoa escolhe qual (ou nenhum). */
+function askWithCard({ candidatos, title, text, semCardLabel, comCardLabel, action, busyId }) {
+  if (!candidatos.length) return runAction(busyId, action, 'Não foi possível retomar.');
+  openChoiceSheet({
+    title,
+    text,
+    options: [
+      ...candidatos.slice(0, 5).map((c) => ({ value: c.ref, label: rotuloCard(c), sub: cardWhere(c) })),
+      { value: '', label: 'Nenhum card agora', sub: 'Os cards continuam pausados' },
+    ],
+    value: candidatos[0].ref,
+    confirmLabel: (v) => (v ? `${comCardLabel} com o #${String(v).split('/')[1]}` : semCardLabel),
+    onConfirm: async (v) => {
+      const res = await enviarERenderizar({ action, ref: v || '' });
+      renderAgora();
+      return res?.ok ? res : { ok: false, error: res?.error || 'Não foi possível retomar.' };
+    },
+  });
+  return undefined;
+}
+
+function askResumeDay() {
+  const since = monitorStatus?.dayPause?.since || 0;
+  const candidatos = pausados().filter((c) => c.origem === 'pausa-dia' && (c.pausedAt || 0) >= since - 60000);
+  return askWithCard({
+    candidatos, busyId: 'resume', action: Message.monitorDayResume,
+    title: 'Retomar expediente',
+    text: candidatos.length === 1 ? 'Este card foi pausado junto com o expediente.' : `${candidatos.length} cards foram pausados junto com o expediente. Só o escolhido volta a contar tempo.`,
+    comCardLabel: 'Retomar', semCardLabel: 'Retomar sem card',
+  });
+}
+
+function askStart() {
+  const ended = monitorStatus?.state === 'ended';
+  const since = monitorStatus?.override?.since || 0;
+  const candidatos = ended ? pausados().filter((c) => c.origem === 'fim' && (c.pausedAt || 0) >= since - 60000) : pausados();
+  return askWithCard({
+    candidatos, busyId: 'start', action: Message.monitorWorkStart,
+    title: ended ? 'Retomar expediente' : 'Iniciar expediente agora',
+    text: ended
+      ? 'Escolha o card para voltar a contar tempo. Os outros continuam pausados.'
+      : 'Fora do horário, o expediente vale até o fim do próximo período. Escolha um card para já voltar a contar tempo.',
+    comCardLabel: ended ? 'Retomar' : 'Iniciar', semCardLabel: ended ? 'Retomar sem card' : 'Iniciar sem card',
+  });
+}
+
+/** Hora extra: quanto tempo a mais, sem pausa automática até lá. */
+function openOvertimeSheet() {
+  const ov = monitorStatus?.override;
+  const estendendo = ov?.mode === 'on' && ov.horaExtra;
+  const label = { 30: '30 minutos', 60: '1 hora', 120: '2 horas', 0: 'Até encerrar o dia' };
+  openChoiceSheet({
+    title: estendendo ? 'Estender a hora extra' : 'Fazer hora extra',
+    text: estendendo
+      ? `A hora extra vai até ${clockTime(ov.until)}. O tempo escolhido entra depois disso.`
+      : 'Os cards seguem contando e a pausa automática fica desligada até o horário escolhido. Depois dele, os mesmos 5 minutos de aviso valem de novo.',
+    options: [30, 60, 120, 0].map((m) => ({ value: String(m), label: label[m], sub: m ? `até ${clockTime((estendendo ? ov.until : Date.now()) + m * 60000)}` : 'Termina com Encerrar o dia ou à meia-noite' })),
+    value: '60',
+    confirmLabel: (v) => (v === '0' ? 'Hora extra até encerrar o dia' : `Hora extra · ${label[v]}`),
+    onConfirm: async (v) => {
+      const res = await enviarERenderizar({ action: Message.monitorOvertime, minutes: Number(v) });
+      renderAgora();
+      return res;
+    },
   });
 }
 
