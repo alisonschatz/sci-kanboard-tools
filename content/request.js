@@ -27,8 +27,8 @@
   const MAX_TITULO = 150;
   const DEFAULTS_KEY = 'kanboardRequestDefaults';
   const BACKLOGS = [
-    { id: '43', name: 'RHNet' },
-    { id: '216', name: 'SCI Web' }
+    { id: '43', name: 'RH NET Social' },
+    { id: '216', name: 'SCI WEB' }
   ];
   const DEFAULT_SISTEMA_ID = '43';
   const FAB_ID = 'skt-request-fab';
@@ -552,6 +552,11 @@
 
   const STYLES = `
     :host { all: initial; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background-color: #cdd5e1; border: 3px solid transparent; border-radius: 999px; background-clip: padding-box; }
+    ::-webkit-scrollbar-thumb:hover { background-color: #a9b4c7; }
+    @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #cdd5e1 transparent; } }
     * { box-sizing: border-box; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; }
     [hidden] { display: none !important; }
     .overlay { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center;

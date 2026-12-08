@@ -15,25 +15,25 @@
     <aside class="side">
       <div class="side-brand">
         <img src="../assets/icons/sci-logo.png" alt="">
-        <div>
-          <strong>Backlog técnico</strong>
-          <span>Manutenção</span>
-        </div>
+        <strong>Backlog técnico</strong>
+        <button type="button" class="icon-btn" id="howtoOpen" title="Como funciona" aria-label="Como funciona">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.7c0 1.7-2.4 2.3-2.4 3.8M12 17h.01"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="openSettings" title="Configurações do backlog" aria-label="Configurações do backlog" hidden>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+        </button>
       </div>
 
-      <div class="field">
-        <label for="teamFilter">Time</label>
-        <select class="input" id="teamFilter"><option value="">Todos os times</option></select>
-      </div>
+      <select class="input" id="teamFilter" aria-label="Time"><option value="">Todos os times</option></select>
 
       <button type="button" class="btn btn-primary" id="newTopic">Novo tópico</button>
 
       <span class="side-label">Backlog</span>
       <nav class="side-nav" id="statusNav" aria-label="Situação">
-        <button type="button" data-status="votacao" class="active"><span class="nav-ico" data-ico="votacao"></span>Em votação <span class="count" data-count="votacao">0</span></button>
-        <button type="button" data-status="andamento"><span class="nav-ico" data-ico="andamento"></span>Selecionados <span class="count" data-count="andamento">0</span></button>
-        <button type="button" data-status="implementado"><span class="nav-ico" data-ico="implementado"></span>Implementado <span class="count" data-count="implementado">0</span></button>
-        <button type="button" data-status="descartado"><span class="nav-ico" data-ico="descartado"></span>Descartado <span class="count" data-count="descartado">0</span></button>
+        <button type="button" data-status="votacao" class="active"><span class="nav-ico" data-ico="votacao"></span>Em votação <span class="count" data-count="votacao"></span></button>
+        <button type="button" data-status="andamento"><span class="nav-ico" data-ico="andamento"></span>Selecionados <span class="count" data-count="andamento"></span></button>
+        <button type="button" data-status="implementado"><span class="nav-ico" data-ico="implementado"></span>Implementado <span class="count" data-count="implementado"></span></button>
+        <button type="button" data-status="descartado"><span class="nav-ico" data-ico="descartado"></span>Descartado <span class="count" data-count="descartado"></span></button>
       </nav>
 
       <span class="side-label">Planejamento</span>
@@ -44,44 +44,35 @@
 
 
       <div class="side-foot">
-        <button type="button" class="btn btn-ghost" id="howtoOpen">Como funciona</button>
-        <button type="button" class="btn btn-ghost" id="openSettings" hidden>Configurações</button>
+        <span class="me" id="me"></span>
       </div>
     </aside>
 
     <main class="main">
       <header class="head">
-        <div>
-          <h1 id="pageTitle">Em votação</h1>
-          <p id="pageLead">Sugestões de melhoria técnica. Cada membro classifica pelo MoSCoW e dá notas de custo e benefício.</p>
+        <h1 id="pageTitle">Em votação</h1>
+        <p class="head-lead" id="pageLead">Sugestões de melhoria técnica. Cada membro classifica pelo MoSCoW e dá notas de custo e benefício.</p>
+        <div class="head-side">
+          <span class="result-count" id="resultCount" role="status" aria-live="polite"></span>
+          <button type="button" class="link-clear" id="clearFilters" hidden>Limpar filtros</button>
         </div>
-        <span class="me" id="me"></span>
       </header>
 
       <div class="notice" id="notice" hidden></div>
 
-      <section class="toolbar" id="toolbar">
-        <div class="toolbar-row">
-          <label class="search">
-            <span class="search-icon" id="searchIcon"></span>
-            <input type="search" class="input" id="search" placeholder="Buscar tópico" aria-label="Buscar tópico" aria-keyshortcuts="/">
-            <kbd class="search-key">/</kbd>
-          </label>
-          <div class="filter"><select class="input" id="categoryFilter" aria-label="Categoria"></select></div>
-          <div class="filter"><select class="input" id="moscowFilter" aria-label="MoSCoW"></select></div>
-          <div class="filter" id="quarterBox" hidden><select class="input" id="quarterFilter" aria-label="Trimestre"><option value="">Todos os trimestres</option></select></div>
-          <div class="toolbar-right">
-            <button type="button" class="chip pending" id="pendingToggle" aria-pressed="false" hidden>Aguardando seu voto</button>
-            <button type="button" class="chip clear" id="clearFilters" hidden>Limpar filtros</button>
-            <div class="segmented" id="sortBy" role="group" aria-label="Ordenar">
-              <button type="button" data-sort="prioridade" class="active">Prioridade</button>
-              <button type="button" data-sort="recentes">Recentes</button>
-            </div>
-            <button type="button" class="icon-btn" id="sortHelp" aria-label="Como a prioridade é calculada"
-              title="Prioridade: MoSCoW médio dos votos (Must 3, Should 2, Could 1, Won't 0) e, no empate, custo-benefício (benefício ÷ custo). Recentes: data de criação."></button>
-          </div>
-        </div>
-
+      <div class="toolbar-sentinel" id="toolbarSentinel" aria-hidden="true"></div>
+      <section class="toolbar" id="toolbar" aria-label="Filtros">
+        <label class="search">
+          <span class="search-icon" id="searchIcon"></span>
+          <input type="search" class="input" id="search" placeholder="Buscar tópico" aria-label="Buscar tópico" aria-keyshortcuts="/">
+          <kbd class="search-key">/</kbd>
+        </label>
+        <div class="moscow-chips" id="moscowChips" role="group" aria-label="MoSCoW"></div>
+        <div class="fmenu" id="catMenu"></div>
+        <div class="fmenu" id="quarterMenu"></div>
+        <button type="button" class="fchip pending" id="pendingToggle" aria-pressed="false" hidden>Aguardando seu voto</button>
+        <span class="grow"></span>
+        <div class="fmenu" id="sortMenu"></div>
       </section>
 
       <section class="list" id="list" aria-live="polite"></section>

@@ -30,6 +30,11 @@ body { background: #e7ebf1; }
 .btn:hover:not(:disabled) { background: var(--primary-hover); }
 .btn:disabled { opacity: .7; cursor: progress; }
 
+/* Dentro do backlog */
+.embed body { background: #e7ebf1; }
+.embed .toolbar-title { display: none; }
+.embed .toolbar-in { max-width: none; padding-left: 16px; padding-right: 16px; }
+
 /* Páginas */
 .pages { display: grid; justify-content: center; gap: 18px; padding: 22px 0 48px; }
 .loading, .error { padding: 60px; color: var(--text-3); }

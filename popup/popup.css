@@ -18,7 +18,7 @@ body { width: 400px; display: flex; flex-direction: column; background: var(--bg
 .check-btn.spinning svg { animation: spin .9s linear infinite; }
 
 /* Conteúdo das abas */
-.view { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px 16px; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; scrollbar-color: #cdd5e1 transparent; }
+.view { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .view[hidden] { display: none; }
 #agora { display: flex; flex-direction: column; gap: 12px; }
 .section-title { margin: 0 0 6px; padding: 0; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }

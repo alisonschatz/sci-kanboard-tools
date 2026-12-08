@@ -15,6 +15,8 @@ const data = (ts) => new Date(ts).toLocaleDateString('pt-BR');
 const CORES = { roxo: '#7c4dcc', azul: '#0284c7', laranja: '#d97706', anil: '#4f62d8', vermelho: '#dc2648', verde: '#059669', cinza: '#64748b', rosa: '#db2777', amarelo: '#a16207' };
 
 const params = new URLSearchParams(location.search);
+// Aberto dentro do backlog: sem o título da barra e com fundo transparente.
+if (params.get('embed') === '1') document.documentElement.classList.add('embed');
 const state = { d: null, time: params.get('time') || '', ano: '', tri: '', semTri: false };
 const cfg = () => ({ ...CONFIG_PADRAO, ...(state.d?.config ?? {}) });
 

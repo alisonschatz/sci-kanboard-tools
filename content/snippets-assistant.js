@@ -163,6 +163,11 @@
 
   const STYLES = `
     :host { all: initial; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background-color: #cdd5e1; border: 3px solid transparent; border-radius: 999px; background-clip: padding-box; }
+    ::-webkit-scrollbar-thumb:hover { background-color: #a9b4c7; }
+    @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #cdd5e1 transparent; } }
     * { box-sizing: border-box; }
     .overlay {
       position: fixed; inset: 0; z-index: 2147483647;

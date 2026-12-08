@@ -39,7 +39,19 @@ const state = {
   pendentes: false,
   flash: null,
   loading: true,
+  filtrosPorAba: {}, // cada coluna guarda os próprios filtros
 };
+
+const FILTROS = ['search', 'category', 'moscow', 'pendentes', 'quarter', 'sort'];
+const FILTROS_PADRAO = { search: '', category: '', moscow: '', pendentes: false, quarter: '', sort: 'prioridade' };
+
+/** Troca de coluna: guarda os filtros da atual e restaura os da próxima. */
+function trocarAba(status) {
+  state.filtrosPorAba[state.status] = Object.fromEntries(FILTROS.map((k) => [k, state[k]]));
+  Object.assign(state, FILTROS_PADRAO, state.filtrosPorAba[status] || {});
+  state.status = status;
+  $('search').value = state.search;
+}
 
 // ── Comunicação ──────────────────────────────────────────────────────────
 
@@ -115,17 +127,21 @@ function doTime(list) {
   return state.team ? list.filter((t) => t.timeId === Number(state.team)) : list;
 }
 
-function visiveis() {
+/** Tópicos da coluna com os filtros aplicados. `pular` ignora um filtro (para contar as opções dele). */
+function filtrar(pular = '') {
   const q = state.search.trim().toLowerCase();
   let list = doTime(state.data?.topicos ?? []).filter((t) => t.status === state.status);
-  if (state.quarter && state.status !== 'votacao' && state.status !== 'descartado') list = list.filter((t) => t.trimestre === state.quarter);
-  if (state.category) list = list.filter((t) => t.categoriaId === Number(state.category));
+  if (pular !== 'quarter' && state.quarter && state.status !== 'votacao' && state.status !== 'descartado') list = list.filter((t) => t.trimestre === state.quarter);
+  if (pular !== 'category' && state.category) list = list.filter((t) => t.categoriaId === Number(state.category));
   if (state.pendentes && state.status === 'votacao') list = list.filter(aguardaMeuVoto);
   if (q) list = list.filter((t) => `${t.titulo} ${t.contexto}`.toLowerCase().includes(q));
   const comNota = list.map((t) => ({ t, sc: pontuar(t.votos) }));
-  const filtrados = state.moscow === '-'
-    ? comNota.filter(({ sc }) => !sc.votos)
-    : state.moscow ? comNota.filter(({ sc }) => sc.moscow === state.moscow) : comNota;
+  if (pular === 'moscow' || !state.moscow) return comNota;
+  return state.moscow === '-' ? comNota.filter(({ sc }) => !sc.votos) : comNota.filter(({ sc }) => sc.moscow === state.moscow);
+}
+
+function visiveis() {
+  const filtrados = filtrar();
   if (state.sort === 'recentes') return filtrados.sort((a, b) => b.t.criadoEm - a.t.criadoEm);
   return filtrados.sort((a, b) => b.sc.prioridade - a.sc.prioridade || b.sc.votos - a.sc.votos || b.t.criadoEm - a.t.criadoEm);
 }
@@ -161,45 +177,35 @@ function render() {
   }
   const lista = state.view === 'lista';
   document.querySelectorAll('#statusNav button').forEach((b) => b.classList.toggle('active', lista && b.dataset.status === state.status));
-  $('capacityNav').classList.toggle('active', !lista);
-  $('toolbar').hidden = !lista;
+  $('capacityNav').classList.toggle('active', state.view === 'capacidade');
+  $('reportNav').classList.toggle('active', state.view === 'relatorio');
+  const filtrandoAgora = state.search || state.category || state.moscow || state.quarter || state.pendentes;
+  const abaVazia = !base.some((t) => t.status === state.status);
+  $('toolbar').hidden = !lista || (abaVazia && !filtrandoAgora);
+  document.querySelector('.main').classList.toggle('report-mode', state.view === 'relatorio');
   if (!lista) {
-    $('quarterBox').hidden = true;
-    $('pageTitle').textContent = 'Capacidade';
-    $('pageLead').textContent = 'Tempo de manutenção técnica por time, comparado à capacidade e ao orçamento do trimestre.';
-    renderCapacity();
+    $('resultCount').textContent = '';
+    $('clearFilters').hidden = true;
+    if (state.view === 'relatorio') {
+      $('pageTitle').textContent = 'Relatório';
+      $('pageLead').textContent = 'Tópicos selecionados em páginas A4, com votos, complexidade e uso da capacidade.';
+      renderReport();
+    } else {
+      $('pageTitle').textContent = 'Capacidade';
+      $('pageLead').textContent = 'Tempo de manutenção técnica por time, comparado à capacidade e ao orçamento do trimestre.';
+      renderCapacity();
+    }
     return;
   }
   $('pageTitle').textContent = STATUS[state.status].titulo;
   $('pageLead').textContent = STATUS[state.status].lead;
 
-  // Trimestre
-  const comTrimestre = state.status === 'andamento' || state.status === 'implementado';
-  $('quarterBox').hidden = !comTrimestre;
-  if (comTrimestre) {
-    const usados = new Set(base.filter((t) => t.status === state.status && t.trimestre).map((t) => t.trimestre));
-    const lista = [...new Set([...trimestres(), ...usados])].sort();
-    $('quarterFilter').innerHTML = '<option value="">Todos os trimestres</option>'
-      + lista.map((q) => `<option value="${q}">${nomeTrimestre(q)}</option>`).join('');
-    $('quarterFilter').value = state.quarter;
-  }
-
-  // Filtros
-  const cats = d.categorias.filter((c) => c.ativo);
-  if (state.category && !cats.some((c) => String(c.id) === state.category)) state.category = '';
-  $('categoryFilter').innerHTML = '<option value="">Todas as categorias</option>'
-    + cats.map((c) => `<option value="${c.id}" data-dot="var(--c-${c.cor})">${esc(c.nome)}</option>`).join('');
-  $('categoryFilter').value = state.category;
-  $('moscowFilter').innerHTML = '<option value="">Todo o MoSCoW</option>'
-    + ORDEM_MOSCOW.map((k) => `<option value="${k}" data-dot="var(--${k === 'C' ? 'cc' : k.toLowerCase()})">${MOSCOW[k].nome} · ${MOSCOW[k].pt.toLowerCase()}</option>`).join('')
-    + '<option value="-">Sem votos</option>';
-  $('moscowFilter').value = state.moscow;
-  document.querySelectorAll('#sortBy button').forEach((b) => b.classList.toggle('active', b.dataset.sort === state.sort));
-  const filtrando = Boolean(state.search || state.category || state.moscow || state.pendentes);
+  renderFacets();
+  const filtrando = Boolean(state.search || state.category || state.moscow || state.pendentes || state.quarter);
   $('clearFilters').hidden = !filtrando;
   const pend = doTime(d.topicos).filter(aguardaMeuVoto).length;
   $('pendingToggle').hidden = state.status !== 'votacao' || (!pend && !state.pendentes);
-  $('pendingToggle').classList.toggle('active', state.pendentes);
+  $('pendingToggle').classList.toggle('on', state.pendentes);
   $('pendingToggle').setAttribute('aria-pressed', state.pendentes);
   $('pendingToggle').textContent = pend ? `Aguardando seu voto (${pend})` : 'Aguardando seu voto';
   const badge = document.querySelector('[data-count="votacao"]');
@@ -213,11 +219,11 @@ function renderMe(d) {
   const nomes = String(d.eu.nome || '').trim().split(/\s+/);
   const iniciais = ((nomes[0]?.[0] ?? '') + (nomes.length > 1 ? nomes.at(-1)[0] : '')).toUpperCase() || '?';
   const times = d.times.filter((t) => d.eu.times.includes(t.id)).map((t) => t.nome);
-  const papel = d.eu.admin ? 'Admin do backlog' : times.length ? 'Membro' : 'Sem time';
-  const detalhe = times.length ? ` · ${times.join(', ')}` : '';
+  const papel = d.eu.admin ? 'Admin' : times.length ? 'Membro' : 'Sem time';
   $('me').innerHTML = `<span class="avatar${d.eu.admin ? ' admin' : ''}" aria-hidden="true">${esc(iniciais)}</span>
-    <span class="me-text"><strong>${esc(d.eu.nome)}</strong><span>${papel}${esc(detalhe)}</span></span>`;
-  $('me').title = `${d.eu.nome} · ${papel}${detalhe}`;
+    <span class="me-text"><strong class="me-name">${esc(nomes[0] || d.eu.nome)}</strong><span class="me-role">${d.eu.admin ? 'Admin do backlog' : papel}</span></span>`;
+  // Nome completo e times ficam na dica.
+  $('me').title = [d.eu.nome, d.eu.admin ? 'Admin do backlog' : papel, times.join(', ')].filter(Boolean).join(' · ');
 }
 
 const chip = (kind, value, label) =>
@@ -257,8 +263,85 @@ function renderNotice() {
 
 let posicao = new Map();
 
+/**
+ * Filtros visíveis, com a quantidade de tópicos de cada opção: MoSCoW, categoria e,
+ * nas colunas com trimestre, o trimestre. Um clique filtra; outro clique tira o filtro.
+ */
+function renderFacets() {
+  const d = state.data;
+
+  // MoSCoW: letra e quantidade, um clique filtra (o nome completo fica na dica)
+  const porMoscow = filtrar('moscow');
+  const conta = (k) => porMoscow.filter(({ sc }) => (k === '-' ? !sc.votos : sc.moscow === k)).length;
+  const mostrarMoscow = state.status === 'votacao' || porMoscow.some(({ sc }) => sc.votos);
+  $('moscowChips').hidden = !mostrarMoscow;
+  $('moscowChips').innerHTML = mostrarMoscow ? [...ORDEM_MOSCOW, '-'].map((k) => {
+    const n = conta(k);
+    const on = state.moscow === k;
+    const nome = k === '-' ? 'Sem votos' : `${MOSCOW[k].nome} · ${MOSCOW[k].pt.toLowerCase()}`;
+    return `<button type="button" class="mchip${k === '-' ? ' none' : ` m-${k}`}${on ? ' on' : ''}" data-facet="moscow" data-v="${k}" aria-pressed="${on}"
+      title="${esc(nome)}: ${n} ${n === 1 ? 'tópico' : 'tópicos'}" aria-label="${esc(nome)}, ${n}"${!n && !on ? ' disabled' : ''}>
+      <b>${k === '-' ? 'Sem voto' : k}</b><span>${n}</span></button>`;
+  }).join('') : '';
+
+  // Categoria: menu com as categorias que têm tópicos aqui
+  const cats = d.categorias.filter((c) => c.ativo);
+  if (state.category && !cats.some((c) => String(c.id) === state.category)) state.category = '';
+  const porCat = filtrar('category');
+  const catOpts = cats.map((c) => ({ value: String(c.id), label: c.nome, dot: `var(--c-${c.cor})`, n: porCat.filter(({ t }) => t.categoriaId === c.id).length }))
+    .filter((o) => o.n || o.value === state.category);
+  menu('catMenu', { facet: 'category', all: 'Todas as categorias', placeholder: 'Categoria', options: catOpts });
+
+  // Trimestre: só nas colunas que têm trimestre
+  if (state.status === 'andamento' || state.status === 'implementado') {
+    const porTri = filtrar('quarter');
+    const usados = [...new Set(porTri.map(({ t }) => t.trimestre).filter(Boolean))].sort();
+    if (state.quarter && !usados.includes(state.quarter)) usados.push(state.quarter);
+    menu('quarterMenu', { facet: 'quarter', all: 'Todos os trimestres', placeholder: 'Trimestre',
+      options: usados.map((q) => ({ value: q, label: nomeTrimestre(q), n: porTri.filter(({ t }) => t.trimestre === q).length })) });
+  } else {
+    state.quarter = '';
+    $('quarterMenu').innerHTML = '';
+  }
+
+  menu('sortMenu', { facet: 'sort', placeholder: 'Ordenar', prefix: 'Ordem: ', keepValue: true,
+    options: [{ value: 'prioridade', label: 'Prioridade' }, { value: 'recentes', label: 'Recentes' }] });
+}
+
+/** Botão com lista de opções (categoria, trimestre, ordem). Uma escolha por vez. */
+function menu(id, { facet, all = '', placeholder, prefix = '', options, keepValue = false }) {
+  const host = $(id);
+  if (!options.length && !state[facet]) { host.innerHTML = ''; return; }
+  const atual = options.find((o) => o.value === state[facet]);
+  const on = Boolean(atual) && !keepValue;
+  const dica = facet === 'sort' ? ' title="Prioridade: MoSCoW médio dos votos (Must 3, Should 2, Could 1, Won\'t 0) e, no empate, custo-benefício (benefício ÷ custo). Recentes: data de criação."' : '';
+  host.innerHTML = `<button type="button" class="fmenu-btn${on ? ' on' : ''}" aria-haspopup="listbox" aria-expanded="false"${dica}>
+      ${atual?.dot ? `<i class="fdot" style="background:${atual.dot}"></i>` : ''}<span>${esc(atual ? prefix + atual.label : placeholder)}</span>
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="fmenu-list" role="listbox" hidden>
+      ${all ? `<button type="button" role="option" class="fmenu-opt" data-facet="${facet}" data-v="" aria-selected="${!state[facet]}"><span>${esc(all)}</span></button>` : ''}
+      ${options.map((o) => `<button type="button" role="option" class="fmenu-opt" data-facet="${facet}" data-v="${esc(o.value)}" aria-selected="${o.value === state[facet]}">
+        ${o.dot ? `<i class="fdot" style="background:${o.dot}"></i>` : ''}<span>${esc(o.label)}</span>${o.n !== undefined ? `<span class="fn">${o.n}</span>` : ''}</button>`).join('')}
+    </div>`;
+}
+
+/** "8 tópicos" ou, com filtro, "3 de 8 tópicos". */
+function renderCount(itens) {
+  const total = doTime(state.data?.topicos ?? []).filter((t) => t.status === state.status).length;
+  const n = itens.length;
+  const palavra = (x) => (x === 1 ? 'tópico' : 'tópicos');
+  const filtrando = Boolean(state.search || state.category || state.moscow || state.pendentes || state.quarter);
+  $('resultCount').innerHTML = filtrando ? `<strong>${n}</strong> de ${total} ${palavra(total)}` : total ? `<strong>${total}</strong> ${palavra(total)}` : '';
+}
+
+/** Com a barra presa no topo, uma troca de filtro volta ao começo da lista. */
+function topoDaLista() {
+  if ($('toolbar').classList.contains('stuck')) $('toolbarSentinel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
 function renderList() {
   const itens = visiveis();
+  renderCount(itens);
   // Posição na prioridade entre todos os tópicos em votação do time (não só os filtrados).
   if (state.status === 'votacao') {
     const todos = doTime(state.data.topicos).filter((t) => t.status === 'votacao')
@@ -267,19 +350,27 @@ function renderList() {
     posicao = new Map(todos.map(({ t }, i) => [t.id, i + 1]));
   }
   if (!itens.length) {
-    const vazio = state.search || state.category || state.moscow || state.quarter || state.pendentes;
-    if (!vazio && state.status === 'votacao' && !state.data.topicos.length) {
-      $('list').innerHTML = `<div class="empty"><strong>Nenhuma sugestão ainda</strong>A primeira melhoria técnica pode ser sua.${
-        timesParaCriar().length ? '<br><button type="button" class="btn btn-primary btn-sm" data-new>Novo tópico</button>' : ''}</div>`;
-      return;
-    }
+    const filtrando = state.search || state.category || state.moscow || state.quarter || state.pendentes;
+    const podeCriar = timesParaCriar().length > 0;
+    const vazio = (titulo, texto, acao = '') => { $('list').innerHTML = `<div class="empty"><strong>${titulo}</strong><p>${texto}</p>${acao}</div>`; };
     if (state.pendentes && !state.search && !state.category && !state.moscow) {
-      $('list').innerHTML = '<div class="empty"><strong>Nenhum tópico aguardando seu voto</strong>Todos os tópicos do seu time já têm o seu voto.</div>';
+      vazio('Nenhum tópico aguardando seu voto', 'Todos os tópicos do seu time já têm o seu voto.');
       return;
     }
-    $('list').innerHTML = `<div class="empty"><strong>${vazio ? 'Nenhum tópico com esses filtros' : 'Nenhum tópico aqui'}</strong>${
-      !vazio && state.status === 'votacao' && timesParaCriar().length
-        ? '<button type="button" class="btn btn-primary btn-sm" data-new>Novo tópico</button>' : ''}</div>`;
+    if (filtrando) {
+      vazio('Nenhum tópico com esses filtros', 'A busca e os filtros ativos não encontraram tópicos nesta aba.',
+        '<button type="button" class="btn btn-secondary btn-sm" data-clear-filters>Limpar filtros</button>');
+      return;
+    }
+    const VAZIO = {
+      votacao: ['Nenhuma sugestão em votação', 'As melhorias técnicas sugeridas pelo time aparecem aqui para receber votos.'],
+      andamento: ['Nenhum tópico selecionado', 'Os tópicos escolhidos na votação aparecem aqui, separados por trimestre.'],
+      implementado: ['Nenhuma melhoria entregue ainda', 'Os tópicos selecionados aparecem aqui quando são marcados como implementados.'],
+      descartado: ['Nenhum tópico descartado', 'Os tópicos descartados ficam aqui e podem ser reabertos a qualquer momento.'],
+    };
+    const [titulo, texto] = VAZIO[state.status] || ['Nenhum tópico aqui', ''];
+    vazio(titulo, texto, state.status === 'votacao' && podeCriar
+      ? '<button type="button" class="btn btn-primary btn-sm" data-new>Novo tópico</button>' : '');
     return;
   }
   const agrupar = (state.status === 'andamento' || state.status === 'implementado') && !state.quarter && state.sort === 'prioridade';
@@ -565,7 +656,7 @@ function topicForm(t = null) {
           return;
         }
         closeDrawer();
-        if (!t) state.status = 'votacao';
+        if (!t && state.status !== 'votacao') trocarAba('votacao');
         state.flash = t?.id ?? resposta?.id ?? null;
         await aplicar(resposta);
         state.flash = null;
@@ -877,7 +968,7 @@ function quarterForm(t, { selecionar = false } = {}) {
         const ok = await action(() => api('PUT', `/v1/backlog/topicos/${t.id}`, body), msg, null, t.id);
         if (!ok) return;
         closeDrawer();
-        if (selecionar) { state.status = 'andamento'; render(); }
+        if (selecionar) { state.view = 'lista'; trocarAba('andamento'); render(); }
       }));
     },
   });
@@ -1135,29 +1226,20 @@ function renderCapacity() {
     if (u.orcamento && u.base && u.orcamento.max > u.base) avisos.push(`O orçamento ${esc(u.orcamento.sigla)} é maior que a capacidade ${periodo}.`);
     else if (orcPctMax >= 50) avisos.push(`O orçamento ${esc(u.orcamento.sigla)} ocupa até ${pct(orcPctMax)} da capacidade ${periodo}.`);
     if (u.semEstimativa) avisos.push(`${u.semEstimativa} ${u.semEstimativa === 1 ? 'tópico sem estimativa fica' : 'tópicos sem estimativa ficam'} fora da soma.`);
+    const fato = (rotulo, valor, sub) => `<div class="cap-fact"><span class="cap-label">${rotulo}</span><strong>${valor}</strong>${sub ? `<span class="cap-sub">${sub}</span>` : ''}</div>`;
     return `<section class="cap-card">
-      <header class="cap-head"><h2><span class="dot" style="${corVars(time.cor)}"></span>${esc(time.nome)}</h2></header>
-      <div class="cap-stats">
-        <div class="cap-stat">
-          <span class="cap-label">Planejado</span>
-          <strong>${decimal(u.media)} sem</strong>
-          <span>${nTopicos ? `${nTopicos} ${nTopicos === 1 ? 'tópico estimado' : 'tópicos estimados'}` : 'Nenhum tópico estimado'}${u.base ? ` · ${p(u.media)} da capacidade` : ''}</span>
-        </div>
-        <div class="cap-stat">
-          <span class="cap-label">Orçamento de manutenção</span>
-          ${u.orcamento
-            ? `<strong><span class="cx-chip" style="background:${corDe(u.orcamento.sigla, cfg())}">${esc(u.orcamento.sigla)}</span> ${n1(u.orcamento.min)} a ${n1(u.orcamento.max)} sem</strong>
-               <span>${u.base ? `${pct(orcPctMin)} a ${pct(orcPctMax)} da capacidade` : 'capacidade não configurada'}${trimestral ? '' : ' · 4 trimestres'}</span>`
-            : '<strong class="muted">Não definido</strong><span>Configure nas configurações do time</span>'}
-        </div>
-        <div class="cap-stat">
-          <span class="cap-label">Capacidade ${periodo}</span>
-          <strong>${semDevs ? '–' : `${n1(u.base)} sem`}</strong>
-          <span>${semDevs ? 'Devs não configurados' : `${time.devs} ${time.devs === 1 ? 'dev' : 'devs'} × ${n1(cfg().semanasPorDev)} sem${trimestral ? ' ÷ 4' : ''}`}</span>
-        </div>
+      <header class="cap-head">
+        <h2><span class="dot" style="${corVars(time.cor)}"></span>${esc(time.nome)}</h2>
+        ${u.orcamento ? `<div class="meter-row"><div class="meter${passou ? ' over' : ''}" role="img" aria-label="${decimal(u.media)} de ${decimal(u.orcamento.max)} semanas do orçamento"><span style="width:${barra}%"></span></div>
+          <span class="meter-text${passou ? ' over' : ''}">${decimal(u.media)} de ${n1(u.orcamento.max)} sem${u.orcamento.max ? ` · ${pctOrc(u.media)}` : ''}</span></div>` : ''}
+      </header>
+      <div class="cap-facts">
+        ${fato('Planejado', `${decimal(u.media)} sem`, `${nTopicos ? `${nTopicos} ${nTopicos === 1 ? 'tópico' : 'tópicos'}` : 'nenhum tópico'}${u.base ? ` · ${p(u.media)} da capacidade` : ''}`)}
+        ${u.orcamento
+          ? fato('Orçamento', `<span class="cx-chip" style="background:${corDe(u.orcamento.sigla, cfg())}">${esc(u.orcamento.sigla)}</span> ${n1(u.orcamento.min)} a ${n1(u.orcamento.max)} sem`, u.base ? `${pct(orcPctMin)} a ${pct(orcPctMax)} da capacidade${trimestral ? '' : ' · 4 trimestres'}` : 'capacidade não configurada')
+          : fato('Orçamento', '<span class="muted">Não definido</span>', 'nas configurações do time')}
+        ${fato(`Capacidade ${periodo}`, semDevs ? '–' : `${n1(u.base)} sem`, semDevs ? 'devs não configurados' : `${time.devs} ${time.devs === 1 ? 'dev' : 'devs'} × ${n1(cfg().semanasPorDev)} sem${trimestral ? ' ÷ 4' : ''}`)}
       </div>
-      ${u.orcamento ? `<div class="meter-row"><div class="meter${passou ? ' over' : ''}" role="img" aria-label="${decimal(u.media)} de ${decimal(u.orcamento.max)} semanas do orçamento"><span style="width:${barra}%"></span></div>
-        <span class="meter-text">${decimal(u.media)} de ${n1(u.orcamento.max)} semanas do orçamento${u.orcamento.max ? ` · ${pctOrc(u.media)}` : ''}</span></div>` : ''}
       ${avisos.length ? `<ul class="cap-alerts">${avisos.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
       ${u.itens.length ? `<table class="cap-table">
         <thead><tr><th>Tópico</th><th>Complexidade</th><th>Semanas (média)</th><th>% da capacidade</th><th>% média</th></tr></thead>
@@ -1168,15 +1250,25 @@ function renderCapacity() {
   }).join('');
 
   $('list').innerHTML = `
-    <div class="cap-bar">
-      <div class="field"><label for="periodFilter">Período</label><select class="input" id="periodFilter">${opts}</select></div>
+    <div class="toolbar cap-toolbar">
+      <label class="cap-period" for="periodFilter"><span>Período</span><select class="input" id="periodFilter">${opts}</select></label>
+      <span class="grow"></span>
       ${eu().admin ? '<button type="button" class="btn btn-secondary btn-sm" data-settings>Configurar capacidade</button>' : ''}
     </div>
     ${blocos || '<div class="empty"><strong>Nenhum time ativo</strong></div>'}
-    <section class="cap-card"><h2 class="cap-legend-title">Escala de complexidade</h2>
-      <p class="help">Com semanas estimadas, a classe sai pela média; quando a média cai entre duas faixas, fica na maior, marcada com *. Só com a complexidade, conta a faixa inteira.</p>
-      ${legendTable()}</section>`;
+    <section class="cap-card cap-scale"><h2 class="cap-legend-title">Escala de complexidade</h2>
+      <div class="scale-chips">${[...cfg().complexidades].sort((x, y) => x.max - y.max).map((c) => `<span class="scale-chip"><span class="cx-chip" style="background:${corDe(c.sigla, cfg())}">${esc(c.sigla)}</span>${faixaTexto(c).toLowerCase()} sem <span class="muted">±${c.erro}%</span></span>`).join('')}</div>
+      <p class="help">Com semanas estimadas, a classe sai pela média; entre duas faixas, fica na maior (marcada com *). Só com a complexidade, conta a faixa inteira.</p></section>`;
   $('periodFilter').addEventListener('change', (e) => { state.periodo = e.target.value; renderCapacity(); });
+}
+
+// ── Relatório (dentro da página) ─────────────────────────────────────────
+
+function renderReport() {
+  const q = new URLSearchParams({ embed: '1', time: state.team || '', periodo: state.periodo || '' }).toString();
+  const atual = $('list').querySelector('iframe.report-frame');
+  if (atual && atual.dataset.q === q) return; // não recarrega a cada atualização da lista
+  $('list').innerHTML = `<iframe class="report-frame" title="Relatório dos tópicos selecionados" data-q="${q}" src="relatorio.html?${q}"></iframe>`;
 }
 
 // ── Configurações (admin) ────────────────────────────────────────────────
@@ -1382,16 +1474,53 @@ function bind() {
   $('newTopic').addEventListener('click', () => topicForm());
   $('openSettings').addEventListener('click', settingsForm);
   $('teamFilter').addEventListener('change', (e) => { state.team = e.target.value; render(); });
-  $('quarterFilter').addEventListener('change', (e) => { state.quarter = e.target.value; renderList(); });
-  $('search').addEventListener('input', (e) => { state.search = e.target.value; renderList(); });
-  $('pendingToggle').addEventListener('click', () => { state.pendentes = !state.pendentes; render(); });
+  // Filtros: chips do MoSCoW e listas (categoria, trimestre, ordem)
+  $('toolbar').addEventListener('click', (e) => {
+    const btn = e.target.closest('.fmenu-btn');
+    if (btn) {
+      const list = btn.nextElementSibling;
+      const abrir = list.hidden;
+      document.querySelectorAll('.fmenu-list').forEach((l) => { l.hidden = true; l.previousElementSibling.setAttribute('aria-expanded', 'false'); });
+      list.hidden = !abrir;
+      btn.setAttribute('aria-expanded', String(abrir));
+      if (abrir) list.querySelector('[aria-selected="true"]')?.focus();
+      return;
+    }
+    const opt = e.target.closest('[data-facet]');
+    if (!opt || opt.disabled) return;
+    const { facet, v } = opt.dataset;
+    state[facet] = facet === 'sort' ? v : (state[facet] === v && opt.classList.contains('mchip') ? '' : v);
+    render();
+    topoDaLista();
+  });
+  $('toolbar').addEventListener('keydown', (e) => {
+    const list = e.target.closest('.fmenu')?.querySelector('.fmenu-list:not([hidden])');
+    if (!list) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); list.hidden = true; list.previousElementSibling.focus(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const opts = [...list.querySelectorAll('.fmenu-opt')];
+      const i = opts.indexOf(document.activeElement);
+      opts[(i + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length]?.focus();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.fmenu')) document.querySelectorAll('.fmenu-list').forEach((l) => { l.hidden = true; l.previousElementSibling?.setAttribute('aria-expanded', 'false'); });
+  });
+  $('search').addEventListener('input', (e) => { state.search = e.target.value; render(); });
+  $('pendingToggle').addEventListener('click', () => { state.pendentes = !state.pendentes; render(); topoDaLista(); });
+  $('list').addEventListener('click', (e) => { if (e.target.closest('[data-clear-filters]')) $('clearFilters').click(); });
   $('clearFilters').addEventListener('click', () => {
-    Object.assign(state, { search: '', category: '', moscow: '', pendentes: false });
+    Object.assign(state, { search: '', category: '', moscow: '', pendentes: false, quarter: '' });
     $('search').value = '';
     render();
+    topoDaLista();
   });
+  // Sombra na barra de filtros quando ela gruda no topo.
+  new IntersectionObserver(([entry]) => {
+    $('toolbar').classList.toggle('stuck', !entry.isIntersecting && entry.boundingClientRect.top < 0);
+  }).observe($('toolbarSentinel'));
   $('howtoOpen').addEventListener('click', howItWorks);
-  $('sortHelp').innerHTML = icons.help;
   document.addEventListener('keydown', (e) => {
     if (e.key === '/' && !drawerOpen() && !e.target.matches('input, textarea, select') && !$('toolbar').hidden) {
       e.preventDefault();
@@ -1400,27 +1529,15 @@ function bind() {
   });
 
   $('capacityNav').addEventListener('click', () => { state.view = 'capacidade'; render(); });
-  $('reportNav').addEventListener('click', () => {
-    const q = new URLSearchParams({ time: state.team || '', periodo: state.view === 'capacidade' ? state.periodo : '' });
-    chrome.tabs.create({ url: chrome.runtime.getURL(`backlog/relatorio.html?${q}`) });
-  });
+  $('reportNav').addEventListener('click', () => { state.view = 'relatorio'; render(); scrollTo({ top: 0 }); });
   $('statusNav').addEventListener('click', (e) => {
     const b = e.target.closest('[data-status]');
     if (!b) return;
     state.view = 'lista';
-    state.status = b.dataset.status;
-    state.quarter = '';
+    if (b.dataset.status !== state.status) trocarAba(b.dataset.status);
     render();
+    scrollTo({ top: 0 });
   });
-  $('sortBy').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-sort]');
-    if (!b) return;
-    state.sort = b.dataset.sort;
-    render();
-  });
-  $('categoryFilter').addEventListener('change', (e) => { state.category = e.target.value; render(); });
-  $('moscowFilter').addEventListener('change', (e) => { state.moscow = e.target.value; render(); });
-
   $('list').addEventListener('click', (e) => {
     if (e.target.closest('button, a, input, select, .menu, .more')) return;
     const card = e.target.closest('.topic');
