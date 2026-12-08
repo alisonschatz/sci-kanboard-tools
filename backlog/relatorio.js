@@ -103,7 +103,7 @@ function blocoCabecalho(lista) {
   const implementados = lista.filter(({ t }) => t.status === 'implementado').length;
   return bloco('head', `<header class="head">
       <img src="../assets/icons/sci-logo.png" alt="">
-      <div class="head-title"><h1>Tópicos selecionados</h1><p>Backlog técnico · ${esc(nomeTime())} · ${periodoNome()}</p></div>
+      <div class="head-title"><h1>Plano de melhorias técnicas</h1><p>Backlog técnico · ${esc(nomeTime())} · ${periodoNome()}</p></div>
       <div class="head-stamp">${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}<br>${esc(state.d.eu.nome)}</div>
     </header>
     <div class="facts">
@@ -299,12 +299,12 @@ function render() {
       <div class="page-body">${p.join('')}</div>
       <footer class="page-foot"><span>SCI Kanboard Tools · Backlog técnico · ${esc(nomeTime())} · ${periodoNome()}</span><span>Página ${k + 1} de ${total}</span></footer>
     </section>`).join('');
-  document.title = `Tópicos selecionados · ${periodoNome()}`;
+  document.title = `Plano de melhorias técnicas · ${periodoNome()}`;
 }
 
 // ── PDF ──────────────────────────────────────────────────────────────────
 
-const nomeArquivo = () => `Backlog técnico - Selecionados - ${nomeTime()} - ${periodoNome()}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
+const nomeArquivo = () => `Backlog técnico - ${nomeTime()} - ${periodoNome()}.pdf`.replace(/[\\/:*?"<>|]/g, '-');
 
 async function baixarPdf() {
   const btn = $('pdf');
@@ -315,7 +315,7 @@ async function baixarPdf() {
     await document.fonts.ready;
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
-    pdf.setProperties({ title: `Tópicos selecionados · ${nomeTime()} · ${periodoNome()}`, subject: 'Backlog técnico', creator: 'SCI Kanboard Tools' });
+    pdf.setProperties({ title: `Plano de melhorias técnicas · ${nomeTime()} · ${periodoNome()}`, subject: 'Backlog técnico', creator: 'SCI Kanboard Tools' });
     const paginas = [...document.querySelectorAll('.page')];
     for (const [k, pagina] of paginas.entries()) {
       const canvas = await window.html2canvas(pagina, { scale: 2.5, backgroundColor: '#ffffff', logging: false });

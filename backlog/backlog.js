@@ -188,7 +188,7 @@ function render() {
     $('clearFilters').hidden = true;
     if (state.view === 'relatorio') {
       $('pageTitle').textContent = 'Relatório';
-      $('pageLead').textContent = 'Tópicos selecionados em páginas A4, com votos, complexidade e uso da capacidade.';
+      $('pageLead').textContent = 'Plano de melhorias técnicas em A4, com votos, complexidade e uso da capacidade.';
       renderReport();
     } else {
       $('pageTitle').textContent = 'Capacidade';
@@ -731,7 +731,7 @@ function detailsForm(t) {
               <span>Custo-benefício <strong class="ratio ${razaoClasse(sc.razao)}">${decimal(sc.razao)}</strong></span></div></div>
           <table class="cap-table votes"><thead><tr><th>Pessoa</th><th>MoSCoW</th><th>Benefício</th><th>Custo</th></tr></thead>
             <tbody>${votos.map((v) => `<tr><td>${esc(v.nome)}${v.id === eu().id ? ' <span class="muted">(você)</span>' : ''}</td>
-              <td><span class="dist"><span class="${v.moscow}">${MOSCOW[v.moscow].nome}</span></span> <span class="muted">${MOSCOW[v.moscow].pt.toLowerCase()}</span></td><td>${v.beneficio}</td><td>${v.custo}</td></tr>`).join('')}</tbody></table>`
+              <td><span class="dist"><span class="${v.moscow}" title="${moscowTexto(v.moscow)}">${MOSCOW[v.moscow].nome}</span></span></td><td>${v.beneficio}</td><td>${v.custo}</td></tr>`).join('')}</tbody></table>`
           : '<p class="muted">Ninguém votou ainda.</p>'}
         ${faltam.length ? `<p class="help">Ainda não votaram: ${faltam.map((m) => esc(m.nome)).join(', ')}.</p>` : ''}
       </section>
@@ -1268,7 +1268,7 @@ function renderReport() {
   const q = new URLSearchParams({ embed: '1', time: state.team || '', periodo: state.periodo || '' }).toString();
   const atual = $('list').querySelector('iframe.report-frame');
   if (atual && atual.dataset.q === q) return; // não recarrega a cada atualização da lista
-  $('list').innerHTML = `<iframe class="report-frame" title="Relatório dos tópicos selecionados" data-q="${q}" src="relatorio.html?${q}"></iframe>`;
+  $('list').innerHTML = `<iframe class="report-frame" aria-label="Plano de melhorias técnicas" data-q="${q}" src="relatorio.html?${q}"></iframe>`;
 }
 
 // ── Configurações (admin) ────────────────────────────────────────────────
