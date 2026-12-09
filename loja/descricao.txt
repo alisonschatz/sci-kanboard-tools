@@ -1,48 +1,66 @@
 RESUMO (até 132 caracteres)
-Modelos de texto, cronômetro, Solicitação SCI e backlog técnico no Kanboard da equipe SCI.
+Controle de horas, abertura de RF e RNF, modelos de texto, Solicitação SCI e backlog técnico no Kanboard da SCI.
 
 DESCRIÇÃO
-SCI Kanboard Tools padroniza o dia a dia no Kanboard da SCI: textos de card prontos e com a mesma estrutura, cronômetros acompanhados e Solicitação SCI criada sem sair do quadro.
+Ferramentas para o dia a dia no Kanboard da SCI.
 
-MODELOS INTERATIVOS
-Cada pessoa cria os seus modelos. Um atalho como :retorno, digitado em qualquer campo de texto, insere o texto ou abre um formulário guiado. Só o que muda de card para card é preenchido; seções, formatação e assinatura entram automaticamente.
-• Campos obrigatórios, escolhas como Produção ou Homologação, lista de acessos e passos numerados, conferidos antes de inserir.
-• Menu do botão direito com todos os modelos, para inserir sem digitar o atalho.
+CONTROLE DE HORAS
+• Cards apontando, pausados e reprovados no teste, das sprints acompanhadas.
+• Aviso de card em andamento sem cronômetro e de card pausado contando tempo.
+• Pausa automática no intervalo e no fim do expediente, com o horário de cada pessoa.
+• Pausa com motivo, registrada no comentário do card.
+• Iniciar o expediente antes da hora, fazer hora extra ou encerrar o dia em um clique.
+• Pausa no fim do expediente mesmo com o navegador fechado.
+
+RF E RNF
+• Requisito funcional (RF) ou não funcional (RNF), no modal de requisito em tela cheia.
+• Próximo número da sequência no título: RF03, RNF01.
+• Seções da análise com um clique: contexto, onde, acessos, atual × esperado, o que fazer, regras de negócio, passo a passo, critérios de aceite, evidências e observações.
+• Assinatura do perfil ao salvar, opcional.
+• Designação, estimativas e análise de sistema recolhidas em Mais opções.
+
+MODELOS DE TEXTO
+• Cada pessoa cria os seus modelos, com nome e atalho, como :retorno.
+• O atalho insere o texto em qualquer campo ou abre um formulário com os campos marcados.
+• Campos obrigatórios, escolhas, lista de acessos e passos numerados.
 • Assinatura do perfil com atalho próprio (:ass) e opcional em cada modelo.
+• Menu do botão direito com todos os modelos.
 • Modelos iguais em todos os navegadores da pessoa.
 
-ACOMPANHAMENTO DE CRONÔMETRO
-• Cards em andamento e pausados das sprints acompanhadas, direto no menu da extensão.
-• Aviso quando um card está em andamento sem cronômetro rodando ou quando um card pausado continua contando tempo.
-• Pausa automática no intervalo e no fim do expediente, com o horário de cada pessoa.
-• Pausa manual com motivo (almoço, reunião, intervalo), registrado no comentário do card.
-• Iniciar o expediente antes da hora ou encerrar o dia mais cedo, em um clique.
-• Pausa no fim do expediente mesmo com o navegador fechado, pelo serviço da equipe.
-
 SOLICITAÇÃO SCI
-Formulário no próprio Kanboard que registra a solicitação na Intranet, com tipo, classificação, criticidade e status. Cliente, solicitante e e-mail ficam salvos para as próximas.
+• Formulário no Kanboard que registra a solicitação na Intranet.
+• Tipo, classificação, criticidade e status.
+• Cliente, solicitante e e-mail salvos para as próximas.
+
+ERROS SQL
+• Resumo do painel de erros SQL por projeto: ocorrências de hoje e dos últimos 14 dias.
+• Erros com mais ocorrências no dia, pendentes ou com card.
+• Aviso quando um erro resolvido volta, com o card que o resolveu.
 
 BACKLOG TÉCNICO
-Sugestões de melhoria técnica do time, cada uma classificada por todos pelo MoSCoW (Must, Should, Could, Won't) com notas de custo e benefício. O tech lead escolhe o trimestre e cria o card no Kanboard direto do tópico.
+• Melhorias sugeridas pelo time, votadas pelo MoSCoW (Must, Should, Could, Won't).
+• Notas de custo e benefício, estimativa em semanas e complexidade.
+• Trimestre, capacidade do time e card no Kanboard direto do tópico.
+• Relatório do plano em A4.
 
 PARA QUEM É
-Ferramenta interna da equipe SCI. O acompanhamento e a Solicitação SCI dependem do acesso ao Kanboard e à Intranet da empresa.
+Ferramenta interna da equipe SCI. Depende do acesso ao Kanboard, à Intranet e ao painel de erros SQL da empresa.
 
 PRIVACIDADE
-Nenhum dado é vendido nem enviado a terceiros. A conta do Kanboard funciona como login: configurações, perfil e modelos pessoais ficam no serviço da própria equipe e voltam em qualquer navegador. O token do Kanboard é guardado criptografado. A senha da Intranet fica só no navegador, criptografada. Os dados do serviço podem ser apagados nas configurações a qualquer momento.
+Nenhum dado é vendido nem enviado a terceiros. A conta do Kanboard funciona como login: configurações, perfil e modelos ficam no serviço da própria equipe e voltam em qualquer navegador. O token do Kanboard é guardado criptografado. As senhas da Intranet e do painel ficam só no navegador, criptografadas. As credenciais podem ser limpas nas configurações a qualquer momento.
 
 
 JUSTIFICATIVA DAS PERMISSÕES (aba "Práticas de privacidade")
 
 Finalidade única
-Apoiar o trabalho da equipe SCI no Kanboard: inserir modelos de texto, acompanhar os cronômetros dos cards e criar Solicitação SCI na Intranet.
+Apoiar o trabalho da equipe SCI no Kanboard: controlar as horas dos cards, abrir requisitos, inserir modelos de texto, criar Solicitação SCI na Intranet e acompanhar o painel de erros SQL.
 
 storage: guardar perfil, configurações, modelos e credenciais (criptografadas) no navegador.
 alarms: verificar os cronômetros a cada minuto e manter a sessão da Intranet.
 contextMenus: oferecer os modelos no menu do botão direito em campos de texto.
-scripting: abrir o formulário do modelo interativo na página e preencher o formulário da Intranet ao criar a Solicitação SCI.
+scripting: abrir o formulário do modelo na página e preencher o formulário da Intranet ao criar a Solicitação SCI.
 notifications: Avisa a pessoa sobre o cronômetro dos seus cards no Kanboard: quando um card está em andamento sem cronômetro rodando ou quando um card pausado continua contando tempo. Ao clicar na notificação, o card abre no Kanboard. As notificações só são exibidas com o acompanhamento ligado e podem ser silenciadas pelo menu da extensão.
 offscreen: Ao criar uma Solicitação SCI, a extensão entra na Intranet da empresa. Quando a sessão expira, a tela de login exibe uma verificação de acesso por áudio. O documento offscreen transcreve esse áudio localmente, com um modelo de reconhecimento de voz incluído no pacote, executado em um worker. Nenhum áudio ou texto é enviado a servidores externos. O documento é fechado logo após o uso.
 webNavigation: Usada apenas na aba da Intranet da empresa, durante o login automático da Solicitação SCI: localiza os quadros (iframes) da verificação de acesso na página de login para que a extensão interaja com eles. A extensão não lê nem registra o histórico de navegação.
-Acesso aos sites (<all_urls>): os atalhos de modelo funcionam em qualquer campo de texto, em qualquer site onde a pessoa escreve cards e comentários. Os domínios do Kanboard e da Intranet são usados para ler os cards e criar a solicitação; o serviço da equipe, para os modelos pessoais e a pausa com o navegador fechado.
+Acesso aos sites (<all_urls>): os atalhos de modelo funcionam em qualquer campo de texto, em qualquer site onde a pessoa escreve cards e comentários. Os domínios do Kanboard, da Intranet e do painel de erros SQL são usados para ler os cards, organizar o modal de requisito, criar a solicitação e ler o resumo de erros; o serviço da equipe, para os modelos pessoais e a pausa com o navegador fechado.
 Código remoto: não usa. Todo o código está no pacote.

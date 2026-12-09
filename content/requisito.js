@@ -1,6 +1,6 @@
 /**
  * Modal "Adicionar um requisito" do Kanboard, mais limpo e direto:
- * - tipo RF/RFN com o próximo número da sequência do card no título;
+ * - tipo RF (funcional) ou RNF (não funcional) com o próximo número da sequência do card no título;
  * - Análise de negócios no editor do próprio Kanboard (markdown e prints colados),
  *   com atalhos de seção e a assinatura do perfil acrescentada ao salvar;
  * - o que é pouco usado na criação (análise de sistema, tempo gasto) fica recolhido.
@@ -13,7 +13,7 @@
 
   const PREF_KEY = 'requisitoGuiado';
   const FORM_SEL = '#modal-content form[action*="controller=SubtaskController"][action*="action=save"]';
-  const PREFIXO_RE = /^\s*(RFN|RF)\s*\d*\s*[-–]\s*/i;
+  const PREFIXO_RE = /^\s*(RNF|RFN|RF)\s*\d*\s*[-–]\s*/i;
   /** Números já usados nesta página, por card: o "Criar outro requisito" reabre o modal antes da lista atualizar. */
   const usados = {};
 
@@ -29,8 +29,6 @@
   });
   const salvarPrefs = (p) => { prefs = { ...prefs, ...p }; chrome.storage.local.set({ [PREF_KEY]: prefs }).catch(() => {}); };
 
-  new MutationObserver(procurar).observe(document.body, { childList: true, subtree: true });
-  procurar();
 
   function procurar() {
     const form = document.querySelector(FORM_SEL);
@@ -55,8 +53,10 @@
   function maiorNumero(doc, tipo) {
     let max = 0;
     doc.querySelectorAll('.subtasks-table .subtask-title').forEach((node) => {
-      const m = /^\s*(RFN|RF)\s*0*(\d+)/i.exec(node.textContent);
-      if (m && m[1].toUpperCase() === tipo) max = Math.max(max, Number(m[2]));
+      // RFN era a sigla usada antes para não funcional: conta junto com RNF
+      const m = /^\s*(RNF|RFN|RF)\s*0*(\d+)/i.exec(node.textContent);
+      const sigla = m && (m[1].toUpperCase() === 'RF' ? 'RF' : 'RNF');
+      if (sigla === tipo) max = Math.max(max, Number(m[2]));
     });
     return max;
   }
@@ -69,7 +69,7 @@
       if (r.ok) doc = new DOMParser().parseFromString(await r.text(), 'text/html');
     } catch (e) { /* sem rede: usa o que está na tela */ }
     const u = usados[taskId] || {};
-    return { RF: Math.max(maiorNumero(doc, 'RF'), u.RF || 0) + 1, RFN: Math.max(maiorNumero(doc, 'RFN'), u.RFN || 0) + 1 };
+    return { RF: Math.max(maiorNumero(doc, 'RF'), u.RF || 0) + 1, RNF: Math.max(maiorNumero(doc, 'RNF'), u.RNF || 0) + 1 };
   }
 
   const prefixo = (tipo, n) => (n ? `${tipo}${String(n).padStart(2, '0')}` : tipo);
@@ -117,7 +117,7 @@
     box?.classList.add('skt-req-box', tema);
     form.classList.add('skt-req', tema);
 
-    let tipo = prefs.tipo === 'RFN' ? 'RFN' : 'RF';
+    let tipo = prefs.tipo === 'RNF' || prefs.tipo === 'RFN' ? 'RNF' : 'RF';
     let nums = null;
     let comAssinatura = prefs.assinatura !== false;
 
@@ -127,7 +127,7 @@
     const topo = el('div', 'skt-topo', `
       <div class="skt-seg" role="group" aria-label="Tipo de requisito">
         <button type="button" data-tipo="RF">RF · Funcional</button>
-        <button type="button" data-tipo="RFN">RFN · Não funcional</button>
+        <button type="button" data-tipo="RNF">RNF · Não funcional</button>
       </div>
       <span class="skt-seq" aria-live="polite">Conferindo a sequência do card…</span>`);
     if (cabecalho) cabecalho.appendChild(topo); else form.insertBefore(topo, form.firstChild);
@@ -428,4 +428,7 @@
   .skt-rodape .form-actions .btn{min-height:32px;padding:0 18px!important;border-radius:7px!important;font-size:13px!important;font-weight:600}
   @media (max-width:900px){.skt-linha{grid-template-columns:1fr 1fr}.skt-linha .skt-designacao{grid-column:1/-1}}
   `;
+  // por último: o CSS acima precisa existir quando o modal já está na página
+  new MutationObserver(procurar).observe(document.body, { childList: true, subtree: true });
+  procurar();
 })();

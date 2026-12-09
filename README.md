@@ -139,8 +139,8 @@ vira modelo dela; os padrões sem edição saem.
 No modal **Adicionar um requisito** do Kanboard (`content/requisito.js`), a
 extensão reorganiza a tela sem trocar os campos do Kanboard:
 
-- tipo RF (funcional) ou RFN (não funcional), com o próximo número da sequência
-  do card no título (`RF04 - …`, `RFN01 - …`), lido da página do card;
+- tipo RF (requisito funcional) ou RNF (requisito não funcional), com o próximo número da sequência
+  do card no título (`RF04 - …`, `RNF01 - …`), lido da página do card;
 - Análise de negócios no editor do Kanboard (markdown e prints colados), com
   atalhos de seção e a assinatura do perfil acrescentada ao salvar (opcional);
 - análise de sistema e tempo gasto recolhidos; designação e estimativas numa linha;
