@@ -7,7 +7,6 @@ export const DEFAULTS = {
   // Sprints separadas por vírgula. Vazio = a extensão não consulta o Kanboard.
   sprintIds: "",
   // Nome como aparece no rastreamento de tempo. Vazio = detecta pelo usuário da API.
-  myName: "",
   checkEveryMinutes: 1,
   renotifyEveryMinutes: 60,
   // Avisos por notificação e pausa automática são independentes.
@@ -72,7 +71,6 @@ export function normalizeSettings(saved) {
     alertsEnabled: bool(s.alertsEnabled, DEFAULTS.alertsEnabled),
     autoPause: bool(s.autoPause, DEFAULTS.autoPause),
     autoStartOnTimer: bool(s.autoStartOnTimer, DEFAULTS.autoStartOnTimer),
-    myName: str(s.myName, DEFAULTS.myName),
     sprintIds: str(s.sprintIds, DEFAULTS.sprintIds),
     workingColumnPattern: str(s.workingColumnPattern, "") || DEFAULTS.workingColumnPattern,
     pausedColumnPattern: str(s.pausedColumnPattern, "") || DEFAULTS.pausedColumnPattern,

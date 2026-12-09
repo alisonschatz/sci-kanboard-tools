@@ -109,17 +109,21 @@ export function workWindow(ts, cfg, tz) {
   return { inWork: currentEnd !== null, currentStart, currentEnd, nextStart };
 }
 
+/** Próximo início de período ainda hoje (antes do horário ou no intervalo), ou null. */
+export function nextStartToday(ts, cfg, tz) {
+  const now = new Date(ts).getTime();
+  if (!cfg.days.includes(weekdayOf(now, tz))) return null;
+  const starts = cfg.workIntervals.map((i) => atLocal(now, i.start, tz)).filter((t) => t > now).sort((a, b) => a - b);
+  return starts[0] ?? null;
+}
+
 /**
- * Até quando vale um expediente iniciado à mão agora: o fim do próximo trecho de
- * hoje (antes do horário ou no intervalo) ou o fim do dia, se não houver mais trechos.
+ * Até quando vale um expediente iniciado fora do horário agora: até o próximo período
+ * começar (antes do horário ou no intervalo), quando o horário normal assume; depois
+ * do último período, ou em dia fora da escala, até o fim do dia.
  */
 export function startedWorkUntil(ts, cfg, tz) {
-  const now = new Date(ts).getTime();
-  if (cfg.days.includes(weekdayOf(now, tz))) {
-    const ends = cfg.workIntervals.map((i) => atLocal(now, i.end, tz)).filter((t) => t > now).sort((a, b) => a - b);
-    if (ends.length) return ends[0];
-  }
-  return endOfDay(now, tz);
+  return nextStartToday(ts, cfg, tz) ?? endOfDay(new Date(ts).getTime(), tz);
 }
 
 /**

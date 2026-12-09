@@ -201,6 +201,23 @@ code { font-family: var(--mono); font-size: 12px; }
 .csel-option.selected .check { visibility: visible; }
 @keyframes cselIn { from { opacity: 0; transform: translateY(-3px); } }
 
+/* Campo de horário: digitação no input, lista no relógio (sem o seletor nativo) */
+.ctime { position: relative; display: inline-block; }
+.ctime > .input { padding-right: 34px; font-variant-numeric: tabular-nums; }
+.ctime > input::-webkit-calendar-picker-indicator { display: none; }
+.ctime-btn {
+  position: absolute; top: 50%; right: 5px; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--text-3); cursor: pointer;
+  transition: background 0.15s var(--ease), color 0.15s var(--ease);
+}
+.ctime-btn:hover, .ctime.open .ctime-btn { background: var(--surface-alt); color: var(--primary); }
+.ctime.open > .input { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(56, 72, 108, 0.12); }
+.ctime .csel-list { min-width: 100%; font-variant-numeric: tabular-nums; }
+.ctime.up .csel-list { top: auto; bottom: calc(100% + 5px); }
+.ctime input:disabled ~ .ctime-btn { opacity: 0.55; cursor: not-allowed; }
+
 /* Dica flutuante (substitui o tooltip nativo do atributo title) */
 .ui-tip {
   position: fixed; z-index: 100000;

@@ -20,9 +20,12 @@ export async function getPainelSettings() {
   return s;
 }
 
-/** Confere usuário e senha no painel sem mexer na sessão do navegador. */
-async function testar() {
-  const s = await getPainelSettings();
+/**
+ * Confere usuário e senha no painel sem mexer na sessão do navegador.
+ * Com creds, confere o que foi digitado nas configurações antes de salvar.
+ */
+async function testar(creds) {
+  const s = creds ? { user: String(creds.user || "").trim(), pass: String(creds.pass || "") } : await getPainelSettings();
   if (!s.user || !s.pass) return { ok: false, erro: "Usuário e senha do painel não estão salvos." };
   try {
     const r = await fetch(`${PAINEL_URL}/api/entrar`, {
@@ -62,7 +65,7 @@ export function registerPainel() {
       case Message.painelLinkCard:
         return responder(linkDoCard(msg));
       case Message.painelTestar:
-        return responder(testar());
+        return responder(testar(msg.creds));
       default:
         return false;
     }

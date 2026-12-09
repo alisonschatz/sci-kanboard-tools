@@ -20,15 +20,58 @@ const VALIDADAS_KEY = 'contasValidadas';
 let validadas = {};
 let contaSalva = { kanboard: '', intranet: '', painel: '' };
 const CONTAS = {
-  kanboard: { user: 'kbUser', secret: () => secrets.kbToken, avancado: 'kbAvancado', nome: 'do Kanboard', itens: 'Usuário e token' },
-  intranet: { user: 'intranetUser', secret: () => secrets.intranetPass, avancado: 'intranetAvancado', nome: 'da Intranet', itens: 'Usuário e senha' },
-  painel: { user: 'painelUser', secret: () => secrets.painelPass, avancado: 'painelAvancado', nome: 'do painel', itens: 'Usuário e senha' }
+  kanboard: {
+    user: 'kbUser', secret: () => secrets.kbToken, avancado: 'kbAvancado', nome: 'do Kanboard', itens: 'Usuário e token',
+    botao: 'testKb', testar: 'Testar conexão', status: (k, t) => setConnection(k, t),
+    async validar(user, token) {
+      const r = await send({ action: Message.monitorTest, creds: { user, token } });
+      return r?.ok ? { ok: true, nome: `${r.name} (${r.username})` } : { ok: false, erro: r?.error || 'Não foi possível conferir a conta no Kanboard.' };
+    },
+    async gravar(user, token) {
+      await chrome.storage.local.set({ kbCreds: { user, token: await SKTCrypto.encryptText(token) } });
+    },
+    async apagar() { await chrome.storage.local.remove('kbCreds'); }
+  },
+  intranet: {
+    user: 'intranetUser', secret: () => secrets.intranetPass, avancado: 'intranetAvancado', nome: 'da Intranet', itens: 'Usuário e senha',
+    botao: 'testIntranet', testar: 'Testar sessão', status: (k, t) => setIntranetStatus(k, t),
+    conferindo: 'Entrando na Intranet. O reCAPTCHA pode levar até um minuto…',
+    async validar(user, pass) {
+      const r = await send({ action: Message.intranetValidar, creds: { user, pass } });
+      return r?.ok ? { ok: true, nome: user } : { ok: false, erro: r?.erro || 'Não foi possível entrar na Intranet.' };
+    },
+    async gravar(user, pass) {
+      const prev = (await chrome.storage.local.get(INTRANET_KEY))[INTRANET_KEY] || {};
+      await chrome.storage.local.set({ [INTRANET_KEY]: { ...prev, keepAlive: $('intranetKeepAlive').checked, user, pass: await SKTCrypto.encryptText(pass) } });
+    },
+    async apagar() {
+      const prev = (await chrome.storage.local.get(INTRANET_KEY))[INTRANET_KEY] || {};
+      await chrome.storage.local.set({ [INTRANET_KEY]: { ...prev, user: '', pass: '' } });
+    }
+  },
+  painel: {
+    user: 'painelUser', secret: () => secrets.painelPass, avancado: 'painelAvancado', nome: 'do painel', itens: 'Usuário e senha',
+    botao: 'testPainel', testar: 'Testar acesso', status: (k, t) => setPainelStatus(k, t),
+    async validar(user, pass) {
+      const r = await send({ action: Message.painelTestar, creds: { user, pass } });
+      return r?.ok ? { ok: true, nome: r.usuario || user } : { ok: false, erro: r?.erro || 'Sem conexão com o painel de erros SQL.' };
+    },
+    async gravar(user, pass) {
+      const prev = (await chrome.storage.local.get(PAINEL_KEY))[PAINEL_KEY] || {};
+      await chrome.storage.local.set({ [PAINEL_KEY]: { ...prev, auto: $('painelAuto').checked, avisos: $('painelAvisos').checked, user, pass: await SKTCrypto.encryptText(pass) } });
+    },
+    async apagar() {
+      const prev = (await chrome.storage.local.get(PAINEL_KEY))[PAINEL_KEY] || {};
+      await chrome.storage.local.set({ [PAINEL_KEY]: { ...prev, user: '', pass: '' } });
+    }
+  }
 };
-let nuvemConectada = false;
+/** Contas que só são gravadas depois de uma entrada bem-sucedida (botão Conectar). */
+const CAMPOS_CONEXAO = { kbUser: 'kanboard', kbToken: 'kanboard', intranetUser: 'intranet', intranetPass: 'intranet', painelUser: 'painel', painelPass: 'painel' };
 
-const FIELDS = ['userName', 'userRole', 'userSector', 'kbUser', 'monitorEnabled',
-  's1', 'e1', 's2', 'e2', 'alertsEnabled', 'autoPause', 'autoStartOnTimer', 'renotify', 'sprintIds', 'myName', 'reqCliente', 'reqNome', 'reqEmail',
-  'intranetKeepAlive', 'intranetUser', 'painelAuto', 'painelAvisos', 'painelUser'];
+const FIELDS = ['userName', 'userRole', 'userSector', 'monitorEnabled',
+  's1', 'e1', 's2', 'e2', 'alertsEnabled', 'autoPause', 'autoStartOnTimer', 'renotify', 'sprintIds', 'reqCliente', 'reqNome', 'reqEmail',
+  'intranetKeepAlive', 'painelAuto', 'painelAvisos'];
 
 const secrets = {};
 
@@ -172,9 +215,6 @@ async function renderCloud() {
   $('kbLead').textContent = available
     ? 'Entre com sua conta. Suas configurações ficam salvas nela e voltam em qualquer navegador.'
     : 'Acompanha seus cards, busca suas sprints e deixa a descrição das solicitações formatada no card.';
-  nuvemConectada = available && !!s.connected;
-  $('cloudAdvanced').hidden = !nuvemConectada;
-  renderContas();
   const el = $('cloudStatus');
   const { kind, text } = available ? cloudText(s) : { kind: '', text: '' };
   el.className = `cloud-status ${kind}`;
@@ -187,25 +227,6 @@ async function renderCloud() {
     Toast.fire({ icon: 'success', title: 'Configurações recuperadas da sua conta' });
   }
   appliedAt = s?.prefsAppliedAt ?? 0;
-}
-
-async function cloudDelete() {
-  const answer = await Dialog.fire({
-    title: 'Apagar seus dados do serviço?',
-    text: 'Configurações e modelos pessoais saem da sua conta, e este navegador é desconectado.',
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonText: 'Apagar',
-    cancelButtonText: 'Cancelar',
-  });
-  if (!answer.isConfirmed) return;
-  const r = await send({ action: Message.cloudDelete });
-  if (!r?.ok) {
-    Toast.fire({ icon: 'error', title: r?.error || 'Não foi possível apagar.' });
-    return;
-  }
-  await load();
-  Toast.fire({ icon: 'success', title: 'Dados apagados do serviço' });
 }
 
 // ── Acesso aos sites ─────────────────────────────────────────────────────
@@ -237,13 +258,13 @@ const OPCIONAIS = [
 const SETUP_STEPS = [
   { anchor: 'kanboard', title: 'Conta do Kanboard',
     desc: 'Usuário e token da API. Se você já usou a extensão, suas configurações voltam.',
-    done: () => !!$('kbUser').value.trim() && !!secrets.kbToken.resolve().value },
+    done: () => travada('kanboard') },
   { anchor: 'intranet', title: 'Acesso à Intranet',
     desc: 'Usuário e senha da Intranet registram a Nova solicitação.',
-    done: () => !!$('intranetUser').value.trim() && !!secrets.intranetPass.resolve().value },
+    done: () => travada('intranet') },
   { anchor: 'painel', title: 'Conta do painel de erros SQL',
     desc: 'Usuário e senha do painel liberam a aba Erros e os avisos de erro que voltou.',
-    done: () => !!$('painelUser').value.trim() && !!secrets.painelPass?.resolve().value },
+    done: () => travada('painel') },
   { anchor: 'cronometro', title: 'Sprints acompanhadas',
     desc: 'As sprints onde estão os seus cards.',
     // só conta com o controle de horas ligado
@@ -262,7 +283,7 @@ function renderChecklist() {
     a.classList.toggle('optional', !passos.length && !!opcional && !ok);
     a.title = ok ? 'Pronto' : passos.length ? 'Falta para funcionar' : opcional ? 'Opcional' : '';
   });
-  const hasAccount = !!$('kbUser').value.trim() && !!secrets.kbToken.resolve().value;
+  const hasAccount = travada('kanboard');
   $('loadSprints').disabled = !hasAccount;
   $('loadSprintsHint').hidden = hasAccount;
   $('setup').hidden = pending.length === 0;
@@ -340,6 +361,19 @@ function buildDays() {
     <label class="day"><input type="checkbox" data-day="${d}"><span>${DAY_NAMES[d]}</span></label>`).join('');
 }
 
+/** Cargo salvo como texto livre (versões antigas) vira a opção equivalente da lista. */
+function cargoDaLista(cargo) {
+  const t = (cargo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (!t) return '';
+  const opcoes = [...$('userRole').options].map(o => o.value).filter(Boolean);
+  if (opcoes.includes(cargo)) return cargo;
+  if (/\bqa\b|qualidade|teste|tester/.test(t)) return 'Analista de Qualidade (QA)';
+  if (/negocio|\bba\b|requisito/.test(t)) return 'Analista de Negócios';
+  if (/tech ?lead|lider|\btl\b/.test(t)) return 'Tech Lead';
+  if (/desenvolv|\bdev\b|programador/.test(t)) return 'Desenvolvedor de Software';
+  return '';
+}
+
 async function load() {
   const local = await chrome.storage.local.get(['userInfo', 'kbCreds', REQUEST_KEY, INTRANET_KEY, PAINEL_KEY, VALIDADAS_KEY]);
   validadas = local[VALIDADAS_KEY] || {};
@@ -352,7 +386,11 @@ async function load() {
   const intranet = local[INTRANET_KEY] || {};
 
   $('userName').value = user.name || '';
-  $('userRole').value = user.role || '';
+  $('userRole').value = cargoDaLista(user.role);
+  // grava já convertido para a assinatura e o popup usarem o nome da lista
+  if (user.role && $('userRole').value && $('userRole').value !== user.role) {
+    await chrome.storage.local.set({ userInfo: { ...user, role: $('userRole').value } });
+  }
   $('userSector').value = user.sector || '';
   $('kbUser').value = creds.user || '';
   secrets.kbToken.setSaved(await SKTCrypto.decryptText(creds.token || ''));
@@ -366,7 +404,6 @@ async function load() {
   $('autoStartOnTimer').checked = settings.autoStartOnTimer;
   setRenotify(settings.renotifyEveryMinutes);
   $('sprintIds').value = settings.sprintIds;
-  $('myName').value = settings.myName;
 
   $('reqCliente').value = req.clienteId || '';
   $('reqNome').value = req.nomeSolicitante || '';
@@ -381,7 +418,7 @@ async function load() {
   $('painelAvisos').checked = painel.avisos !== false;
   $('painelUser').value = painel.user || '';
   secrets.painelPass.setSaved(await SKTCrypto.decryptText(painel.pass || ''));
-  setPainelStatus('', painel.user && painel.pass ? 'Acesso salvo' : 'Nenhum acesso salvo');
+  setPainelStatus('', 'Nenhuma conta conectada');
 
   saved = snapshot();
   savedData = dataSnapshot();
@@ -398,6 +435,7 @@ async function load() {
   else if (secrets.kbToken.hasSaved()) setConnection('', 'Conferindo a conta…');
   else setConnection('', 'Nenhuma conta conectada');
   if (validadas.painel?.user && validadas.painel.user === contaSalva.painel) setPainelStatus('ok', `Conectado como ${contaSalva.painel}`);
+  setIntranetStatus(contaSalva.intranet ? 'ok' : '', contaSalva.intranet ? `Conectado como ${contaSalva.intranet}` : 'Nenhuma conta conectada');
   renderContas();
   renderChecklist();
   // conta salva antes desta versão, ainda sem conferência: confere sem avisos
@@ -406,9 +444,10 @@ async function load() {
 }
 
 // ── Contas conectadas ────────────────────────────────────────────────────
-// Depois de conferida, a conta fica preenchida e travada; trocar passa por
-// Opções avançadas › Remover conta. A Intranet não tem como ser conferida
-// sem o reCAPTCHA, então trava assim que usuário e senha estão salvos.
+// A conta só é gravada pelo Conectar, depois de uma entrada bem-sucedida, e fica
+// travada; trocar passa por Opções avançadas › Limpar credenciais. Kanboard e painel
+// salvos antes desta regra são conferidos ao abrir. A Intranet salva antes dela
+// continua travada: conferir de novo exigiria o reCAPTCHA a cada abertura.
 
 function travada(c) {
   const u = contaSalva[c];
@@ -424,9 +463,56 @@ function renderContas() {
     input.classList.toggle('travado', t);
     if (t) input.value = contaSalva[c];
     cfg.secret().setLocked(t);
-    $(cfg.avancado).hidden = !t && !(c === 'kanboard' && nuvemConectada);
-    $(cfg.avancado).querySelector('[data-remover]').closest('.avancado-item').hidden = !t;
+    $(cfg.avancado).hidden = !t;
+    if (cfg.botao) $(cfg.botao).textContent = t ? cfg.testar : 'Conectar';
   }
+}
+
+/**
+ * Conectar: confere usuário e segredo digitados com uma entrada de verdade.
+ * Só com sucesso grava a conta, que fica travada; com erro, nada é salvo.
+ */
+async function conectar(c) {
+  const cfg = CONTAS[c];
+  const user = $(cfg.user).value.trim();
+  const segredo = cfg.secret().resolve().value;
+  if (!user || !segredo) {
+    cfg.status('error', `${cfg.itens} são necessários para conectar.`);
+    return;
+  }
+  const btn = $(cfg.botao);
+  btn.disabled = true;
+  btn.textContent = 'Conectando…';
+  cfg.status('', cfg.conferindo || 'Conferindo o acesso…');
+  let r;
+  try {
+    r = await cfg.validar(user, segredo);
+    if (r.ok) {
+      await cfg.gravar(user, segredo);
+      validadas = { ...validadas, [c]: { user, nome: r.nome } };
+      await chrome.storage.local.set({ [VALIDADAS_KEY]: validadas });
+    }
+  } catch (e) {
+    r = { ok: false, erro: 'Não foi possível salvar a conta. Tente de novo.' };
+  }
+  btn.disabled = false;
+  if (!r.ok) {
+    btn.textContent = 'Conectar';
+    cfg.status('error', r.erro);
+    return;
+  }
+  contaSalva[c] = user;
+  cfg.secret().setSaved(segredo);
+  renderContas();
+  renderChecklist();
+  cfg.status('ok', `Conectado como ${r.nome}`);
+  Toast.fire({ icon: 'success', title: `Conta ${cfg.nome} conectada` });
+}
+
+/** Conta travada: testa o acesso salvo. Sem conta: conecta com o que foi digitado. */
+function botaoConta(c) {
+  if (travada(c)) return { kanboard: testConnection, intranet: testIntranet, painel: testPainel }[c]();
+  return conectar(c);
 }
 
 async function marcarValidada(c, nome) {
@@ -435,14 +521,26 @@ async function marcarValidada(c, nome) {
   renderContas();
 }
 
-async function removerConta(c) {
+/**
+ * Limpar credenciais: usuário e senha/token saem da extensão (no Kanboard, também
+ * do servidor da equipe). Não exclui conta: modelos, preferências e backlog ficam.
+ */
+async function limparCredenciais(c) {
   const cfg = CONTAS[c];
   const r = await Dialog.fire({
-    title: `Remover a conta ${cfg.nome}?`,
-    text: `${cfg.itens} saem desta extensão. Para voltar a usar, é preciso conectar de novo.`,
-    icon: 'warning', showCancelButton: true, confirmButtonText: 'Remover conta', cancelButtonText: 'Cancelar'
+    title: `Limpar as credenciais ${cfg.nome}?`,
+    text: $(cfg.avancado).querySelector('.help').textContent,
+    icon: 'warning', showCancelButton: true, confirmButtonText: 'Limpar credenciais', cancelButtonText: 'Cancelar'
   });
   if (!r.isConfirmed) return;
+  if (c === 'kanboard') {
+    // primeiro o servidor: se falhar, nada muda aqui e o token não fica esquecido lá
+    const nuvem = await send({ action: Message.cloudLimpar });
+    if (!nuvem?.ok) {
+      Toast.fire({ icon: 'error', title: nuvem?.error || 'Não foi possível limpar as credenciais no servidor.' });
+      return;
+    }
+  }
   const { [c]: _, ...resto } = validadas;
   validadas = resto;
   contaSalva[c] = '';
@@ -452,11 +550,12 @@ async function removerConta(c) {
   input.classList.remove('travado');
   input.value = '';
   cfg.secret().clear();
+  if (cfg.apagar) await cfg.apagar();
   await save({ auto: true });
   await load();
   if (c === 'kanboard') setConnection('', 'Nenhuma conta conectada');
-  if (c === 'painel') setPainelStatus('', 'Nenhum acesso salvo');
-  Toast.fire({ icon: 'success', title: `Conta ${cfg.nome} removida` });
+  if (c === 'painel') setPainelStatus('', 'Nenhuma conta conectada');
+  Toast.fire({ icon: 'success', title: `Credenciais ${cfg.nome} limpas` });
 }
 
 function setRenotify(minutes) {
@@ -471,7 +570,6 @@ function snapshot() {
     values[id] = el.type === 'checkbox' ? el.checked : el.value;
   });
   values.days = [...document.querySelectorAll('[data-day]:checked')].map(el => el.dataset.day).join(',');
-  values.secrets = [secrets.kbToken, secrets.intranetPass, secrets.painelPass].map(s => s.snapshot()).join('|');
   return JSON.stringify(values);
 }
 
@@ -488,9 +586,6 @@ let savedData = null; // dados efetivos já salvos (sem o estado visual dos camp
 function dataSnapshot() {
   const values = JSON.parse(snapshot());
   delete values.secrets;
-  values.kbToken = secrets.kbToken?.resolve();
-  values.intranetPass = secrets.intranetPass?.resolve();
-  values.painelPass = secrets.painelPass?.resolve();
   return JSON.stringify(values);
 }
 
@@ -534,11 +629,14 @@ function updateSignature() {
 function bindEvents() {
   document.querySelector('.content').addEventListener('input', onChange);
   document.querySelector('.content').addEventListener('change', onChange);
-  $('testKb').addEventListener('click', testConnection);
-  $('cloudDelete').addEventListener('click', cloudDelete);
-  document.querySelectorAll('[data-remover]').forEach(b => b.addEventListener('click', () => removerConta(b.dataset.remover)));
-  $('testIntranet').addEventListener('click', testIntranet);
-  $('testPainel').addEventListener('click', testPainel);
+  $('testKb').addEventListener('click', () => botaoConta('kanboard'));
+  document.querySelectorAll('[data-limpar]').forEach(b => b.addEventListener('click', () => limparCredenciais(b.dataset.limpar)));
+  $('testIntranet').addEventListener('click', () => botaoConta('intranet'));
+  $('testPainel').addEventListener('click', () => botaoConta('painel'));
+  // Enter num campo de conta ainda não conectada: conecta
+  Object.entries(CAMPOS_CONEXAO).forEach(([id, c]) => $(id).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !travada(c)) { e.preventDefault(); conectar(c); }
+  }));
   $('loadSprints').addEventListener('click', loadSprints);
   $('grantAccess').addEventListener('click', grantAccess);
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -560,11 +658,10 @@ function bindEvents() {
 
 function onChange(e) {
   if (e.target.closest?.('#library')) return;
-  // Conta, token e senha: salva ao sair do campo.
-  const onBlurOnly = ['kbUser', 'kbToken', 'intranetUser', 'intranetPass', 'painelUser', 'painelPass'].includes(e.target.id);
-  if (onBlurOnly && e.type === 'input') {
-    if (['kbUser', 'kbToken'].includes(e.target.id)) setConnection('', 'Salva ao sair do campo.');
-    setSaveState('pending', 'Salva ao sair do campo');
+  // Contas: só gravam pelo Conectar, depois da entrada conferida.
+  const conta = CAMPOS_CONEXAO[e.target.id];
+  if (conta) {
+    if (e.type === 'input' && !travada(conta)) CONTAS[conta].status('', 'Ainda não conectado');
     renderChecklist();
     return;
   }
@@ -575,7 +672,7 @@ function onChange(e) {
   if (e.target.id === 'monitorEnabled') updateDependentState();
   if (e.target.id === 'alertsEnabled') updateAlertsState();
   renderChecklist();
-  scheduleAutosave(onBlurOnly ? 0 : 700);
+  scheduleAutosave(700);
 }
 
 function setupNav() {
@@ -602,7 +699,6 @@ function validate() {
   if (cliente && !/^\d{1,6}$/.test(cliente)) problems.push('O Cliente ID deve ter apenas números (até 6 dígitos).');
   const email = $('reqEmail').value.trim();
   if (email && !/^\S+@\S+\.\S+$/.test(email)) problems.push('Informe um e-mail para retorno válido.');
-  if (secrets.kbToken.resolve().value && !$('kbUser').value.trim()) problems.push('Informe o usuário do Kanboard junto com o token.');
   return problems;
 }
 
@@ -635,48 +731,28 @@ async function save({ auto = false } = {}) {
     autoPause: $('autoPause').checked,
     autoStartOnTimer: $('autoStartOnTimer').checked,
     renotifyEveryMinutes: Number($('renotify').value) || DEFAULTS.renotifyEveryMinutes,
-    sprintIds: $('sprintIds').value.trim(),
-    myName: $('myName').value.trim()
+    sprintIds: $('sprintIds').value.trim()
   };
 
-  const user = $('kbUser').value.trim();
-  const token = secrets.kbToken.resolve().value;
-  const intranetPass = secrets.intranetPass.resolve().value;
   const req = {};
   if ($('reqCliente').value.trim()) req.clienteId = $('reqCliente').value.trim();
   if ($('reqNome').value.trim()) req.nomeSolicitante = $('reqNome').value.trim();
   if ($('reqEmail').value.trim()) req.emailParaRetorno = $('reqEmail').value.trim();
 
   const local = {
-    userInfo: { name: $('userName').value.trim(), role: $('userRole').value.trim(), sector: $('userSector').value },
+    userInfo: { name: $('userName').value.trim(), role: $('userRole').value, sector: $('userSector').value },
     [REQUEST_KEY]: req,
-    [INTRANET_KEY]: {
-      keepAlive: $('intranetKeepAlive').checked,
-      user: $('intranetUser').value.trim(),
-      pass: await SKTCrypto.encryptText(intranetPass)
-    },
-    [PAINEL_KEY]: {
-      auto: $('painelAuto').checked,
-      avisos: $('painelAvisos').checked,
-      user: $('painelUser').value.trim(),
-      pass: await SKTCrypto.encryptText(secrets.painelPass.resolve().value)
-    }
   };
+  // Usuário e senha das contas só mudam pelo Conectar: aqui ficam os já salvos.
+  const prevIntranet = (await chrome.storage.local.get(INTRANET_KEY))[INTRANET_KEY] || {};
+  local[INTRANET_KEY] = { ...prevIntranet, keepAlive: $('intranetKeepAlive').checked };
   const prevPainel = (await chrome.storage.local.get(PAINEL_KEY))[PAINEL_KEY] || {};
-  const painelMudou = local[PAINEL_KEY].user !== (prevPainel.user || '') ||
-    secrets.painelPass.resolve().value !== await SKTCrypto.decryptText(prevPainel.pass || '');
-  const prevCreds = (await chrome.storage.local.get('kbCreds')).kbCreds;
-  const prevToken = await SKTCrypto.decryptText(prevCreds?.token || '');
-  const credsChanged = user !== (prevCreds?.user || '') || token !== prevToken;
-  if (user && token) local.kbCreds = { user, token: await SKTCrypto.encryptText(token) };
+  local[PAINEL_KEY] = { ...prevPainel, auto: $('painelAuto').checked, avisos: $('painelAvisos').checked };
 
   saving = true;
   setSaveState('saving', 'Salvando…');
-  const secretsChanged = [secrets.kbToken, secrets.intranetPass, secrets.painelPass]
-    .some(s => s.resolve().removed || JSON.parse(s.snapshot()).v);
   try {
     await chrome.storage.local.set(local);
-    if (!user || !token) await chrome.storage.local.remove('kbCreds');
     if (JSON.stringify(nextSettings) !== JSON.stringify(settings)) {
       await chrome.storage.sync.set({ [SETTINGS_KEY]: nextSettings });
     }
@@ -687,21 +763,9 @@ async function save({ auto = false } = {}) {
     return;
   }
   saving = false;
-  // Só recarrega os campos quando um segredo mudou (o campo volta a mostrar "••••").
-  if (secretsChanged || (credsChanged && user && token)) await load();
-  else {
-    saved = snapshot(); savedData = dataSnapshot();
-    contaSalva = {
-      kanboard: secrets.kbToken.hasSaved() ? $('kbUser').value.trim() : '',
-      intranet: secrets.intranetPass.hasSaved() ? $('intranetUser').value.trim() : '',
-      painel: secrets.painelPass.hasSaved() ? $('painelUser').value.trim() : ''
-    };
-    renderContas();
-  }
+  saved = snapshot(); savedData = dataSnapshot();
   setSaveState('ok', 'Tudo salvo');
   if (!auto) Toast.fire({ icon: 'success', title: 'Configurações salvas' });
-  if (credsChanged && user && token) testConnection();
-  if (painelMudou && contaSalva.painel) testPainel({ silencioso: true });
 }
 
 // ── Conta do Kanboard ────────────────────────────────────────────────────
@@ -790,7 +854,6 @@ function setPainelStatus(kind, text) {
 }
 
 async function testPainel({ silencioso = false } = {}) {
-  if (!silencioso && dataSnapshot() !== savedData) await save({ auto: true });
   const btn = $('testPainel');
   btn.disabled = true;
   setPainelStatus('', 'Conferindo o acesso no painel…');

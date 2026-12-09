@@ -186,6 +186,14 @@ h3 + .option { border-top: 0; padding-top: 0; }
 .inline-setting .csel-face { padding: 4px 8px; font-size: 12px; line-height: 1.4; }
 .inline-setting .csel-option { padding: 6px 8px; font-size: 12px; }
 
+.regras {
+  list-style: none; margin: 0 0 6px; padding: 12px 16px;
+  display: flex; flex-direction: column; gap: 8px;
+  background: var(--primary-soft); border-radius: var(--radius);
+}
+.regras li { display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
+.regras strong { font-weight: 600; color: var(--text); }
+
 .schedule {
   display: flex;
   flex-direction: column;
@@ -198,7 +206,7 @@ h3 + .option { border-top: 0; padding-top: 0; }
 }
 .schedule-row { display: flex; align-items: center; gap: 10px; }
 .schedule-row > .label { width: 56px; flex-shrink: 0; }
-.schedule-row input[type="time"] { width: 120px; }
+.schedule-row .ctime, .schedule-row input[type="time"] { width: 120px; }
 
 .days { display: flex; flex-wrap: wrap; gap: 6px; }
 .day { position: relative; }

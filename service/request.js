@@ -20,6 +20,9 @@ const KR_NAV_TIMEOUT_MS = 20000;
 const KR_POLL_INTERVAL_MS = 300;
 const KR_LOGIN_WAIT_TIMEOUT_MS = 5 * 60 * 1000;
 const KR_LOGIN_POLL_INTERVAL_MS = 1000;
+const LOGIN_PAGE = 'https://www.s1991.com.br/index.php';
+const KR_VALIDAR_MANUAL_MS = 3 * 60 * 1000;
+const KR_PASSO_MS = 8000;
 
 export function registerRequestAutomation() {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
@@ -35,8 +38,99 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       }));
     return true;
   }
+  if (request?.action === Message.intranetValidar) {
+    krValidarLogin(request.creds).then(sendResponse, (e) => sendResponse({ ok: false, erro: e?.message || 'Não foi possível entrar na Intranet.' }));
+    return true;
+  }
   return false;
 });
+}
+
+// ── Conferência do login (Configurações › Intranet › Conectar) ───────────
+
+/**
+ * Confere usuário e senha com uma entrada de verdade, numa aba em segundo plano:
+ * resolve o reCAPTCHA, envia o login e lê a página seguinte. A tela de login
+ * aparece mesmo com sessão ativa, então dá para conferir qualquer conta.
+ * Sem solução automática do reCAPTCHA, a aba aparece preenchida (campos travados)
+ * para a pessoa marcar o reCAPTCHA e clicar em Entrar.
+ */
+async function krValidarLogin(creds) {
+  const user = String(creds?.user || '').trim();
+  const pass = String(creds?.pass || '');
+  if (!user || !pass) return { ok: false, erro: 'Usuário e senha são necessários para conectar.' };
+  let tabId = null;
+  try {
+    tabId = (await chrome.tabs.create({ url: LOGIN_PAGE, active: false })).id;
+    await krWaitForComplete(tabId);
+    const status = await krNoPrazo(krExecInTab(tabId, krCheckPageStatus, []));
+    if (!status?.looksLikeLogin) return { ok: false, erro: 'A Intranet não mostrou a tela de login. Tente de novo em instantes.' };
+
+    const captcha = await solveRecaptchaV2(tabId).catch(() => null);
+    if (captcha?.solved) {
+      const antes = (await chrome.tabs.get(tabId)).url;
+      const fill = await krNoPrazo(krExecInTab(tabId, krFillLoginForm, [{ user, pass }]));
+      if (!fill?.ok) return { ok: false, erro: 'A tela de login da Intranet mudou e a extensão não encontrou os campos.' };
+      await krWaitForLoginNavigation(tabId, antes);
+      return await krResultadoLogin(tabId, user);
+    }
+
+    // reCAPTCHA manual: a aba aparece com usuário e senha preenchidos e travados
+    const ok = await krNoPrazo(krExecInTab(tabId, krPreencherLogin, [{ user, pass }]));
+    if (!ok) return { ok: false, erro: 'A tela de login da Intranet mudou e a extensão não encontrou os campos.' };
+    await chrome.tabs.update(tabId, { active: true });
+    const ate = Date.now() + KR_VALIDAR_MANUAL_MS;
+    while (Date.now() < ate) {
+      await krSleep(KR_LOGIN_POLL_INTERVAL_MS);
+      let tab;
+      try { tab = await chrome.tabs.get(tabId); } catch (e) {
+        tabId = null;
+        return { ok: false, erro: 'A aba da Intranet foi fechada antes da entrada.' };
+      }
+      if (tab.status !== 'complete') continue;
+      // a marca some quando a página troca: o login foi enviado
+      const marcada = await krNoPrazo(krExecInTab(tabId, () => !!window.__sktLoginPreenchido, []), true);
+      if (!marcada) return await krResultadoLogin(tabId, user);
+    }
+    return { ok: false, erro: 'A entrada na Intranet não foi concluída em 3 minutos.' };
+  } catch (e) {
+    return { ok: false, erro: 'A Intranet não respondeu à entrada. Confira usuário e senha e tente de novo.' };
+  } finally {
+    if (tabId != null) chrome.tabs.remove(tabId).catch(() => {});
+  }
+}
+
+/** Depois do envio: fora da tela de login é sucesso; na tela de login, recusado. */
+async function krResultadoLogin(tabId, user) {
+  const tab = await chrome.tabs.get(tabId);
+  const status = await krNoPrazo(krExecInTab(tabId, krCheckPageStatus, []));
+  if (status && !status.looksLikeLogin && !/loginCheck\.php/i.test(tab.url)) return { ok: true, usuario: user };
+  const msg = status ? await krNoPrazo(krExecInTab(tabId, krMensagemLogin, [])) : '';
+  return { ok: false, erro: msg ? `A Intranet recusou a entrada: ${msg}` : 'A Intranet recusou o usuário ou a senha.' };
+}
+
+/** Página parada num alert() não responde ao script: desiste depois de alguns segundos. */
+function krNoPrazo(promise, fallback = null) {
+  return Promise.race([promise.catch(() => fallback), krSleep(KR_PASSO_MS).then(() => fallback)]);
+}
+
+// Injetada na página de login: preenche sem enviar e trava os campos.
+function krPreencherLogin(creds) {
+  const user = document.getElementById('login');
+  const pass = document.getElementById('password');
+  if (!user || !pass) return false;
+  user.value = creds.user;
+  pass.value = creds.pass;
+  [user, pass].forEach((el) => { el.readOnly = true; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  window.__sktLoginPreenchido = true;
+  return true;
+}
+
+// Injetada na página de login: mensagem de erro visível, se houver.
+function krMensagemLogin() {
+  const el = [...document.querySelectorAll('.erro, .error, .alert, .msg, #msg, [class*="erro"], [class*="alert"], [id*="erro"]')]
+    .find((e) => e.offsetParent && e.textContent.trim().length > 3 && e.textContent.trim().length < 200);
+  return el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
 }
 
 async function runKanboardRequestAutomation(payload) {

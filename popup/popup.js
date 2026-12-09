@@ -43,6 +43,8 @@ let snippets = [];
 let usage = {};
 let monitorStatus = null;
 let settings = normalizeSettings({});
+let sprintNomes = []; // { id, name } da última busca de sprints nas configurações
+const SPRINT_CACHE_KEY = 'sprintCatalogCache';
 let syncInfo = { status: null, lastSync: null };
 let requestDefaults = {};
 let profile = null;
@@ -125,10 +127,11 @@ async function init() {
   send({ action: Message.cloudStatus }).then((s) => { cloudAvailable = !!s?.available; if (view === 'atalhos') renderAtalhos(); });
 
   const [data, sync] = await Promise.all([
-    chrome.storage.local.get(['userInfo', 'teamSnippets', 'snippetLibrary', 'usageStats', 'syncStatus', 'lastSync', 'monitorStatus', REQUEST_DEFAULTS_KEY, 'painelResumo', ...CONTA_KEYS]),
+    chrome.storage.local.get(['userInfo', 'teamSnippets', 'snippetLibrary', 'usageStats', 'syncStatus', 'lastSync', 'monitorStatus', REQUEST_DEFAULTS_KEY, 'painelResumo', SPRINT_CACHE_KEY, ...CONTA_KEYS]),
     chrome.storage.sync.get(SETTINGS_KEY),
   ]);
   settings = normalizeSettings(sync[SETTINGS_KEY] || {});
+  sprintNomes = Array.isArray(data[SPRINT_CACHE_KEY]) ? data[SPRINT_CACHE_KEY] : [];
   catalog = data.teamSnippets || [];
   library = data.snippetLibrary || null;
   publishSnippets();
@@ -182,6 +185,7 @@ function bindEvents() {
       if (view === 'agora') renderAgora();
     }
     if (area !== 'local') return;
+    if (changes[SPRINT_CACHE_KEY]) { sprintNomes = changes[SPRINT_CACHE_KEY].newValue || []; if (view === 'agora') renderHeader(); }
     if (changes.teamSnippets) catalog = changes.teamSnippets.newValue || [];
     if (changes.snippetLibrary) library = changes.snippetLibrary.newValue || null;
     if (changes.teamSnippets || changes.snippetLibrary) { publishSnippets(); if (view === 'modelos') renderSnippets(); }
@@ -245,13 +249,18 @@ function renderHeader() {
   const actions = $('headerActions');
   actions.innerHTML = '';
   if (view === 'modelos') {
-    sub.textContent = 'Clique para copiar o atalho';
+    // a assinatura dos modelos vem do perfil: sem ele, o subtítulo leva às configurações
+    if (profile?.name?.trim()) sub.textContent = 'Textos prontos para usar no Kanboard';
+    else {
+      sub.innerHTML = '<button type="button" class="link-btn" title="Nome, cargo e setor entram na assinatura dos modelos">Perfil não preenchido</button>';
+      sub.querySelector('button').addEventListener('click', () => openOptions('perfil'));
+    }
     actions.innerHTML = '<button type="button" class="link-btn" id="manageModels" title="Criar, editar ou ocultar modelos">Gerenciar</button>';
     $('manageModels').addEventListener('click', () => openOptions('modelos'));
     return;
   }
   if (view === 'solicitacao') {
-    sub.textContent = 'Abre no Kanboard e fica registrada na Intranet';
+    sub.textContent = 'Abre solicitações direto no Kanboard';
     return;
   }
   if (view === 'atalhos') {
@@ -268,13 +277,7 @@ function renderHeader() {
     }
     return;
   }
-  const name = profile?.name?.trim();
-  if (name) {
-    sub.textContent = [name, profile.role].filter(Boolean).join(' · ');
-  } else {
-    sub.innerHTML = '<button type="button" class="link-btn" title="Nome, cargo e setor entram na assinatura dos modelos">Preencher meu perfil</button>';
-    sub.querySelector('button').addEventListener('click', () => openOptions('perfil'));
-  }
+  renderSprintsSub(sub);
   const live = ['working', 'off', 'day-paused', 'ended', 'error'].includes(monitorStatus?.state);
   if (live && !accessMissing) {
     const at = monitorStatus?.at;
@@ -282,6 +285,23 @@ function renderHeader() {
       <span>${checking ? 'Verificando…' : at ? relativeTime(at) : ''}</span>${sm(icons.refresh, 14)}</button>`;
     $('checkNow').addEventListener('click', checkNow);
   }
+}
+
+/**
+ * Subtítulo da aba de horas: as sprints acompanhadas, no espaço que já existe.
+ * Uma sprint mostra o nome; várias mostram a quantidade e os nomes na dica.
+ * O clique abre a escolha das sprints nas configurações.
+ */
+function renderSprintsSub(sub) {
+  const ids = [...new Set(String(settings.sprintIds || '').split(/[\s,;]+/).filter((id) => /^\d+$/.test(id)))];
+  const nome = (id) => sprintNomes.find((p) => String(p.id) === id)?.name || `Sprint ${id}`;
+  const nomes = ids.map(nome);
+  const texto = !ids.length ? 'Nenhuma sprint acompanhada'
+    : ids.length === 1 ? nomes[0]
+    : `${ids.length} sprints acompanhadas`;
+  const dica = ids.length ? `Sprints acompanhadas: ${nomes.join(', ')}` : 'Nenhuma sprint escolhida nas configurações';
+  sub.innerHTML = `<button type="button" class="sub-btn" title="${esc(dica)}">${esc(texto)}</button>`;
+  sub.querySelector('button').addEventListener('click', () => openOptions('cronometro'));
 }
 
 // ── Agora ────────────────────────────────────────────────────────────────
@@ -328,6 +348,15 @@ function chipButton(id, label, { icon = '', title = '' } = {}) {
 }
 const BUSY_LABEL = { start: 'Iniciando…', resume: 'Retomando…', end: 'Encerrando…', pauseDay: 'Pausando…', retry: 'Verificando…', pauseNow: 'Pausando…', overtime: 'Aguarde…' };
 
+/** Texto do cartão fora do expediente ou encerrado, explicando um encerramento fora do horário. */
+function foraTexto(s, ended) {
+  const f = s.foraEncerrado;
+  const motivo = f?.auto ? ' (5 min sem card contando)' : '';
+  if (f && f.volta) return `Fora do horário encerrado às ${clockTime(f.at)}${motivo}.`;
+  if (f?.auto && ended) return `Encerrado sozinho${motivo}. Avisos desligados até o próximo expediente.`;
+  return 'Avisos desligados até o próximo expediente.';
+}
+
 function heroCard(s) {
   const meta = STATE_META[s.state];
   const snoozed = (s.snoozedUntil || 0) > Date.now() && ['working', 'off'].includes(s.state);
@@ -339,32 +368,51 @@ function heroCard(s) {
     const notes = [];
     let origem = '';
     if (ov?.mode === 'on' && ov.horaExtra) {
-      notes.push(`A pausa automática volta às ${clockTime(ov.until)}, com 5 minutos de aviso.`);
+      notes.push(`Pausa automática volta às ${clockTime(ov.until)}.`);
     } else if (ov?.mode === 'on') {
       const onde = foraDoHorario(ov.since);
       if (ov.origem?.taskId) {
         origem = `<button type="button" class="origem" data-act="open" data-ref="${esc(ov.origem.ref)}" title="Abrir o card no Kanboard">
-            ${CLOCK}<span>Começou às <b>${clockTime(ov.since)}</b>, ${onde}, ${ov.auto ? 'quando o card' : 'ao retomar o card'} <b>#${esc(ov.origem.taskId)}</b> ${esc(ov.origem.title || '')} ${ov.auto ? 'começou a contar tempo' : ''}</span></button>`;
+            ${CLOCK}<span>${ov.auto ? 'Começou com' : 'Iniciado ao retomar'} <b>#${esc(ov.origem.taskId)}</b> ${esc(ov.origem.title || '')}</span></button>`;
       } else {
-        origem = `<p class="origem">${CLOCK}<span>Começou às <b>${clockTime(ov.since)}</b>, ${onde}, pelo botão Iniciar expediente.</span></p>`;
+        origem = `<p class="origem">${CLOCK}<span>Iniciado ${onde} pelo botão Iniciar expediente.</span></p>`;
       }
+    }
+    // Começou antes do horário, no intervalo ou depois: a linha do tempo do horário não se aplica.
+    const foraHorario = ov?.mode === 'on' && !ov.horaExtra;
+    const semCard = foraHorario && s.semCard?.ate > Date.now() ? s.semCard : null;
+    if (foraHorario && !semCard) {
+      // Antes do horário ou no intervalo vale até o próximo período; depois do horário, até o fim do dia.
+      const voltaNormal = sch.nextStart && Math.abs(sch.nextStart - ov.until) < 60000;
+      notes.push(voltaNormal ? `Horário normal a partir das ${clockTime(ov.until)}.` : 'Vale até o fim do dia.');
     }
     if (snoozed) notes.push(`Avisos em silêncio até ${clockTime(s.snoozedUntil)}.`);
     const fimPerto = !ov?.horaExtra && sch.until && sch.until - Date.now() <= 15 * 60000 && sch.until > Date.now();
-    const title = ov?.horaExtra ? 'Hora extra' : 'Expediente';
-    const faltam = sch.until && sch.until > Date.now() ? `<span class="hero-side">faltam <b>${duration(sch.until - Date.now()).replace(/(\d+ h \d+) min$/, '$1')}</b></span>` : '';
+    const title = ov?.horaExtra ? 'Hora extra' : foraHorario ? 'Fora do horário' : 'Expediente';
+    const curto = (ms) => duration(ms).replace(/(\d+ h \d+) min$/, '$1');
+    const sub = foraHorario ? `desde ${clockTime(ov.since)}` : sch.until ? `até ${clockTime(sch.until)}` : '';
+    const lado = foraHorario
+      ? `<span class="hero-side">há <b>${curto(Date.now() - ov.since)}</b></span>`
+      : sch.until && sch.until > Date.now() ? `<span class="hero-side">faltam <b>${curto(sch.until - Date.now())}</b></span>` : '';
     const sino = `<button type="button" class="icon-btn chip-icon" data-act="snooze" aria-label="${snoozed ? 'Reativar avisos' : 'Silenciar avisos por 1 hora'}" title="${snoozed ? 'Reativar avisos agora' : 'Silenciar avisos por 1 hora. A pausa automática continua valendo.'}">${sm(snoozed ? icons.bell : icons.bellOff, 15)}</button>`;
-    return `<section class="hero hero-compacto" aria-label="Expediente">
-        <div class="hero-head"><span class="dot green"></span><strong>${title}</strong>${sch.until ? `<span class="hero-sub">até ${clockTime(sch.until)}</span>` : ''}${faltam}</div>
-        ${ov?.horaExtra ? '' : dayBar()}
+    const contagem = semCard ? `<div class="semcard"><span class="semcard-min">${Math.max(1, Math.ceil((semCard.ate - Date.now()) / 60000))} min</span>
+        <span>Sem card contando tempo. Encerra às <b>${clockTime(semCard.ate)}</b>.</span></div>` : '';
+    const encerrar = chipButton('end', foraHorario ? 'Encerrar agora' : 'Encerrar o dia', {
+      icon: sm(icons.moon, 13),
+      title: foraHorario ? 'Encerra o expediente fora do horário. O horário normal continua valendo.' : 'Pausa os cards em andamento e desliga os avisos até o próximo expediente.',
+    });
+    return `<section class="hero hero-compacto${semCard ? ' amber' : ''}" aria-label="Expediente">
+        <div class="hero-head"><span class="dot ${semCard ? 'amber' : 'green'}"></span><strong>${title}</strong>${sub ? `<span class="hero-sub">${sub}</span>` : ''}${lado}</div>
+        ${ov?.mode === 'on' ? '' : dayBar()}
+        ${contagem}
         ${origem}
         ${notes.length ? `<p class="hero-note">${notes.join(' ')}</p>` : ''}
-        ${fimPerto ? `<p class="hero-hint">O expediente termina às ${clockTime(sch.until)}. <button type="button" class="link-btn" data-act="overtime">Vou fazer hora extra</button></p>` : ''}${err}
+        ${fimPerto ? '<p class="hero-hint"><button type="button" class="link-btn" data-act="overtime">Vou fazer hora extra</button></p>' : ''}${err}
         <div class="hero-chips">
           ${ov?.horaExtra
             ? chipButton('overtime', 'Estender', { icon: sm(icons.clock, 13), title: 'Mais tempo de hora extra' })
-            : chipButton('pauseDay', 'Pausar', { icon: sm(icons.pause, 13), title: 'Pausa os apontamentos em andamento, com o motivo, e silencia os avisos até a retomada.' })}
-          ${chipButton('end', 'Encerrar o dia', { icon: sm(icons.moon, 13), title: 'Pausa os cards em andamento e desliga os avisos até o próximo expediente.' })}
+            : semCard ? '' : chipButton('pauseDay', 'Pausar', { icon: sm(icons.pause, 13), title: 'Pausa os apontamentos com um motivo e silencia os avisos até a volta.' })}
+          ${encerrar}
           ${sino}
         </div>
       </section>`;
@@ -375,7 +423,7 @@ function heroCard(s) {
     return `<section class="hero amber" aria-label="Expediente">
         <div class="hero-head"><span class="dot amber"></span><strong>${meta.title}</strong></div>
         ${p.since ? `<div class="hero-big"><span class="big">${duration(Date.now() - p.since)}</span><span class="big-sub">${p.reason ? `de ${esc(p.reason.toLowerCase())}, ` : ''}desde ${clockTime(p.since)}</span></div>` : ''}
-        <p class="hero-text">Avisos em silêncio. Ao retomar, você escolhe qual card volta a contar tempo.</p>${err}
+        <p class="hero-text">Avisos em silêncio. Na volta, você escolhe o card.</p>${err}
         ${button('resume', 'Retomar expediente', { kind: 'primary', icon: PLAY, block: true })}
         ${button('end', 'Encerrar o dia', { kind: 'ghost', block: true })}
       </section>`;
@@ -387,7 +435,7 @@ function heroCard(s) {
     return `<section class="hero amber" aria-label="Fim do expediente">
         <div class="hero-head"><span class="dot amber"></span><strong>Expediente terminou às ${clockTime(g.endedAt)}</strong></div>
         <div class="hero-big"><span class="big">${faltam} min</span><span class="big-sub">até a pausa automática, às ${clockTime(g.pauseAt)}</span></div>
-        <p class="hero-text">${g.cards === 1 ? 'O card em andamento será pausado.' : `Os ${g.cards} cards em andamento serão pausados.`} Com hora extra, eles continuam contando.</p>${err}
+        <p class="hero-text">${g.cards === 1 ? 'O card em andamento será pausado.' : `Os ${g.cards} cards em andamento serão pausados.`} Com hora extra, seguem contando.</p>${err}
         <div class="hero-actions">
           ${button('overtime', 'Fazer hora extra', { kind: 'primary', icon: sm(icons.clock) })}
           ${button('pauseNow', 'Pausar agora', { icon: sm(icons.pause) })}
@@ -400,10 +448,10 @@ function heroCard(s) {
     return `<section class="hero" aria-label="Expediente">
         <div class="hero-head"><span class="dot gray"></span><strong>${meta.title}</strong>${ended && s.override?.since ? `<span class="hero-side">às ${clockTime(s.override.since)}</span>` : ''}</div>
         ${sch.nextStart ? `<div><p class="hero-label">Próximo expediente</p><p class="hero-when">${cap(whenText(sch.nextStart))}</p></div>` : ''}
-        <p class="hero-text">${ended ? 'Os avisos ficam desligados até o próximo expediente.' : 'Fora do horário, os apontamentos não são acompanhados e os avisos ficam desligados.'}${snoozed ? ` Avisos em silêncio até ${clockTime(s.snoozedUntil)}.` : ''}</p>${err}
+        <p class="hero-text">${foraTexto(s, ended)}${snoozed ? ` Avisos em silêncio até ${clockTime(s.snoozedUntil)}.` : ''}</p>${err}
         ${ended
           ? button('start', 'Retomar expediente', { kind: 'primary', icon: PLAY, block: true, title: 'Desfaz o encerramento e volta a acompanhar agora.' })
-          : button('start', 'Iniciar expediente agora', { icon: PLAY, block: true, title: 'Começa agora. Os apontamentos não são pausados até o fim do próximo período.' })}
+          : button('start', 'Iniciar expediente agora', { icon: PLAY, block: true, title: 'Vale até o próximo período (depois do horário, até o fim do dia). Encerra sozinho após 5 min sem card contando.' })}
       </section>`;
   }
 
@@ -428,52 +476,60 @@ function cardWhere(c) {
 
 const cardTitle = (c) => `<span class="card-id">#${esc(c.taskId)}</span> ${esc(c.title)}`;
 
+/** Quando pausou e por onde: "pausado há 3 h no Kanboard". */
+const pausaTexto = (c) => (c.pausedAt ? `pausado ${relativeTime(c.pausedAt)}${ORIGEM_PAUSA[c.origem] ? ` ${ORIGEM_PAUSA[c.origem]}` : ''}` : '');
+
+/**
+ * Um card em qualquer lista: número e título completo, etiqueta do estado com o detalhe
+ * e, à direita no topo, a ação (ou a seta de abrir no Kanboard).
+ */
+function cardItem(c, { pill, detalhe = [], acao = '' }) {
+  const meta = [...detalhe, c.subtask || c.subtaskTitle].filter(Boolean).join(' · ');
+  return `<div class="item">
+      <button type="button" class="item-open" data-act="open" data-ref="${esc(c.ref)}" title="Abrir no Kanboard">
+        <span class="item-title">${cardTitle(c)}</span>
+        <span class="item-meta">${pill}${meta ? `<span>${esc(meta)}</span>` : ''}</span>
+      </button>
+      <span class="item-acao">${acao || `<span class="item-go" aria-hidden="true">${CHEVRON}</span>`}</span>
+    </div>`;
+}
+
 function cardLists(s) {
   const cards = s.cards || [];
   const running = cards.filter(pausavel);
   const outros = cards.filter((c) => c.running && !c.acao);
   const paused = cards.filter(retomavel);
-  const openBtn = (c, cls) => `<button type="button" class="${cls}-open" data-act="open" data-ref="${esc(c.ref)}" title="Abrir o requisito no Kanboard">`;
+  const voltou = s.reprovados || [];
+  const secao = (titulo, itens, { classe = '', nota = '' } = {}) => `<section aria-label="${esc(titulo)}">
+      <h2 class="section-title">${titulo} · ${itens.length}</h2>${nota ? `<p class="section-note">${nota}</p>` : ''}
+      <div class="list${classe ? ` ${classe}` : ''}">${itens.join('')}</div></section>`;
   let html = '';
   if (running.length) {
-    html += `<section aria-label="Apontando agora"><h2 class="section-title">Apontando agora</h2>
-      ${running.map((c) => `<div class="card running" data-ref="${esc(c.ref)}">
-          ${openBtn(c, 'card')}
-            <span class="card-title">${cardTitle(c)}</span>
-            <span class="card-meta"><span class="pill green"><i></i>${faseDe(c)?.andamento || "Apontando"}</span>${esc(c.since ? `desde ${clockTime(c.since)} · ${duration(Date.now() - c.since)}` : cardWhere(c))}</span>
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" data-act="pauseCard" data-ref="${esc(c.ref)}" title="Pausar ${esc(oQue(c))}" aria-label="Pausar ${esc(oQue(c))}">Pausar</button>
-        </div>`).join('')}</section>`;
+    html += secao('Apontando agora', running.map((c) => cardItem(c, {
+      pill: `<span class="pill green"><i></i>${faseDe(c)?.andamento || 'Apontando'}</span>`,
+      detalhe: c.since ? [`desde ${clockTime(c.since)}`, duration(Date.now() - c.since)] : [],
+      acao: `<button type="button" class="btn btn-secondary btn-sm" data-act="pauseCard" data-ref="${esc(c.ref)}" title="Pausar ${esc(oQue(c))}" aria-label="Pausar ${esc(oQue(c))}">Pausar</button>`,
+    })), { classe: 'running' });
   }
-  const voltou = s.reprovados || [];
   if (voltou.length) {
-    html += `<section aria-label="Voltou do teste"><h2 class="section-title">Voltou do teste · ${voltou.length}</h2><div class="list">
-      ${voltou.map((r) => `<button type="button" class="row-open row-go" data-act="open" data-ref="${esc(r.ref)}" title="Abrir o card no Kanboard">
-          <span><span class="row-title">${cardTitle(r)}</span><span class="row-meta"><span class="pill red">Reprovado no teste</span>${esc(r.subtaskTitle)}</span></span>${CHEVRON}</button>`).join('')}</div></section>`;
+    html += secao('Voltou do teste', voltou.map((r) => cardItem(r, { pill: '<span class="pill red">Reprovado no teste</span>' })));
   }
   if (paused.length) {
-    html += `<section aria-label="Pausados"><h2 class="section-title">Pausados · ${paused.length}</h2><div class="list">
-      ${paused.map((c) => {
-        const pill = `<span class="pill amber">${faseDe(c)?.parado || 'Parado'}</span>`;
-        const acao = busy === `resume:${c.ref}`
-          ? '<span class="spinner" aria-label="Retomando"></span>'
-          : `<button type="button" class="btn btn-secondary btn-sm btn-retomar" data-act="resumeCard" data-ref="${esc(c.ref)}" title="Retomar ${esc(oQue(c))}" aria-label="Retomar ${esc(oQue(c))}">${PLAY}Retomar</button>`;
-        return `<div class="row" data-ref="${esc(c.ref)}">
-          ${openBtn(c, 'row')}
-            <span class="row-title">${cardTitle(c)}</span><span class="row-meta">${pill}${esc(cardWhere(c))}</span>
-          </button>
-          ${acao}
-        </div>`;
-      }).join('')}</div></section>`;
+    html += secao('Pausados', paused.map((c) => cardItem(c, {
+      pill: `<span class="pill amber">${faseDe(c)?.parado || 'Parado'}</span>`,
+      detalhe: [pausaTexto(c)],
+      acao: busy === `resume:${c.ref}`
+        ? '<span class="spinner" aria-label="Retomando"></span>'
+        : `<button type="button" class="btn btn-secondary btn-sm" data-act="resumeCard" data-ref="${esc(c.ref)}" title="Retomar ${esc(oQue(c))}" aria-label="Retomar ${esc(oQue(c))}">${PLAY}Retomar</button>`,
+    })));
   }
   if (outros.length) {
-    html += `<section aria-label="Outros apontamentos"><h2 class="section-title">Outros apontamentos · ${outros.length}</h2>
-      <p class="section-note">Status fora de desenvolvimento e teste: pausa e retomada só no Kanboard.</p><div class="list">
-      ${outros.map((c) => `<div class="row">${openBtn(c, 'row')}
-          <span class="row-title">${cardTitle(c)}</span><span class="row-meta"><span class="pill gray">${esc(c.statusName || 'Em andamento')}</span>${esc(cardWhere(c))}</span></button></div>`).join('')}</div></section>`;
+    html += secao('Outros apontamentos', outros.map((c) => cardItem(c, {
+      pill: `<span class="pill gray">${esc(c.statusName || 'Em andamento')}</span>`,
+    })), { nota: 'Pausa e retomada só pelo Kanboard.' });
   }
   if (!cards.length && !voltou.length && ['working', 'off', 'day-paused', 'ended'].includes(s.state)) {
-    html += '<p class="empty-note"><strong>Nenhum card em andamento ou pausado</strong>Os cards em andamento nas sprints acompanhadas aparecem aqui.</p>';
+    html += '<p class="empty-note"><strong>Nenhum card em andamento ou pausado</strong>Nas sprints acompanhadas.</p>';
   }
   return html;
 }
@@ -495,11 +551,11 @@ function setupHtml(s) {
       ${done ? '<span class="sr-only">concluído</span>' : ''}</li>`;
   const p = settings.workIntervals.map((i) => `${i.start}–${i.end}`).join(' e ');
   return `<div class="intro"><h2>Primeiros passos</h2>
-      <p>Avisos de apontamento parado e pausa automática no intervalo e no fim do dia, com a conta do Kanboard conectada.</p></div>
+      <p>Avisos de apontamento parado e pausa automática no intervalo e no fim do dia.</p></div>
     <ol class="steps">
-      ${step(1, connected, !connected, 'Conta do Kanboard', 'Usuário e token da API. Configurações salvas antes voltam sozinhas.', '<button type="button" class="btn btn-primary" data-act="connect">Conectar</button>')}
-      ${step(2, sprintsOk, connected && !sprintsOk, 'Sprints acompanhadas', connected ? 'Onde estão os seus cards.' : 'Onde estão os seus cards. Disponível depois de conectar.', '<button type="button" class="btn btn-primary" data-act="sprints">Escolher sprints</button>')}
-      ${step(3, false, false, 'Horário de trabalho', `Já vem com ${p}. Dá para mudar nas configurações.`, '')}
+      ${step(1, connected, !connected, 'Conta do Kanboard', 'Usuário e token da API.', '<button type="button" class="btn btn-primary" data-act="connect">Conectar</button>')}
+      ${step(2, sprintsOk, connected && !sprintsOk, 'Sprints acompanhadas', connected ? 'Onde estão os seus cards.' : 'Disponível depois de conectar.', '<button type="button" class="btn btn-primary" data-act="sprints">Escolher sprints</button>')}
+      ${step(3, false, false, 'Horário de trabalho', `${p}. Ajustável nas configurações.`, '')}
     </ol>`;
 }
 
@@ -514,13 +570,13 @@ function renderAgora() {
   }
   if (s.state === 'disabled') {
     host.innerHTML = `<section class="hero"><div class="hero-head"><span class="dot gray"></span><strong>Controle de horas desligado</strong></div>
-      <p class="hero-text">Ligado, a extensão avisa sobre apontamento parado e pausa os cards no intervalo e no fim do dia.</p>
+      <p class="hero-text">Sem avisos e sem pausa automática.</p>
       <button type="button" class="btn btn-primary btn-block" data-act="enable">Ligar nas configurações</button></section>`;
     return;
   }
   if (s.state === 'no-access') {
     host.innerHTML = `<section class="hero red"><div class="hero-head"><span class="dot red"></span><strong>Acesso aos sites desativado</strong></div>
-      <p class="hero-text">Sem esse acesso, a extensão não lê seus cards nem cria solicitações.</p>
+      <p class="hero-text">Sem ele, a extensão não lê cards nem cria solicitações.</p>
       <button type="button" class="btn btn-primary btn-block" data-act="grant">Permitir acesso</button></section>`;
     return;
   }
@@ -599,7 +655,7 @@ function openPauseSheet({ ref }) {
   const nextBack = monitorStatus?.schedule?.until;
   const who = card ? oQue(card) : running.length === 1 ? oQue(running[0]) : running.length ? `os ${running.length} apontamentos de desenvolvimento e teste` : 'nenhum apontamento';
   const resumo = card
-    ? `${cap(esc(who))} fica parado no Kanboard (${(faseDe(card)?.parado || "parado").toLowerCase()}), com o motivo como comentário.`
+    ? `${cap(esc(who))} fica parado no Kanboard, com o motivo como comentário.`
     : `${running.length ? `${cap(esc(who))} ${running.length > 1 ? 'ficam parados' : 'fica parado'} no Kanboard, com o motivo como comentário.` : 'Nenhum apontamento de desenvolvimento ou teste em andamento.'} Os avisos ficam em silêncio até a volta.${outros ? ` ${outros === 1 ? 'O apontamento em outro status continua' : `Os ${outros} apontamentos em outros status continuam`} como ${outros === 1 ? 'está' : 'estão'}.` : ''}`;
   let chosen = null;
   const sheet = openSheet(`
@@ -653,16 +709,18 @@ function openPauseSheet({ ref }) {
 
 function askEndDay() {
   const running = (monitorStatus?.cards || []).filter(pausavel).length;
-  if (!running) { runAction('end', Message.monitorWorkEnd, 'Não foi possível encerrar o dia.'); return; }
+  const ov = monitorStatus?.override;
+  const fora = monitorStatus?.state === 'working' && ov?.mode === 'on' && !ov.horaExtra;
+  if (!running) { runAction('end', Message.monitorWorkEnd, fora ? 'Não foi possível encerrar.' : 'Não foi possível encerrar o dia.'); return; }
   const sheet = openSheet(`
     <div class="sheet-head">
-      <div><h2 id="sheetTitle">Encerrar o dia</h2>
-      <p>${running === 1 ? 'O apontamento de desenvolvimento ou teste em andamento fica parado' : `Os ${running} apontamentos de desenvolvimento e teste em andamento ficam parados`} no Kanboard. Os avisos ficam desligados até o próximo expediente.</p></div>
+      <div><h2 id="sheetTitle">${fora ? 'Encerrar o expediente fora do horário' : 'Encerrar o dia'}</h2>
+      <p>${running === 1 ? 'O apontamento de desenvolvimento ou teste em andamento fica parado' : `Os ${running} apontamentos de desenvolvimento e teste em andamento ficam parados`} no Kanboard. ${fora ? 'O horário normal continua valendo.' : 'Os avisos ficam desligados até o próximo expediente.'}</p></div>
       <button type="button" class="icon-btn" data-close aria-label="Fechar">${sm(icons.close, 16)}</button>
     </div>
     <div class="sheet-actions">
       <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
-      <button type="button" class="btn btn-primary" id="sheetOk">Encerrar o dia</button>
+      <button type="button" class="btn btn-primary" id="sheetOk">${fora ? 'Encerrar agora' : 'Encerrar o dia'}</button>
     </div>`);
   const ok = $('sheetOk');
   ok.focus();
@@ -1008,7 +1066,7 @@ function renderRequest() {
   if (!pronto) {
     gate.innerHTML = `<section class="gate">
         <h2>Contas a conectar</h2>
-        <p>A Nova solicitação fica disponível com as contas do Kanboard e da Intranet conectadas nas configurações.</p>
+        <p>A Nova solicitação usa as contas do Kanboard e da Intranet.</p>
         <ul class="contas">${contaItem(contas.kanboard, 'Kanboard')}${contaItem(contas.intranet, 'Intranet')}</ul>
         <button type="button" class="btn btn-primary btn-block" data-conectar="${contas.kanboard ? 'intranet' : 'kanboard'}">Conectar contas</button>
       </section>`;
@@ -1030,7 +1088,7 @@ function renderRequest() {
         <dt>Solicitante</dt><dd>${esc(d.nomeSolicitante || '–')}</dd>
         <dt>Retorno</dt><dd>${esc(d.emailParaRetorno || '–')}</dd>
       </dl>`
-    : `<div class="hint"><p>Cliente, solicitante e e-mail ainda não estão salvos. Salvos, o formulário já abre preenchido.</p><button type="button" class="link-btn" data-edit>Salvar nas configurações</button></div>`;
+    : `<div class="hint"><p>Cliente, solicitante e e-mail não salvos: o formulário abre em branco.</p><button type="button" class="link-btn" data-edit>Salvar nas configurações</button></div>`;
   host.querySelector('[data-edit]').addEventListener('click', () => openOptions('solicitacao'));
 }
 
@@ -1098,97 +1156,85 @@ async function atualizarErros() {
 let projetoErros = null; // projeto escolhido na aba Erros
 
 const numero = (n) => Number(n || 0).toLocaleString('pt-BR');
-const diaCurto = (iso) => { const [, m, d] = String(iso).split('-'); return `${d}/${m}`; };
-function diaDaSerie(inicio, i) {
-  const d = new Date(`${inicio}T12:00:00`);
-  d.setDate(d.getDate() + i);
-  return d.toISOString().slice(0, 10);
+
+/** Hoje contra a média dos 7 dias anteriores: subir é ruim (mais erro), descer é bom. */
+function comparaMedia(hoje, dias) {
+  const ant = dias.slice(-8, -1);
+  if (!ant.length) return '';
+  const media = ant.reduce((a, b) => a + b, 0) / ant.length;
+  if (!media) return hoje ? '<span class="delta sobe">novo</span>' : '';
+  const pct = Math.round(((hoje - media) / media) * 100);
+  if (Math.abs(pct) < 5) return `<span class="delta" title="Média de ${numero(Math.round(media))} por dia">na média</span>`;
+  return `<span class="delta ${pct > 0 ? 'sobe' : 'desce'}" title="Média de ${numero(Math.round(media))} por dia nos 7 dias anteriores">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}% da média</span>`;
 }
 
-/** Variação contra os 7 dias anteriores: subir é ruim (mais erro), descer é bom. */
-function deltaHtml(atual, anterior) {
-  if (!anterior) return atual ? '<span class="delta sobe" title="Sem ocorrências nos 7 dias anteriores">novo</span>' : '';
-  const pct = Math.round(((atual - anterior) / anterior) * 100);
-  const cls = pct > 0 ? 'sobe' : pct < 0 ? 'desce' : '';
-  return `<span class="delta ${cls}" title="Contra ${numero(anterior)} nos 7 dias anteriores">${pct > 0 ? '▲' : pct < 0 ? '▼' : ''} ${Math.abs(pct)}%</span>`;
-}
-
-/** Barras dos 30 dias; os 7 últimos (a janela do painel) em destaque. */
-function serieSvg(serie, inicio) {
-  const n = serie.length;
-  const max = Math.max(1, ...serie);
-  const W = 352, H = 40, gap = 2;
-  const w = (W - gap * (n - 1)) / n;
-  const bars = serie.map((v, i) => {
-    const h = v ? Math.max(2, (v / max) * (H - 2)) : 0;
-    const x = i * (w + gap);
-    return `<g data-tip="${diaCurto(diaDaSerie(inicio, i))} · ${numero(v)} ${v === 1 ? 'ocorrência' : 'ocorrências'}">
-      <rect class="hit" x="${x.toFixed(1)}" y="0" width="${(w + gap).toFixed(1)}" height="${H}"></rect>
-      <rect class="bar${i >= n - 7 ? ' janela' : ''}" x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5"></rect></g>`;
-  }).join('');
-  return `<div class="chart">
-      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Ocorrências por dia nos últimos 30 dias, máximo de ${numero(max)} num dia">
-        <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#e3e8f0" stroke-width="1"></line>${bars}</svg>
-      <div class="chart-tip" hidden></div>
-      <div class="chart-eixo"><span>${diaCurto(inicio)}</span><span>30 dias · em azul, os últimos 7</span><span>Hoje</span></div>
-    </div>`;
-}
-
-function situacaoHtml(sit) {
-  const itens = [['c-pend', 'pendentes', sit.pendentes], ['c-card', 'com card', sit.card], ['c-res', 'resolvidos', sit.resolvido], ['c-irr', 'não relevantes', sit.irrelevante]];
-  if (!itens.some(([, , v]) => v)) return '';
-  return `<div class="stackbar" role="img" aria-label="Erros com ocorrência em 30 dias: ${itens.map(([, n, v]) => `${v || 0} ${n}`).join(', ')}">
-      ${itens.filter(([, , v]) => v).map(([c, n, v]) => `<i class="${c}" style="flex:${v}" title="${numero(v)} ${n}"></i>`).join('')}</div>
-    <ul class="legenda" title="Erros com ocorrência nos últimos 30 dias">${itens.map(([c, n, v]) => `<li><i class="${c}"></i><b>${numero(v)}</b>${n}</li>`).join('')}</ul>`;
-}
-
-function visaoGeral(p) {
+/** Hoje: ocorrências do dia, sinais dos pendentes e os últimos 14 dias. */
+function hojeHtml(p) {
+  const dias = Array.isArray(p.dias) ? p.dias : [];
+  const hoje = dias.at(-1) ?? 0;
+  const ultimos = dias.slice(-14);
+  const max = Math.max(1, ...ultimos);
   const sinais = [
-    p.voltaram ? `<b class="voltou">${p.voltaram}</b> ${p.voltaram === 1 ? 'voltou' : 'voltaram'}` : '',
+    `<b>${numero(p.pendentes)}</b> ${p.pendentes === 1 ? 'pendente' : 'pendentes'}`,
     p.novos ? `<b>${p.novos}</b> ${p.novos === 1 ? 'novo' : 'novos'}` : '',
-    p.crescendo ? `<b>${p.crescendo}</b> crescendo` : '',
+    p.voltaram ? `<b class="voltou">${p.voltaram}</b> ${p.voltaram === 1 ? 'voltou' : 'voltaram'}` : '',
   ].filter(Boolean).join(' · ');
-  const temSerie = Array.isArray(p.serie) && p.serie.length;
-  return `<section class="painel-card" aria-label="Visão geral de ${esc(p.nome)}">
-      <div class="kpis">
-        <div><p class="kpi-label">Ocorrências · 7 dias</p>
-          <div class="kpi-row"><span class="kpi">${numero(p.ocorrencias)}</span>${deltaHtml(p.ocorrencias || 0, p.anterior || 0)}</div></div>
-        <div><p class="kpi-label">Pendentes de decisão</p>
-          <div class="kpi-row"><span class="kpi">${numero(p.pendentes)}</span></div>
-          <p class="kpi-sub">${sinais || 'Sem sinais de alerta'}</p></div>
+  return `<section class="painel-card hoje" aria-label="Hoje em ${esc(p.nome)}">
+      <div class="hoje-num">
+        <p class="kpi-label">Ocorrências hoje</p>
+        <p class="kpi-row"><span class="kpi">${numero(hoje)}</span>${comparaMedia(hoje, dias)}</p>
+        <p class="kpi-sub">${sinais}</p>
       </div>
-      ${temSerie ? serieSvg(p.serie, p.serie_inicio) : ''}
-      ${p.situacao ? situacaoHtml(p.situacao) : ''}
+      ${ultimos.length ? `<div class="mini" role="img" aria-label="Ocorrências nos últimos ${ultimos.length} dias">
+        <div class="mini-barras">${ultimos.map((v, i) => `<i${i === ultimos.length - 1 ? ' class="hoje"' : ''} style="height:${v ? Math.max(2, Math.round((v / max) * 34)) : 1}px" title="${numero(v)}"></i>`).join('')}</div>
+        <span>${ultimos.length} dias · hoje</span></div>` : ''}
     </section>`;
 }
 
-/** O pendente que mais acontece: o que a pessoa olha e pensa "esse precisa de atenção". */
-function destaqueHtml(p) {
-  const e = (p.mais_ocorrem || [])[0];
-  if (!e) return '';
-  const quente = e.voltou || e.em_alta;
-  const sinal = e.voltou ? ' · voltou' : e.em_alta ? ' · crescendo' : e.novo ? ' · novo' : '';
-  return `<button type="button" class="destaque${quente ? ' quente' : ''}" data-painel="${esc(p.id)}" data-fp="${esc(e.fp)}" title="${esc([e.sqlstate, e.mensagem].filter(Boolean).join(' · ') || 'Abrir este erro no painel')}">
-      <span class="destaque-head"><span class="kpi-label">Pendente com mais ocorrências${sinal}</span>${deltaHtml(e.ocorrencias, e.anterior)}</span>
-      <span class="destaque-path">${esc(e.path || 'Erro SQL')}</span>
-      <span class="destaque-nums"><strong>${numero(e.ocorrencias)}</strong>${e.ocorrencias === 1 ? 'ocorrência' : 'ocorrências'} em 7 dias · ${plural(e.empresas || 0, 'empresa', 'empresas')}</span>
-    </button>`;
+/** Situação no painel: pendente (ou que voltou depois de resolvido) e com card. */
+function situacaoErro(e) {
+  if (e.voltou) return '<span class="pill red">Voltou</span>';
+  if (e.status === 'card') {
+    const nCard = String(e.card || '').match(/solicitacao\/(\d+)/)?.[1];
+    return `<span class="pill blue">Com card${nCard ? ` #${esc(nCard)}` : ''}</span>`;
+  }
+  return '<span class="pill amber">Pendente</span>';
+}
+
+/** Os erros com mais ocorrências hoje: só pendentes e com card. */
+function maisHojeHtml(p) {
+  const lista = p.mais_hoje || [];
+  if (!lista.length) return '<p class="empty-note"><strong>Nenhuma ocorrência hoje</strong></p>';
+  const total = (p.dias || []).at(-1) || 0;
+  return `<section aria-label="Mais ocorrências hoje"><h2 class="section-title">Mais ocorrências hoje</h2><div class="list">
+      ${lista.map((e, i) => {
+        const pct = total ? Math.round((e.hoje / total) * 100) : 0;
+        const extra = [plural(e.empresas || 0, 'empresa', 'empresas') + ' na semana', e.em_alta ? 'crescendo' : '', e.novo ? 'novo' : ''].filter(Boolean).join(' · ');
+        return `<button type="button" class="erro${i === 0 ? ' top' : ''}" data-painel="${esc(p.id)}" data-fp="${esc(e.fp)}" title="${esc([e.sqlstate, e.mensagem].filter(Boolean).join(' · ') || 'Abrir este erro no painel')}">
+          <span class="erro-info">
+            <span class="erro-path">${esc(e.path || 'Erro SQL')}</span>
+            <span class="item-meta">${situacaoErro(e)}<span>${esc(extra)}</span></span>
+            <span class="erro-peso"><i style="width:${pct}%"></i></span>
+          </span>
+          <span class="erro-n"><b>${numero(e.hoje)}</b><small>${pct}% do dia</small></span>
+        </button>`;
+      }).join('')}</div></section>`;
 }
 
 const ICON_VOLTOU = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
 
 /** Erro resolvido que voltou: aviso no topo, o mais recente do projeto; os demais, no painel. */
-function voltouHtml(lista, projeto) {
+function voltouHtml(lista, p) {
   if (!lista.length) return '';
   const r = lista[0];
   const numeroCard = String(r.card || '').match(/solicitacao\/(\d+)/)?.[1];
-  const mais = lista.length > 1 ? ` · e mais ${lista.length - 1}` : '';
+  const hoje = (p.mais_hoje || []).find((e) => e.fp === r.fp)?.hoje;
+  const titulo = lista.length === 1 ? 'Erro resolvido voltou' : `${lista.length} erros resolvidos voltaram`;
   return `<section class="voltou-aviso" aria-label="Erro resolvido que voltou">
       <span class="voltou-ico">${ICON_VOLTOU}</span>
-      <button type="button" class="voltou-text" data-painel="${esc(projeto)}" data-fp="${esc(r.fp)}" title="Abrir este erro no painel">
-        <strong>${lista.length === 1 ? 'Erro resolvido voltou' : `${lista.length} erros resolvidos voltaram`}</strong>
+      <button type="button" class="voltou-text" data-painel="${esc(p.id)}" data-fp="${esc(r.fp)}" title="Abrir este erro no painel">
+        <strong>${titulo}${hoje ? ` · ${numero(hoje)} hoje` : ''}</strong>
         <span>${esc(r.path || r.mensagem || 'Erro SQL')}</span>
-        <small>${[r.voltou_em ? `voltou ${relativeTime(r.voltou_em)}` : '', plural(r.ocorrencias || 0, 'ocorrência', 'ocorrências'), plural(r.empresas || 0, 'empresa', 'empresas')].filter(Boolean).join(' · ')}${mais}</small>
       </button>
       ${r.card ? `<button type="button" class="btn btn-secondary btn-sm" data-card="${esc(r.card)}" title="Abrir o card que tinha resolvido o erro">${numeroCard ? `#${esc(numeroCard)}` : 'Card'}</button>` : ''}
     </section>`;
@@ -1210,7 +1256,7 @@ function renderErros() {
   if (!contas.painel) {
     host.innerHTML = `<section class="gate">
         <h2>Conta a conectar</h2>
-        <p>Com a conta do painel de erros SQL conectada, esta aba resume os erros de cada projeto e a extensão avisa quando um erro já resolvido volta a acontecer.</p>
+        <p>Resumo dos erros por projeto e aviso quando um erro resolvido volta.</p>
         <ul class="contas">${contaItem(false, 'Painel de erros SQL')}</ul>
         <button type="button" class="btn btn-primary btn-block" data-conectar="painel">Conectar conta</button>
       </section>`;
@@ -1234,28 +1280,11 @@ function renderErros() {
       const v = voltaram(x.id).length;
       return `<button type="button" data-projeto="${esc(x.id)}" aria-pressed="${x.id === projetoErros}">${esc(x.nome)}<span class="seg-n${v ? ' voltou' : ''}" title="${v ? `${v} ${v === 1 ? 'voltou' : 'voltaram'} depois de resolvidos · ` : ''}${x.pendentes} pendentes">${numero(x.pendentes)}</span></button>`;
     }).join('')}</div>` : ''}
-    ${p ? voltouHtml(voltaram(p.id), p.id) : ''}
-    ${p ? visaoGeral(p) : ''}
-    ${p ? destaqueHtml(p) : ''}
+    ${p ? hojeHtml(p) : ''}
+    ${p ? voltouHtml(voltaram(p.id), p) : ''}
+    ${p ? maisHojeHtml(p) : ''}
+    <button type="button" class="btn btn-secondary btn-painel" data-painel="${esc(p?.id || '')}">Abrir o painel${CHEVRON}</button>
     ${r.erro ? `<p class="kpi-sub" role="status">${esc(r.erro)}</p>` : ''}`;
-  ligarTooltip(host);
-}
-
-/** Dica sobre a barra do dia, no lugar do title nativo (que demora a aparecer). */
-function ligarTooltip(host) {
-  const chart = host.querySelector('.chart');
-  if (!chart) return;
-  const tip = chart.querySelector('.chart-tip');
-  chart.querySelectorAll('g[data-tip]').forEach((g) => {
-    g.addEventListener('mouseenter', () => {
-      const box = g.querySelector('.bar').getBoundingClientRect();
-      const base = chart.getBoundingClientRect();
-      tip.textContent = g.dataset.tip;
-      tip.style.left = `${Math.min(Math.max(box.left - base.left + box.width / 2, 50), base.width - 50)}px`;
-      tip.hidden = false;
-    });
-  });
-  chart.addEventListener('mouseleave', () => { tip.hidden = true; });
 }
 
 function onErrosClick(e) {

@@ -108,17 +108,10 @@
           <summary>Opções avançadas</summary>
           <div class="avancado-item">
             <div>
-              <span class="label">Remover a conta do Kanboard</span>
-              <p class="help">Usuário e token saem desta extensão. A Nova solicitação e o controle de horas ficam indisponíveis até conectar de novo.</p>
+              <span class="label">Limpar credenciais</span>
+              <p class="help">Usuário e token saem desta extensão e do servidor da equipe, que para de pausar seus cards. Configurações, modelos e votos do backlog continuam na sua conta e voltam ao conectar de novo.</p>
             </div>
-            <button type="button" class="btn btn-danger btn-sm" data-remover="kanboard">Remover conta</button>
-          </div>
-          <div class="avancado-item" id="cloudAdvanced" hidden>
-            <div>
-              <span class="label">Dados no serviço da equipe</span>
-              <p class="help">Configurações e modelos pessoais guardados na sua conta.</p>
-            </div>
-            <button type="button" class="btn btn-danger btn-sm" id="cloudDelete">Apagar meus dados do serviço</button>
+            <button type="button" class="btn btn-danger btn-sm" data-limpar="kanboard">Limpar credenciais</button>
           </div>
         </details>
       </section>
@@ -153,10 +146,10 @@
           <summary>Opções avançadas</summary>
           <div class="avancado-item">
             <div>
-              <span class="label">Remover a conta da Intranet</span>
-              <p class="help">Usuário e senha saem desta extensão. A Nova solicitação fica indisponível até conectar de novo.</p>
+              <span class="label">Limpar credenciais</span>
+              <p class="help">Usuário e senha saem desta extensão. Quando a sessão da Intranet expirar, a Nova solicitação pede a entrada manual até conectar de novo.</p>
             </div>
-            <button type="button" class="btn btn-danger btn-sm" data-remover="intranet">Remover conta</button>
+            <button type="button" class="btn btn-danger btn-sm" data-limpar="intranet">Limpar credenciais</button>
           </div>
         </details>
       </section>
@@ -199,10 +192,10 @@
           <summary>Opções avançadas</summary>
           <div class="avancado-item">
             <div>
-              <span class="label">Remover a conta do painel</span>
-              <p class="help">Usuário e senha saem desta extensão. A criação pela extensão e a entrada automática no painel ficam indisponíveis.</p>
+              <span class="label">Limpar credenciais</span>
+              <p class="help">Usuário e senha saem desta extensão. A aba Erros, os avisos de erro que voltou e a entrada automática no painel ficam indisponíveis até conectar de novo.</p>
             </div>
-            <button type="button" class="btn btn-danger btn-sm" data-remover="painel">Remover conta</button>
+            <button type="button" class="btn btn-danger btn-sm" data-limpar="painel">Limpar credenciais</button>
           </div>
         </details>
       </section>
@@ -225,7 +218,13 @@
             </div>
             <div class="field">
               <label for="userRole">Cargo</label>
-              <input id="userRole" class="input" type="text" placeholder="Ex.: Analista de Testes" autocomplete="organization-title">
+              <select id="userRole" class="input">
+                <option value="">Selecione</option>
+                <option value="Desenvolvedor de Software">Desenvolvedor de Software</option>
+                <option value="Analista de Qualidade (QA)">Analista de Qualidade (QA)</option>
+                <option value="Analista de Negócios">Analista de Negócios</option>
+                <option value="Tech Lead">Tech Lead</option>
+              </select>
             </div>
             <div class="field">
               <label for="userSector">Setor</label>
@@ -275,7 +274,7 @@
         <div class="card-head with-switch">
           <div>
             <h2>Controle de horas</h2>
-            <p>Avisa sobre apontamentos parados e pausa os que ficam correndo fora do expediente.</p>
+            <p>Acompanha seus requisitos nos cards das sprints marcadas: avisa quando um apontamento fica parado e pausa o que continua contando fora do expediente.</p>
           </div>
           <label class="switch" title="Ligar ou desligar o controle de horas">
             <input type="checkbox" id="monitorEnabled"><span class="track"></span>
@@ -283,9 +282,15 @@
         </div>
 
         <div id="monitorOptions">
+          <ul class="regras">
+            <li><strong>Desenvolvimento e teste</strong><span>Só requisitos nessas fases são pausados e retomados pela extensão: vão para Desenvolvimento parado ou Teste parado e voltam para Em desenvolvimento ou Teste em andamento. Nos outros status, o card só aparece no menu, sem ações.</span></li>
+            <li><strong>Voltou do teste</strong><span>Card designado a você que foi reprovado ou está com o desenvolvimento parado aparece no menu até ser retomado.</span></li>
+            <li><strong>Pausas pelo menu</strong><span>Pausar um card, pausar o dia ou encerrar o expediente vale só para os seus requisitos de desenvolvimento e teste.</span></li>
+          </ul>
+
           <h3>Expediente</h3>
           <div class="schedule">
-            <p class="help">Seus horários de trabalho. Fora deles, os apontamentos são pausados.</p>
+            <p class="help">Manhã e tarde formam o expediente. O intervalo entre elas e o período depois do fim do dia contam como fora do horário.</p>
             <div class="schedule-row">
               <span class="label">Manhã</span>
               <input id="s1" class="input" type="time"> <span class="help">até</span> <input id="e1" class="input" type="time">
@@ -302,11 +307,11 @@
 
           <h3>Sprints acompanhadas</h3>
           <div class="field">
-            <span class="help">Só os cards das sprints marcadas são acompanhados.</span>
+            <span class="help">Só os cards das sprints marcadas entram no acompanhamento. Cards de outras sprints não geram avisos nem pausas.</span>
             <div class="sprint-chips" id="sprintChips"></div>
             <div class="row">
               <button type="button" class="btn btn-secondary" id="loadSprints">Buscar minhas sprints</button>
-              <span class="help" id="loadSprintsHint" hidden>Conecte a conta do Kanboard para buscar as sprints.</span>
+              <span class="help" id="loadSprintsHint" hidden>A busca fica disponível com a conta do Kanboard conectada.</span>
             </div>
             <div class="sprint-list" id="sprintList" hidden></div>
             <input type="hidden" id="sprintIds">
@@ -316,7 +321,7 @@
           <div class="option">
             <div>
               <span class="label">Avisar por notificação</span>
-              <p class="help">Apontamento parado em card em andamento, card pausado contando tempo ou expediente sem apontamento.</p>
+              <p class="help">Avisa quando um card em andamento está sem apontamento, quando um card pausado continua contando tempo e quando o expediente segue sem nenhum card contando (com 10 minutos de tolerância no começo). Cada aviso pode ser silenciado por 1 hora na própria notificação.</p>
               <span class="inline-setting" id="renotifyWrap">Repetir o mesmo aviso a cada
                 <select id="renotify" class="input">
                   <option value="5">5 minutos</option>
@@ -334,27 +339,17 @@
           <div class="option">
             <div>
               <span class="label">Pausar automaticamente fora do expediente</span>
-              <p class="help">No intervalo e no fim do dia, 5 minutos depois do horário, com o comentário “pausa”. Nesses 5 minutos, um aviso oferece fazer hora extra.</p>
+              <p class="help">No intervalo e no fim do dia, os requisitos ainda em andamento são pausados 5 minutos depois do horário, com o comentário “pausa” no card. Nesses 5 minutos, a notificação oferece 1 hora extra ou pausar na hora. Desligada, a extensão só avisa.</p>
             </div>
             <label class="switch"><input type="checkbox" id="autoPause"><span class="track"></span></label>
           </div>
           <div class="option">
             <div>
-              <span class="label">Iniciar o expediente com o primeiro card fora do horário</span>
-              <p class="help">O apontamento iniciado fora do horário não é pausado até o fim do próximo período. Apontamento esquecido continua sendo pausado.</p>
+              <span class="label">Card iniciado fora do horário começa o expediente</span>
+              <p class="help">O expediente fora do horário vai até o início do próximo período ou até o fim do dia, sem pausa automática. Com 5 minutos sem nenhum card contando, ele encerra sozinho (vale também para o “Iniciar expediente” do menu). Apontamento que já vinha correndo, esquecido, continua sendo pausado.</p>
             </div>
             <label class="switch"><input type="checkbox" id="autoStartOnTimer"><span class="track"></span></label>
           </div>
-          <details class="advanced">
-            <summary>Opções avançadas</summary>
-            <div class="grid">
-              <div class="field">
-                <label for="myName">Meu nome no Kanboard</label>
-                <input id="myName" class="input" type="text" placeholder="Detectado automaticamente">
-                <span class="help">Preencha só se seus cards não forem reconhecidos.</span>
-              </div>
-            </div>
-          </details>
         </div>
       </section>
 

@@ -24,6 +24,7 @@ import {
   effectiveWorkTime,
   endOfDay,
   evaluate,
+  nextStartToday,
   startedWorkUntil,
   workWindow,
 } from "./logic.js";
@@ -59,6 +60,11 @@ const END_GRACE_MS = 5 * 60_000;
 const ALARM_END = "monitorFim";
 const ALARM_GRACE_WARN = "monitorGracaAviso";
 const ALARM_GRACE = "monitorGraca";
+// Fora do horário sem nenhum card contando: o expediente fora do horário encerra sozinho.
+const FORA_SEM_CARD_MS = 5 * 60_000;
+const ALARM_SEMCARD = "monitorSemCard";
+// Último encerramento do expediente fora do horário: { at, auto, volta } (volta = início do próximo período).
+const FORA_FIM_KEY = "monitorForaEncerrado";
 const CACHE_SCOPE = "mine-v11";
 
 export const cardUrl = (ref) => {
@@ -209,7 +215,6 @@ async function keepIfSlow(e, status) {
   status.override = prev.override;
   status.dayPause = prev.dayPause;
   status.workTime = prev.workTime;
-  status.me = prev.me;
   status.error = "";
   return true;
 }
@@ -318,13 +323,13 @@ async function runCheck(status, report, force) {
   status.dayPause = dayPause;
   const stateNow = () => (override?.mode === "off" ? "ended" : dayPause ? "day-paused" : workTime ? "working" : "off");
   status.state = stateNow();
+  status.foraEncerrado = await foraEncerradoHoje(status.state);
 
   // Fora do expediente e sem cronômetro meu conhecido: reaproveita o último resultado.
   if (!force && !workTime && cache.myOpen.length === 0 && isFresh(cache.lastScan, TTL.offHoursIdle)) {
     const { [STATUS_KEY]: prev } = await chrome.storage.local.get(STATUS_KEY);
     status.cards = prev?.cards ?? [];
     status.reprovados = prev?.reprovados ?? [];
-    status.me = prev?.me;
     report.skipped = "fora do expediente, sem apontamento aberto";
     await saveCache(cache);
     return;
@@ -341,7 +346,6 @@ async function runCheck(status, report, force) {
     await apiFailure(e, status, cfg);
     return;
   }
-  status.me = cfg.myName || me.name || me.username || creds.user || "";
   report.user = { id: me.id, name: me.name || "", username: me.username || creds.user || "" };
 
   // 2) Os quadros das sprints. Descrições não são guardadas.
@@ -448,6 +452,39 @@ async function runCheck(status, report, force) {
   // "Tudo parado fora do horário": a partir daqui, um cronômetro novo é intencional.
   if (workTime) delete cache.cleanOffSince;
   else if (!cache.myOpen.length) cache.cleanOffSince ??= Date.now();
+
+  // Fora do horário e nenhum card contando: em 5 minutos o expediente fora do horário encerra.
+  const foraHorario = override?.mode === "on" && !override.horaExtra && workTime && !dayPause;
+  if (foraHorario && !cache.myOpen.length) {
+    cache.semCardDesde ??= Date.now();
+    const ate = cache.semCardDesde + FORA_SEM_CARD_MS;
+    if (Date.now() >= ate) {
+      delete cache.semCardDesde;
+      const at = Date.now();
+      const volta = await encerrarForaDoHorario(at, cfg, true);
+      if (cfg.alertsEnabled) notify(
+        `semcard:${at}`,
+        "Expediente fora do horário encerrado",
+        `5 min sem card contando.${volta ? ` Horário normal a partir das ${hhmm(volta)}.` : ""}`,
+        "",
+        { snoozable: false },
+      );
+      override = await loadOverride();
+      workTime = effectiveWorkTime(Date.now(), cfg, override);
+      fillSchedule();
+      status.state = stateNow();
+      status.foraEncerrado = await foraEncerradoHoje(status.state);
+    } else {
+      status.semCard = { desde: cache.semCardDesde, ate };
+      chrome.alarms.create(ALARM_SEMCARD, { when: ate + 2_000 });
+      // A contagem já diz que não há card contando: sem o aviso repetido.
+      alerts = alerts.filter((a) => a.key !== "nothing-running");
+      status.alerts = status.alerts.filter((a) => a.key !== "nothing-running");
+    }
+  } else if (cache.semCardDesde) {
+    delete cache.semCardDesde;
+    chrome.alarms.clear(ALARM_SEMCARD);
+  }
   await saveCache(cache);
 
   // Tolerância no começo do expediente: "nenhum card em andamento" logo ao iniciar é só o tempo de abrir o card.
@@ -624,6 +661,31 @@ async function loadCardsDoDev({ creds, candidates, me, cache, force, stats }) {
   delete cache.reprovados;
   await saveCache(cache);
   return cache.doDev;
+}
+
+/**
+ * Encerra o expediente fora do horário. Antes do horário ou no intervalo, só tira o trecho
+ * fora do horário (o próximo período segue normal); depois do horário, encerra o dia.
+ */
+async function encerrarForaDoHorario(now, cfg, auto) {
+  const volta = nextStartToday(now, cfg);
+  if (volta) await clearOverride();
+  else await setOverride({ mode: "off", since: now, until: endOfDay(now), auto });
+  await chrome.storage.local.set({ [FORA_FIM_KEY]: { at: now, auto, volta } });
+  await chrome.alarms.clear(ALARM_SEMCARD);
+  return volta;
+}
+
+/** Encerramento fora do horário de hoje, para o popup explicar o estado (ou null). */
+async function foraEncerradoHoje(state) {
+  const { [FORA_FIM_KEY]: rec } = await chrome.storage.local.get(FORA_FIM_KEY);
+  if (!rec?.at) return null;
+  const hoje = new Date().toDateString() === new Date(rec.at).toDateString();
+  if (!hoje || !["off", "ended"].includes(state) || (rec.volta && rec.volta <= Date.now())) {
+    await chrome.storage.local.remove(FORA_FIM_KEY);
+    return null;
+  }
+  return rec;
 }
 
 /** Fim de trecho (ou de hora extra) há menos de 5 minutos; senão null. */
@@ -1048,7 +1110,10 @@ export async function endWork() {
   }
   await clearDayPause();
   const now = Date.now();
-  await setOverride({ mode: "off", since: now, until: endOfDay(now), auto: false });
+  const ov = await loadOverride();
+  // Fora do horário: encerra só o trecho fora do horário (no intervalo, a tarde segue normal).
+  if (ov?.mode === "on" && !ov.horaExtra) await encerrarForaDoHorario(now, await getSettings(), false);
+  else await setOverride({ mode: "off", since: now, until: endOfDay(now), auto: false });
   const status = await check({ force: true });
   return { ok: true, paused, failed: running.length - paused, errors, status };
 }
@@ -1156,7 +1221,7 @@ export async function resetMonitor() {
 export function registerMonitor() {
   chrome.alarms.onAlarm.addListener((a) => {
     if (a.name === ALARM) check().catch(console.error);
-    if ([ALARM_END, ALARM_GRACE_WARN, ALARM_GRACE].includes(a.name)) check({ force: true }).catch(console.error);
+    if ([ALARM_END, ALARM_GRACE_WARN, ALARM_GRACE, ALARM_SEMCARD].includes(a.name)) check({ force: true }).catch(console.error);
   });
 
   chrome.storage.onChanged.addListener(async (changes, area) => {

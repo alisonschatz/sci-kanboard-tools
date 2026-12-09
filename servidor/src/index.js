@@ -7,7 +7,7 @@
 //   PUT    /v1/config       { config }                 horário, dias, sprints, fuso
 //   PUT    /v1/expediente   { expediente }             "Iniciar expediente" / "Encerrar o dia"
 //   GET    /v1/situacao                                última pausa, pendências, erros
-//   DELETE /v1/cadastro                                apaga a pessoa, o token e os modelos dela
+//   DELETE /v1/credenciais                             limpa o token e desconecta os navegadores (cadastro, modelos e backlog ficam)
 //   GET    /v1/modelos                                 modelos padrão da equipe (público, com ETag)
 //   GET    /v1/modelos/meus                            modelos da pessoa (edições, próprios, ocultos)
 //   PUT    /v1/modelos/meus  { biblioteca, atualizadoEm }
@@ -191,7 +191,6 @@ function cleanConfig(input, env) {
     days: cfg.days,
     workIntervals: cfg.workIntervals,
     sprintIds: cfg.sprintIds,
-    myName: cfg.myName,
     workingColumnPattern: cfg.workingColumnPattern,
     pausedColumnPattern: cfg.pausedColumnPattern,
     tz: typeof input?.tz === "string" && isTz(input.tz) ? input.tz : env.FUSO_PADRAO,
@@ -405,12 +404,13 @@ async function route(request, env) {
     return json(request, 200, { ok: true });
   }
 
-  if (path === "/v1/cadastro" && request.method === "DELETE") {
+  // A pessoa não exclui o cadastro: modelos, preferências e backlog ficam ligados ao id.
+  // Limpa só o token (o servidor para de pausar) e desconecta todos os navegadores;
+  // ao conectar de novo, o cadastro recebe o token novo.
+  if (path === "/v1/credenciais" && request.method === "DELETE") {
     await env.DB.batch([
-      env.DB.prepare("DELETE FROM modelos_pessoais WHERE usuario_id = ?").bind(user.id),
-      env.DB.prepare("DELETE FROM preferencias WHERE usuario_id = ?").bind(user.id),
+      env.DB.prepare("UPDATE usuarios SET token_cifrado = '', pendente = 0, tentativas = 0, ultimo_erro = NULL, atualizado_em = ? WHERE id = ?").bind(Date.now(), user.id),
       env.DB.prepare("DELETE FROM chaves WHERE usuario_id = ?").bind(user.id),
-      env.DB.prepare("DELETE FROM usuarios WHERE id = ?").bind(user.id),
     ]);
     return json(request, 200, { ok: true });
   }
@@ -423,7 +423,8 @@ async function route(request, env) {
 /** Uma execução: atualiza quem está no horário e pausa quem acabou de sair. */
 export async function runSchedule(env, now = Date.now()) {
   const report = { verificados: 0, entraramNaFila: 0, pausados: 0, erros: 0 };
-  const { results: rows = [] } = await env.DB.prepare("SELECT * FROM usuarios").all();
+  // sem token (credenciais limpas) não há o que pausar
+  const { results: rows = [] } = await env.DB.prepare("SELECT * FROM usuarios WHERE token_cifrado <> ''").all();
   const writes = [];
 
   for (const row of rows) {

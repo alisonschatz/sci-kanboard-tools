@@ -418,9 +418,132 @@ const UI = (() => {
     return { init, adopt, hide };
   })();
 
+  // ── Campo de horário ─────────────────────────────────────────────────
+  // O <input type="time"> continua aceitando digitação; o relógio nativo do
+  // navegador dá lugar a uma lista de horários no mesmo estilo dos selects.
+  const CTIME_PASSO = 15; // minutos entre as opções da lista
+  const CTIME_HORARIOS = Array.from({ length: (24 * 60) / CTIME_PASSO }, (_, i) => {
+    const m = i * CTIME_PASSO;
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  });
+  const minutos = (hhmm) => {
+    const [h, m] = String(hhmm || '').split(':').map(Number);
+    return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+  };
+
+  function closeCtime(wrap, focusInput = false) {
+    if (!wrap.classList.contains('open')) return;
+    wrap.classList.remove('open');
+    wrap.querySelector('.csel-list').hidden = true;
+    wrap.querySelector('.ctime-btn').setAttribute('aria-expanded', 'false');
+    if (focusInput) wrap.querySelector('input').focus();
+  }
+
+  function closeAllCtimes(except) {
+    document.querySelectorAll('.ctime.open').forEach(w => { if (w !== except) closeCtime(w); });
+  }
+
+  function setCtimeActive(wrap, index) {
+    const items = Array.from(wrap.querySelectorAll('.csel-option'));
+    const i = Math.max(0, Math.min(index, items.length - 1));
+    items.forEach(li => li.classList.remove('active'));
+    items[i].classList.add('active');
+    items[i].scrollIntoView({ block: 'nearest' });
+  }
+
+  function openCtime(wrap) {
+    const input = wrap.querySelector('input');
+    if (input.disabled || input.readOnly) return;
+    closeAllCsels();
+    closeAllCtimes(wrap);
+    Tip.hide();
+    const list = wrap.querySelector('.csel-list');
+    const atual = input.value;
+    // o horário digitado fora do passo também aparece, na posição certa
+    const horarios = atual && !CTIME_HORARIOS.includes(atual)
+      ? [...CTIME_HORARIOS, atual].sort((a, b) => minutos(a) - minutos(b))
+      : CTIME_HORARIOS;
+    list.innerHTML = horarios.map(h => `<li class="csel-option${h === atual ? ' selected' : ''}" role="option" data-value="${h}" aria-selected="${h === atual}"><span class="csel-text">${h}</span><span class="check">${svg(CSEL_CHECK, 14)}</span></li>`).join('');
+
+    wrap.classList.add('open');
+    list.hidden = false;
+    wrap.querySelector('.ctime-btn').setAttribute('aria-expanded', 'true');
+    const rect = wrap.getBoundingClientRect();
+    const area = cselBoundary(wrap);
+    wrap.classList.toggle('up', area.bottom - rect.bottom < 190 && rect.top - area.top > area.bottom - rect.bottom);
+
+    // abre no horário escolhido ou no mais próximo dele (08:00 sem valor)
+    const alvo = minutos(atual) ?? 8 * 60;
+    let perto = 0;
+    horarios.forEach((h, i) => { if (Math.abs(minutos(h) - alvo) < Math.abs(minutos(horarios[perto]) - alvo)) perto = i; });
+    setCtimeActive(wrap, perto);
+    const item = list.children[perto];
+    list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
+  }
+
+  function pickCtime(wrap, li) {
+    if (!li) return;
+    const input = wrap.querySelector('input');
+    input.value = li.dataset.value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    closeCtime(wrap, true);
+  }
+
+  function enhanceTime(input) {
+    if (!(input instanceof HTMLInputElement) || input.type !== 'time' || input.dataset.ctime) return;
+    input.dataset.ctime = '1';
+    const wrap = document.createElement('div');
+    wrap.className = 'ctime';
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ctime-btn';
+    btn.tabIndex = -1; // pelo teclado, Alt+↓ no campo abre a lista
+    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-label', 'Escolher horário');
+    btn.innerHTML = svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 15);
+    const list = document.createElement('ul');
+    list.className = 'csel-list';
+    list.hidden = true;
+    list.setAttribute('role', 'listbox');
+    wrap.append(btn, list);
+
+    btn.addEventListener('click', () => {
+      if (wrap.classList.contains('open')) closeCtime(wrap, true);
+      else openCtime(wrap);
+    });
+    list.addEventListener('mousedown', (e) => e.preventDefault());
+    list.addEventListener('click', (e) => pickCtime(wrap, e.target.closest('.csel-option')));
+    list.addEventListener('mousemove', (e) => {
+      const li = e.target.closest('.csel-option');
+      if (li && !li.classList.contains('active')) setCtimeActive(wrap, [...list.children].indexOf(li));
+    });
+
+    input.addEventListener('keydown', (e) => {
+      const open = wrap.classList.contains('open');
+      if (!open) {
+        if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); openCtime(wrap); }
+        return;
+      }
+      const items = Array.from(list.children);
+      const active = items.findIndex(li => li.classList.contains('active'));
+      if (e.key === 'ArrowDown') { e.preventDefault(); setCtimeActive(wrap, active + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setCtimeActive(wrap, active - 1); }
+      else if (e.key === 'Enter') { e.preventDefault(); pickCtime(wrap, items[active]); }
+      else if (e.key === 'Escape' || e.key === 'Tab') closeCtime(wrap);
+    });
+    // digitar fecha a lista: o valor digitado vale
+    input.addEventListener('input', (e) => { if (e.isTrusted) closeCtime(wrap); });
+  }
+
   // ── Inicialização automática ─────────────────────────────────────────
   function initEnhancements() {
     document.querySelectorAll('select').forEach(enhanceSelect);
+    document.querySelectorAll('input[type="time"]').forEach(enhanceTime);
     Tip.init();
 
     new MutationObserver((mutations) => {
@@ -435,16 +558,19 @@ const UI = (() => {
           if (node.querySelectorAll) node.querySelectorAll('[title]').forEach(Tip.adopt);
           if (node.matches && node.matches('select')) enhanceSelect(node);
           if (node.querySelectorAll) node.querySelectorAll('select').forEach(enhanceSelect);
+          if (node.matches && node.matches('input[type="time"]')) enhanceTime(node);
+          if (node.querySelectorAll) node.querySelectorAll('input[type="time"]').forEach(enhanceTime);
         });
       }
     }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['title'] });
 
     document.addEventListener('pointerdown', (e) => {
       if (!e.target.closest || !e.target.closest('.csel')) closeAllCsels();
+      if (!e.target.closest || !e.target.closest('.ctime')) closeAllCtimes();
     }, true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAllCsels(); });
-    window.addEventListener('resize', () => closeAllCsels());
-    window.addEventListener('blur', () => { closeAllCsels(); Tip.hide(); });
+    window.addEventListener('resize', () => { closeAllCsels(); closeAllCtimes(); });
+    window.addEventListener('blur', () => { closeAllCsels(); closeAllCtimes(); Tip.hide(); });
   }
 
   if (document.readyState === 'loading') {
@@ -453,5 +579,5 @@ const UI = (() => {
     initEnhancements();
   }
 
-  return { Dialog, Toast, icons, escapeHtml, relativeTime, clockTime, copyText, send, enhance: enhanceSelect, tip: Tip };
+  return { Dialog, Toast, icons, escapeHtml, relativeTime, clockTime, copyText, send, enhance: enhanceSelect, enhanceTime, tip: Tip };
 })();

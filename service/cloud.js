@@ -111,7 +111,6 @@ async function configPayload() {
     days: cfg.days,
     workIntervals: cfg.workIntervals,
     sprintIds: cfg.sprintIds,
-    myName: cfg.myName,
     workingColumnPattern: cfg.workingColumnPattern,
     pausedColumnPattern: cfg.pausedColumnPattern,
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -316,13 +315,13 @@ async function disconnect() {
   await chrome.storage.local.remove(STATE_KEY);
 }
 
-/** Apaga a pessoa do serviço (token, configurações e modelos) e esquece a chave local. */
-async function removeRemote() {
+/** Limpa o token no serviço e desconecta os navegadores. Cadastro, modelos e backlog ficam. */
+async function limparRemoto() {
   const state = await loadState();
   const key = await deviceKey(state);
   if (key) {
     try {
-      await call("DELETE", "/v1/cadastro", { key });
+      await call("DELETE", "/v1/credenciais", { key });
     } catch (e) {
       if (e.status !== 401) throw e; // já não existia: segue
     }
@@ -471,8 +470,8 @@ export function registerCloud() {
       case Message.cloudStatus:
         status().then(sendResponse);
         return true;
-      case Message.cloudDelete:
-        removeRemote()
+      case Message.cloudLimpar:
+        limparRemoto()
           .then(() => chrome.storage.local.remove("kbCreds")) // sem a conta, não se cadastra de novo
           .then(
           () => sendResponse({ ok: true }),

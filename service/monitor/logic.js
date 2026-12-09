@@ -4,6 +4,7 @@
 export {
   effectiveWorkTime,
   endOfDay,
+  nextStartToday,
   startedWorkUntil,
   workWindow,
 } from "../../shared/core/schedule.js";
@@ -24,8 +25,8 @@ export function evaluate({ cards, workTime }) {
     alerts.push({
       key: "nothing-running",
       ref: "",
-      title: "Nenhum card em andamento",
-      message: "Expediente em andamento sem nenhum card seu contando tempo no Kanboard.",
+      title: "Nenhum card contando tempo",
+      message: "Expediente em andamento.",
     });
   }
 

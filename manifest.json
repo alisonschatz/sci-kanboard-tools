@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SCI Kanboard Tools",
   "short_name": "SCI Kanboard",
-  "version": "5.9.0",
+  "version": "6.0.0",
   "description": "Modelos de texto, controle de horas e Solicitação SCI no Kanboard da equipe SCI.",
   "minimum_chrome_version": "116",
   "permissions": [
