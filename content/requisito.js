@@ -160,7 +160,7 @@
     // ── análise de negócios: o foco da tela ──
     const editorNegocio = analise.closest('.js-text-editor-rendered') || analise.parentElement;
     editorNegocio.classList.add('skt-editor');
-    analise.placeholder = 'Descreva o requisito. Aceita markdown e prints colados com Ctrl+V.';
+    analise.placeholder = 'Descreva o requisito';
     const labelAnalise = form.querySelector('label[for="form-business_analysis"]');
     const atalhos = el('div', 'skt-secoes', `${SECOES.map(([n, t], i) => `<button type="button" data-sec="${i}" title="Insere a seção ${esc(t)}">${esc(n)}</button>`).join('')}`);
     if (labelAnalise) { labelAnalise.classList.add('skt-rotulo'); atalhos.prepend(labelAnalise); }

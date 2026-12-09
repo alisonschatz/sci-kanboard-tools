@@ -226,9 +226,6 @@ function renderMe(d) {
   $('me').title = [d.eu.nome, d.eu.admin ? 'Admin do backlog' : papel, times.join(', ')].filter(Boolean).join(' · ');
 }
 
-const chip = (kind, value, label) =>
-  `<button type="button" class="chip${state[kind] === value ? ' active' : ''}" data-kind="${kind}" data-value="${esc(value)}">${esc(label)}</button>`;
-
 function renderNotice() {
   const el = $('notice');
   el.className = 'notice';
@@ -484,7 +481,6 @@ const razaoClasse = (r) => (r >= 1.5 ? 'good' : r < 1 ? 'bad' : '');
 
 /** "8,5 sem" com semanas estimadas; "7 a 10 sem" quando vale a faixa da complexidade. */
 function semanasTexto(e) {
-  const n = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   return e.porFaixa ? `${n(e.semMin)} a ${n(e.semMax)} sem` : `${decimal(e.media)} sem`;
 }
 

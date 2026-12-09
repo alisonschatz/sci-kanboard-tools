@@ -338,36 +338,6 @@ h3 + .option { border-top: 0; padding-top: 0; }
 .input.travado, .input.travado:focus { background: var(--surface-alt); color: var(--text-2); border-color: var(--border); box-shadow: none; cursor: default; }
 .secret-chip.travado { background: var(--surface-alt); border-color: var(--border); }
 
-.savebar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 0 24px 20px;
-  pointer-events: none;
-  animation: slideUp 0.18s var(--ease);
-}
-@keyframes slideUp { from { transform: translateY(20px); opacity: 0; } }
-.savebar-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 12px 14px 12px 20px;
-  background: var(--text);
-  color: #fff;
-  border-radius: var(--radius-lg);
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.3);
-  pointer-events: auto;
-}
-.savebar-actions { display: flex; gap: 8px; }
-.savebar .btn-ghost { color: #c8d1e3; }
-.savebar .btn-ghost:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
-.savebar .btn-primary { background: #fff; color: var(--text); }
-.savebar .btn-primary:hover { background: #e9eef7; }
-
 @media (max-width: 760px) {
   .layout { grid-template-columns: 1fr; }
   .nav { position: static; flex-direction: row; flex-wrap: wrap; gap: 2px; }

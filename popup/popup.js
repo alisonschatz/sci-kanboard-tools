@@ -789,7 +789,6 @@ function openChoiceSheet({ title, text, options, value, confirmLabel, onConfirm 
 }
 
 const rotuloCard = (c) => `<b>#${esc(c.taskId)}</b> ${esc(c.title || '')}`;
-const curto = (c) => `#${c.taskId}`;
 
 async function enviarERenderizar(msg) {
   const res = await send(msg);
