@@ -129,7 +129,7 @@ function makeSecretField(inputId, defaultPlaceholder) {
   });
   chip.querySelector('[data-act="remove"]').addEventListener('click', async () => {
     const ok = await Dialog.fire({
-      title: 'Remover o valor salvo?', text: 'Ele sai desta extensão. Para voltar a usar, é preciso informar de novo.',
+      title: 'Remover o valor salvo?', text: 'Ele sai desta extensão.',
       icon: 'warning', showCancelButton: true, confirmButtonText: 'Remover', cancelButtonText: 'Cancelar',
     });
     if (!ok.isConfirmed) return;
@@ -178,9 +178,9 @@ async function init() {
   $('version').textContent = `Configurações · versão ${chrome.runtime.getManifest().version}`;
   setSaveState('ok', 'Tudo salvo');
   buildDays();
-  secrets.kbToken = makeSecretField('kbToken', 'Cole o token aqui');
-  secrets.intranetPass = makeSecretField('intranetPass', 'Digite a senha da Intranet');
-  secrets.painelPass = makeSecretField('painelPass', 'Digite a senha do painel');
+  secrets.kbToken = makeSecretField('kbToken', 'Token');
+  secrets.intranetPass = makeSecretField('intranetPass', 'Senha');
+  secrets.painelPass = makeSecretField('painelPass', 'Senha');
   await load();
   try {
     const cached = (await chrome.storage.local.get(SPRINT_CACHE_KEY))[SPRINT_CACHE_KEY];
@@ -213,8 +213,8 @@ async function renderCloud() {
   const s = await send({ action: Message.cloudStatus });
   const available = !!s?.available;
   $('kbLead').textContent = available
-    ? 'Entre com sua conta. Suas configurações ficam salvas nela e voltam em qualquer navegador.'
-    : 'Acompanha seus cards, busca suas sprints e deixa a descrição das solicitações formatada no card.';
+    ? 'Usada pelo controle de horas e pela Nova solicitação. Suas configurações ficam na conta e voltam em qualquer navegador.'
+    : 'Usada pelo controle de horas e pela Nova solicitação.';
   const el = $('cloudStatus');
   const { kind, text } = available ? cloudText(s) : { kind: '', text: '' };
   el.className = `cloud-status ${kind}`;
@@ -256,17 +256,17 @@ const OPCIONAIS = [
 ];
 
 const SETUP_STEPS = [
-  { anchor: 'kanboard', title: 'Conta do Kanboard',
-    desc: 'Usuário e token da API. Se você já usou a extensão, suas configurações voltam.',
+  { anchor: 'kanboard', title: 'Kanboard',
+    desc: 'Controle de horas e Nova solicitação. Configurações salvas voltam junto.',
     done: () => travada('kanboard') },
-  { anchor: 'intranet', title: 'Acesso à Intranet',
-    desc: 'Usuário e senha da Intranet registram a Nova solicitação.',
+  { anchor: 'intranet', title: 'Intranet',
+    desc: 'Registro da Nova solicitação.',
     done: () => travada('intranet') },
-  { anchor: 'painel', title: 'Conta do painel de erros SQL',
-    desc: 'Usuário e senha do painel liberam a aba Erros e os avisos de erro que voltou.',
+  { anchor: 'painel', title: 'Painel de erros SQL',
+    desc: 'Aba Erros e avisos de erro que voltou.',
     done: () => travada('painel') },
   { anchor: 'cronometro', title: 'Sprints acompanhadas',
-    desc: 'As sprints onde estão os seus cards.',
+    desc: 'As sprints dos seus cards, no Controle de horas.',
     // só conta com o controle de horas ligado
     done: () => !$('monitorEnabled').checked || sprintIdsList().length > 0 },
 ];
@@ -297,7 +297,7 @@ function renderChecklist() {
         <strong>${s.title}</strong>
         <span>${s.desc}</span>
       </div>
-      ${s.done() ? '<span class="tag success">Pronto</span>' : `<button type="button" class="btn btn-secondary btn-sm setup-go" data-anchor="${s.anchor}">Preencher</button>`}
+      ${s.done() ? '<span class="tag success">Pronto</span>' : `<button type="button" class="btn btn-secondary btn-sm setup-go" data-anchor="${s.anchor}">Configurar</button>`}
     </li>`).join('');
   $('setupList').querySelectorAll('.setup-go').forEach((btn) => btn.addEventListener('click', () => {
     const section = document.getElementById(btn.dataset.anchor);
@@ -328,7 +328,7 @@ function renderSprintChips() {
         const p = sprintCatalog.find((x) => x.id === id);
         return `<span class="chip-token" title="${escapeHtml(p ? p.name : `Sprint ${id}`)}">${escapeHtml(p ? `${p.name} (${p.id})` : id)}<button type="button" class="chip-x" data-id="${escapeHtml(id)}" aria-label="Remover sprint">×</button></span>`;
       }).join('')
-    : '<span class="help">Nenhuma sprint escolhida ainda.</span>';
+    : '<span class="help">Nenhuma sprint escolhida.</span>';
   box.querySelectorAll('.chip-x').forEach((btn) => btn.addEventListener('click', () => {
     setSprintIds(sprintIdsList().filter((id) => id !== btn.dataset.id));
   }));
@@ -464,7 +464,12 @@ function renderContas() {
     if (t) input.value = contaSalva[c];
     cfg.secret().setLocked(t);
     $(cfg.avancado).hidden = !t;
-    if (cfg.botao) $(cfg.botao).textContent = t ? cfg.testar : 'Conectar';
+    if (cfg.botao) {
+      // sem conta, Conectar é a ação principal do card
+      $(cfg.botao).textContent = t ? cfg.testar : 'Conectar';
+      $(cfg.botao).classList.toggle('btn-primary', !t);
+      $(cfg.botao).classList.toggle('btn-secondary', t);
+    }
   }
 }
 
@@ -493,7 +498,7 @@ async function conectar(c) {
       await chrome.storage.local.set({ [VALIDADAS_KEY]: validadas });
     }
   } catch (e) {
-    r = { ok: false, erro: 'Não foi possível salvar a conta. Tente de novo.' };
+    r = { ok: false, erro: 'A conta não foi salva. Nova tentativa disponível.' };
   }
   btn.disabled = false;
   if (!r.ok) {
@@ -691,14 +696,14 @@ function setupNav() {
 function validate() {
   const problems = [];
   const times = ['s1', 'e1', 's2', 'e2'].map(id => $(id).value);
-  if (times.some(t => !/^\d{2}:\d{2}$/.test(t))) problems.push('Preencha todos os horários do expediente.');
+  if (times.some(t => !/^\d{2}:\d{2}$/.test(t))) problems.push('Faltam horários no expediente.');
   else if (!(times[0] < times[1] && times[1] <= times[2] && times[2] < times[3]))
-    problems.push('Os horários do expediente devem estar em ordem: início e fim da manhã, depois início e fim da tarde.');
-  if (!document.querySelector('[data-day]:checked')) problems.push('Selecione pelo menos um dia de trabalho.');
+    problems.push('Os horários do expediente estão fora de ordem.');
+  if (!document.querySelector('[data-day]:checked')) problems.push('Nenhum dia de trabalho marcado.');
   const cliente = $('reqCliente').value.trim();
-  if (cliente && !/^\d{1,6}$/.test(cliente)) problems.push('O Cliente ID deve ter apenas números (até 6 dígitos).');
+  if (cliente && !/^\d{1,6}$/.test(cliente)) problems.push('O Cliente ID aceita só números, até 6 dígitos.');
   const email = $('reqEmail').value.trim();
-  if (email && !/^\S+@\S+\.\S+$/.test(email)) problems.push('Informe um e-mail para retorno válido.');
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) problems.push('E-mail para retorno inválido.');
   return problems;
 }
 
@@ -711,7 +716,7 @@ async function save({ auto = false } = {}) {
     if (auto) return;
     await Dialog.fire({
       icon: 'warning',
-      title: 'Revise as configurações',
+      title: 'Configurações não salvas',
       html: `<ul style="text-align:left;margin:0;padding-left:18px">${problems.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul>`,
       confirmButtonText: 'Entendi'
     });
@@ -759,7 +764,7 @@ async function save({ auto = false } = {}) {
     settings = nextSettings;
   } catch (e) {
     saving = false;
-    setSaveState('warn', 'Não foi possível salvar. Tente de novo.');
+    setSaveState('warn', 'Não foi possível salvar');
     return;
   }
   saving = false;
@@ -791,14 +796,14 @@ async function loadSprints() {
   renderSprintList();
   renderSprintChips();
   if (!r.projects.length) Toast.fire({ icon: 'info', title: 'Nenhuma sprint ativa encontrada na sua conta.' });
-  else Toast.fire({ icon: 'success', title: `${r.projects.length} ${r.projects.length === 1 ? 'sprint encontrada' : 'sprints encontradas'}. Marque as que você acompanha.` });
+  else Toast.fire({ icon: 'success', title: `${r.projects.length} ${r.projects.length === 1 ? 'sprint encontrada' : 'sprints encontradas'}` });
 }
 
 async function testConnection({ silencioso = false } = {}) {
   const user = $('kbUser').value.trim();
   const token = secrets.kbToken.resolve().value;
   if (!user || !token) {
-    setConnection('error', 'Usuário e token da API são necessários para conferir a conta.');
+    setConnection('error', 'Usuário e token são necessários.');
     return;
   }
   const btn = $('testKb');
@@ -833,17 +838,17 @@ async function testIntranet() {
     return;
   }
   if (r.active) {
-    setIntranetStatus('ok', 'Sessão ativa: a Intranet reconhece este navegador.');
+    setIntranetStatus('ok', 'Sessão ativa');
     return;
   }
   const hasCreds = $('intranetUser').value.trim() && secrets.intranetPass.resolve().value;
   if (!SKTPlatform.features.offscreen) {
-    setIntranetStatus('error', 'Sessão expirada. Na próxima solicitação, a aba da Intranet abre para você entrar.');
+    setIntranetStatus('error', 'Sessão expirada. A próxima solicitação abre a Intranet para entrar.');
     return;
   }
   setIntranetStatus('error', hasCreds
-    ? 'Sessão expirada. Na próxima solicitação, a extensão resolve o reCAPTCHA e entra sozinha.'
-    : 'Sessão expirada. Na próxima solicitação, a extensão resolve o reCAPTCHA; sem usuário e senha salvos, você confirma o acesso.');
+    ? 'Sessão expirada. A próxima solicitação entra sozinha.'
+    : 'Sessão expirada. A próxima solicitação pede a entrada na Intranet.');
 }
 
 // ── Painel de erros SQL ──────────────────────────────────────────────────

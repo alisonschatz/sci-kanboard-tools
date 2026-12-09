@@ -39,11 +39,7 @@
         "",
         "## EVIDÊNCIAS",
         "- Print(s) anexado(s) ao card.",
-        "- Vídeo anexado ao card.",
-        "",
-        "---",
-        "Atenciosamente,",
-        "{{assinatura}}"
+        "- Vídeo anexado ao card."
       ]
     },
     {
@@ -88,11 +84,7 @@
         "---",
         "",
         "## RESULTADO DO TESTE",
-        "**Status:** APROVADO",
-        "",
-        "---",
-        "Atenciosamente,",
-        "{{assinatura}}"
+        "**Status:** APROVADO"
       ]
     },
     {
@@ -139,11 +131,7 @@
         "---",
         "",
         "## RESULTADO DO TESTE",
-        "**Status:** REPROVADO",
-        "",
-        "---",
-        "Atenciosamente,",
-        "{{assinatura}}"
+        "**Status:** REPROVADO"
       ]
     },
     {
@@ -176,11 +164,7 @@
         "---",
         "",
         "## EVIDÊNCIAS / ERRO",
-        "- ",
-        "",
-        "---",
-        "Atenciosamente,",
-        "{{assinatura}}"
+        "- "
       ]
     },
     {
@@ -206,11 +190,7 @@
         "---",
         "",
         "## IMPACTO NO CARD",
-        "- [ ] Aguardando definição do Product Owner (PO) / Analista de Negócio para prosseguir.",
-        "",
-        "---",
-        "Atenciosamente,",
-        "{{assinatura}}"
+        "- [ ] Aguardando definição do Product Owner (PO) / Analista de Negócio para prosseguir."
       ]
     },
     {

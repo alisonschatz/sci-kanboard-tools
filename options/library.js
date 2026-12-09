@@ -18,12 +18,12 @@ const ICON_FORM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" s
 const ICON_TEXT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>';
 
 const LEAD = {
-  list: 'Os padrões da equipe são publicados pela equipe. Edições, ocultos e modelos próprios são só seus e, com o serviço da equipe conectado, aparecem em todos os seus navegadores.',
-  new: 'Um exemplo já está no texto. Este modelo é só seu; os padrões da equipe não mudam.',
-  team: 'Ao salvar, a sua versão fica neste navegador. O padrão da equipe continua disponível para restaurar.',
-  teamCustom: 'Você está vendo a sua versão. Restaurar padrão devolve o texto da equipe.',
-  mine: 'Modelo seu, salvo só neste navegador.',
-  orphan: 'A equipe removeu este padrão. Salvar guarda o texto como modelo seu.'
+  list: 'Os padrões vêm da equipe. Suas edições e seus modelos valem só para você.',
+  new: 'Modelo seu, a partir do exemplo no texto.',
+  team: 'Ao salvar, vira a sua versão. O padrão da equipe continua disponível para restaurar.',
+  teamCustom: 'Sua versão deste padrão.',
+  mine: 'Modelo seu.',
+  orphan: 'A equipe removeu este padrão. Ao salvar, ele vira um modelo seu.'
 };
 
 export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Message }) {
@@ -195,10 +195,10 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
 
   function emptyMessage(query, tally) {
     if (query) return `Nenhum modelo corresponde a “${query}”.`;
-    if (filter === 'mine') return 'Você ainda não criou modelos. Eles aparecem aqui e ficam só neste navegador.';
+    if (filter === 'mine') return 'Nenhum modelo seu ainda.';
     if (filter === 'edited') return 'Nenhum padrão da equipe foi editado.';
     if (filter === 'hidden') return 'Nenhum modelo oculto.';
-    if (filter === 'all' && tally.hidden && !tally.all) return 'Todos os modelos estão ocultos. Abra o filtro Ocultos para mostrar de novo.';
+    if (filter === 'all' && tally.hidden && !tally.all) return 'Todos os modelos estão ocultos.';
     if (!tally.all) return 'Nenhum modelo carregado.';
     return 'Nenhum modelo neste filtro.';
   }
@@ -389,7 +389,7 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     $('libraryEditor').hidden = false;
     $('newSnippet').hidden = true;
     $('libraryTitle').textContent = editing.kind === 'new' ? 'Novo modelo' : 'Editar modelo';
-    $('libraryLead').textContent = 'O atalho insere o texto no card. Com formulário, os campos detectados são preenchidos antes.';
+    $('libraryLead').textContent = 'O atalho insere o texto no card.';
     baseline = draftSnapshot();
     updateTriggerHint();
     refreshPreview();
@@ -447,7 +447,7 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     const trigger = SCILibrary.normalizeTrigger($('snipTrigger').value);
     $('triggerHint').textContent = trigger
       ? `No card, digite ${trigger} para inserir este modelo.`
-      : 'Letras e números, sem espaço. Ex.: :retorno';
+      : 'Letras e números, sem espaço.';
   }
 
   function refreshPreview() {
@@ -456,11 +456,14 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     const fields = SCIUtils.extractEditableFields(body);
     const guides = $('snipInteractive').checked && fields.length > 0;
     const source = guides ? SCIUtils.applyFieldValues(body, fields, {}) : body;
-    $('templatePreview').textContent = SCIUtils.parseTemplate(source, {
-      name: $('userName').value,
-      role: $('userRole').value,
-      sector: $('userSector').value
-    });
+    const perfil = { name: $('userName').value, role: $('userRole').value, sector: $('userSector').value };
+    $('templatePreview').textContent = SCIUtils.parseTemplate(SCILibrary.semAssinatura(source), perfil);
+    // a assinatura é fixa: aparece à parte, igual em todos (o :assinatura já é ela)
+    const assinatura = SCILibrary.temAssinatura(SCILibrary.semAssinatura(body)) ? '' : SCIUtils.parseTemplate(SCILibrary.ASSINATURA, perfil);
+    $('snipAssinaturaWrap').hidden = !assinatura;
+    $('snipAssinatura').textContent = assinatura.replace(/^-{3,}\n/, ''); // o bloco já separa do texto
+    $('templatePreviewAssinatura').hidden = !assinatura;
+    $('templatePreviewAssinatura').textContent = assinatura;
 
     const list = $('fieldPreview');
     list.innerHTML = '';
@@ -485,14 +488,14 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     const warning = $('fieldWarning');
     if (dupes.length) {
       warning.hidden = false;
-      warning.textContent = `Rótulos repetidos (${dupes.join(', ')}). Cada campo precisa de um nome único, senão o formulário junta os valores.`;
+      warning.textContent = `Rótulos repetidos: ${dupes.join(', ')}. Cada campo precisa de um nome único.`;
     } else warning.hidden = true;
 
     $('interactiveHelp').textContent = !fields.length
-      ? 'Nenhum campo detectado: o texto entra direto no card.'
+      ? 'Sem campos: o texto entra direto no card.'
       : $('snipInteractive').checked
         ? `Abre um formulário com ${fields.length} ${fields.length === 1 ? 'campo' : 'campos'}.`
-        : 'Os campos estão no texto, mas o modelo entra de uma vez, sem formulário.';
+        : 'Desligado: o texto entra de uma vez, sem formulário.';
   }
 
   function duplicateLabels(fields) {
@@ -592,7 +595,7 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     return {
       trigger: String(item.trigger || '').trim(),
       name: String(item.name || item.trigger || '').trim(),
-      replace: String(item.replace || '').replace(/\r\n/g, '\n').trimEnd(),
+      replace: SCILibrary.semAssinatura(item.replace),
       interactive: item.interactive === true
     };
   }
@@ -608,7 +611,7 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
       el.textContent = `${count} ${count === 1 ? 'padrão da equipe' : 'padrões da equipe'} · atualizados ${relativeTime(lastSync)}`;
     } else {
       el.className = 'connection';
-      el.textContent = 'Os padrões da equipe ainda não foram baixados.';
+      el.textContent = 'Padrões da equipe ainda não baixados';
     }
   }
 
@@ -632,7 +635,7 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     const result = await Dialog.fire({
       icon: 'question',
       title: 'Zerar estatísticas de uso?',
-      text: 'A ordem de mais usados no menu da extensão será reiniciada.',
+      text: 'A ordem de mais usados no menu recomeça.',
       showCancelButton: true,
       confirmButtonText: 'Zerar',
       cancelButtonText: 'Cancelar'

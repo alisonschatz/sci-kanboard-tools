@@ -19,10 +19,7 @@ Os modelos que cada pessoa edita, oculta ou cria nas configurações da extensã
      "interativo": true,
      "texto": [
        "## CONTEXTUALIZAÇÃO DO TESTE",
-       "- **Ambiente!:** [ ] Produção | [ ] Homologação",
-       "",
-       "Atenciosamente,",
-       "{{assinatura}}"
+       "- **Ambiente!:** [ ] Produção | [ ] Homologação"
      ]
    }
    ```
@@ -52,7 +49,10 @@ Os modelos que cada pessoa edita, oculta ou cria nas configurações da extensã
 | `**Campo:** [ ] Opção A \| [ ] Opção B` | Escolha de uma opção (`[x]` deixa marcada) |
 | `{{acessos}}` sozinho na linha | Lista de acessos (perfil e usuário) |
 | `## TÍTULO!` seguido de `1. ` ou `- ` vazio | Lista de itens, um por linha (o `!` torna obrigatório) |
-| `{{assinatura}}` | Nome, cargo e setor do perfil, com a data |
+
+## Assinatura
+
+A assinatura não faz parte do texto: a extensão coloca ao final de todo modelo, igual para todos, com nome, cargo e setor de **Configurações › Perfil e assinatura** e a data. Um `Atenciosamente, {{assinatura}}` no fim do texto é ignorado. Só o modelo `:assinatura` é a própria assinatura.
 
 ## Validar no seu computador
 

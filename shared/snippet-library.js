@@ -15,12 +15,32 @@ const SCILibrary = {
   STARTER: [
     '## TÍTULO',
     '',
-    '- **Campo!:** ',
-    '',
-    '---',
-    'Atenciosamente,',
-    '{{assinatura}}'
+    '- **Campo!:** '
   ].join('\n'),
+
+  /** Assinatura fixa: entra ao final de todo modelo, com os dados do perfil. */
+  ASSINATURA: '---\nAtenciosamente,\n{{assinatura}}',
+  RE_ASSINATURA: /\n*(?:-{3,}\s*\n+)?(?:\s*Atenciosamente,?\s*\n+)?\s*\{\{assinatura\}\}\s*$/,
+
+  /**
+   * Texto do modelo sem a assinatura do final (modelos antigos traziam no texto).
+   * O modelo que é só a assinatura (:assinatura) continua como está.
+   */
+  semAssinatura(texto) {
+    const t = String(texto || '').replace(/\r\n/g, '\n').trimEnd();
+    return t.replace(this.RE_ASSINATURA, '').trimEnd() || t;
+  },
+
+  /** Texto final: o modelo e a assinatura fixa, uma vez só. */
+  comAssinatura(texto) {
+    const corpo = this.semAssinatura(texto);
+    return this.temAssinatura(corpo) ? corpo : `${corpo}\n\n${this.ASSINATURA}`;
+  },
+
+  /** O texto já usa {{assinatura}} por conta própria (o modelo :assinatura). */
+  temAssinatura(texto) {
+    return /\{\{assinatura\}\}/.test(String(texto || ''));
+  },
 
   empty() {
     return { custom: [], overrides: {}, hidden: [] };
@@ -129,7 +149,7 @@ const SCILibrary = {
       out.push({
         trigger: row.trigger,
         name: row.name,
-        replace: row.replace,
+        replace: this.comAssinatura(row.replace),
         interactive: row.interactive === true,
         source: row.kind === 'team' ? 'team' : row.kind,
         baseKey: row.baseKey,
@@ -175,7 +195,7 @@ const SCILibrary = {
   validate(snippet, taken) {
     const name = String(snippet && snippet.name || '').trim();
     const trigger = this.normalizeTrigger(snippet && snippet.trigger);
-    const replace = String(snippet && snippet.replace || '').replace(/\r\n/g, '\n').trimEnd();
+    const replace = this.semAssinatura(snippet && snippet.replace);
     const interactive = !!(snippet && snippet.interactive);
     if (!name) return { ok: false, field: 'name', error: 'Dê um nome ao modelo.' };
     if (name.length > 80) return { ok: false, field: 'name', error: 'Use um nome de até 80 caracteres.' };
@@ -301,7 +321,7 @@ function cleanCustom(item) {
     id,
     trigger,
     name: String(item.name || trigger).trim() || trigger,
-    replace: String(item.replace || '').replace(/\r\n/g, '\n').trimEnd(),
+    replace: SCILibrary.semAssinatura(item.replace),
     interactive: item.interactive === true,
     createdAt: typeof item.createdAt === 'string' ? item.createdAt : '',
     updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : ''
@@ -313,7 +333,7 @@ function cleanOverride(item) {
   return {
     trigger: String(item.trigger || '').trim(),
     name: item.name == null ? '' : String(item.name).trim(),
-    replace: String(item.replace || '').replace(/\r\n/g, '\n').trimEnd(),
+    replace: SCILibrary.semAssinatura(item.replace),
     interactive: item.interactive === true,
     updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : ''
   };
@@ -324,7 +344,7 @@ function teamOriginal(item) {
   return {
     trigger,
     name: String(item.name || trigger).trim() || trigger,
-    replace: String(item.replace || '').replace(/\r\n/g, '\n').trimEnd(),
+    replace: SCILibrary.semAssinatura(item.replace),
     interactive: item.interactive === true
   };
 }

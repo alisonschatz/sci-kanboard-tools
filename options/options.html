@@ -61,7 +61,7 @@
         <div class="card-head with-switch">
           <div>
             <h2>Acesso aos sites desativado</h2>
-            <p>Sem esse acesso, a extensão não lê o Kanboard, não cria solicitações e os atalhos de modelo não funcionam.</p>
+            <p>Sem ele, a extensão não lê o Kanboard, não registra solicitações e os atalhos de modelo param.</p>
           </div>
           <button type="button" class="btn btn-primary" id="grantAccess">Permitir acesso</button>
         </div>
@@ -80,25 +80,24 @@
       <!-- ── Contas ─────────────────────────────────────────────── -->
       <div class="grupo" id="grupoContas">
         <p class="grupo-titulo">Contas</p>
-        <p class="grupo-lead">Cada conta libera um conjunto de recursos: o Kanboard e a Intranet, a Nova solicitação; o painel de erros SQL, a aba Erros e os avisos de erro que voltou. Senhas e token ficam criptografados neste navegador.</p>
       </div>
 
       <section class="card conta" id="kanboard">
         <div class="card-head">
           <h2>Kanboard</h2>
-          <p id="kbLead">Acompanha seus cards, busca suas sprints e deixa a descrição das solicitações formatada no card.</p>
+          <p id="kbLead">Usada pelo controle de horas e pela Nova solicitação.</p>
         </div>
         <div class="grid grid-2">
           <div class="field">
             <label for="kbUser">Usuário</label>
-            <input id="kbUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário de login no Kanboard">
+            <input id="kbUser" class="input" type="text" autocomplete="off" placeholder="Usuário de login">
           </div>
           <div class="field">
             <label for="kbToken">Token da API</label>
-            <input id="kbToken" class="input" type="password" autocomplete="off" placeholder="Cole o token aqui">
+            <input id="kbToken" class="input" type="password" autocomplete="off" placeholder="Token">
           </div>
         </div>
-        <p class="help">O token fica no Kanboard, em <b>Meu perfil › API</b>. <a href="https://kanboard.sci.com.br" target="_blank" rel="noopener">Abrir o Kanboard</a></p>
+        <p class="help">O token fica em <b>Meu perfil › API</b>, no <a href="https://kanboard.sci.com.br" target="_blank" rel="noopener">Kanboard</a>.</p>
         <div class="row">
           <button type="button" class="btn btn-secondary" id="testKb">Testar conexão</button>
           <span class="connection" id="kbStatus"></span>
@@ -119,22 +118,22 @@
       <section class="card conta" id="intranet">
         <div class="card-head">
           <h2>Intranet</h2>
-          <p>Registra a Solicitação SCI sem abrir abas da Intranet. A extensão entra com este acesso sempre que a sessão expira.</p>
+          <p>Usada para registrar a Nova solicitação sem abrir a Intranet.</p>
         </div>
         <div class="grid grid-2">
           <div class="field">
             <label for="intranetUser">Usuário</label>
-            <input id="intranetUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário da Intranet">
+            <input id="intranetUser" class="input" type="text" autocomplete="off" placeholder="Usuário de login">
           </div>
           <div class="field">
             <label for="intranetPass">Senha</label>
-            <input id="intranetPass" class="input" type="password" autocomplete="off" placeholder="Não definida">
+            <input id="intranetPass" class="input" type="password" autocomplete="off" placeholder="Senha">
           </div>
         </div>
         <div class="option">
           <div>
             <span class="label">Manter a sessão ativa</span>
-            <p class="help">A solicitação sai na hora, sem esperar o login.</p>
+            <p class="help">A Nova solicitação é registrada na hora, sem passar pelo login.</p>
           </div>
           <label class="switch"><input type="checkbox" id="intranetKeepAlive"><span class="track"></span></label>
         </div>
@@ -157,29 +156,29 @@
       <section class="card conta" id="painel">
         <div class="card-head">
           <h2>Painel de erros SQL</h2>
-          <p>Resume os erros de cada projeto na aba Erros, avisa quando um erro resolvido volta e libera, no painel, a criação da solicitação pela extensão. Também entra no painel quando a sessão vence.</p>
+          <p>Usada pela aba Erros, pelos avisos de erro que voltou e pela criação de solicitações no painel.</p>
         </div>
         <div class="grid grid-2">
           <div class="field">
             <label for="painelUser">Usuário</label>
-            <input id="painelUser" class="input" type="text" autocomplete="off" placeholder="Seu usuário do painel">
+            <input id="painelUser" class="input" type="text" autocomplete="off" placeholder="Usuário de login">
           </div>
           <div class="field">
             <label for="painelPass">Senha</label>
-            <input id="painelPass" class="input" type="password" autocomplete="off" placeholder="Não definida">
+            <input id="painelPass" class="input" type="password" autocomplete="off" placeholder="Senha">
           </div>
         </div>
         <div class="option">
           <div>
             <span class="label">Entrar automaticamente</span>
-            <p class="help">Quando o painel abre sem sessão ou a sessão vence. A senha só é enviada ao painel-erros-sql.sci.com.br.</p>
+            <p class="help">Quando o painel abre sem sessão ou a sessão vence.</p>
           </div>
           <label class="switch"><input type="checkbox" id="painelAuto"><span class="track"></span></label>
         </div>
         <div class="option">
           <div>
             <span class="label">Avisar quando um erro resolvido voltar</span>
-            <p class="help">Notificação com o card que tinha resolvido o erro, de qualquer projeto do painel.</p>
+            <p class="help">Notificação com o card que tinha resolvido o erro.</p>
           </div>
           <label class="switch"><input type="checkbox" id="painelAvisos"><span class="track"></span></label>
         </div>
@@ -208,13 +207,13 @@
       <section class="card" id="perfil">
         <div class="card-head">
           <h2>Perfil e assinatura <span class="tag">Opcional</span></h2>
-          <p>Nome, cargo e setor assinam as solicitações e os modelos de texto. Sem eles, a solicitação sai sem assinatura.</p>
+          <p>Formam a assinatura dos modelos e da Nova solicitação.</p>
         </div>
         <div class="perfil-layout">
           <div class="grid">
             <div class="field">
               <label for="userName">Nome</label>
-              <input id="userName" class="input" type="text" placeholder="Ex.: João Silva" autocomplete="name">
+              <input id="userName" class="input" type="text" placeholder="Nome e sobrenome" autocomplete="name">
             </div>
             <div class="field">
               <label for="userRole">Cargo</label>
@@ -236,7 +235,7 @@
             </div>
           </div>
           <div class="preview">
-            <span class="preview-label">Prévia da assinatura</span>
+            <span class="preview-label">Assinatura</span>
             <pre id="signaturePreview"></pre>
           </div>
         </div>
@@ -245,7 +244,7 @@
       <section class="card" id="solicitacao">
         <div class="card-head">
           <h2>Dados da solicitação <span class="tag">Opcional</span></h2>
-          <p>Cliente, solicitante e e-mail chegam preenchidos na Nova solicitação, que fica recolhida e com o foco no título e na descrição. Sem eles, esses campos aparecem no formulário.</p>
+          <p>Já chegam preenchidos na Nova solicitação, que abre direto no título e na descrição.</p>
         </div>
         <div class="grid">
           <div class="field">
@@ -274,7 +273,7 @@
         <div class="card-head with-switch">
           <div>
             <h2>Controle de horas</h2>
-            <p>Acompanha seus requisitos nos cards das sprints marcadas: avisa quando um apontamento fica parado e pausa o que continua contando fora do expediente.</p>
+            <p>Avisa sobre apontamentos parados e pausa os que ficam contando fora do expediente.</p>
           </div>
           <label class="switch" title="Ligar ou desligar o controle de horas">
             <input type="checkbox" id="monitorEnabled"><span class="track"></span>
@@ -283,14 +282,13 @@
 
         <div id="monitorOptions">
           <ul class="regras">
-            <li><strong>Desenvolvimento e teste</strong><span>Só requisitos nessas fases são pausados e retomados pela extensão: vão para Desenvolvimento parado ou Teste parado e voltam para Em desenvolvimento ou Teste em andamento. Nos outros status, o card só aparece no menu, sem ações.</span></li>
-            <li><strong>Voltou do teste</strong><span>Card designado a você que foi reprovado ou está com o desenvolvimento parado aparece no menu até ser retomado.</span></li>
-            <li><strong>Pausas pelo menu</strong><span>Pausar um card, pausar o dia ou encerrar o expediente vale só para os seus requisitos de desenvolvimento e teste.</span></li>
+            <li><strong>Só desenvolvimento e teste</strong><span>A extensão pausa e retoma requisitos nessas fases. Nos outros status, o card aparece no menu só para consulta.</span></li>
+            <li><strong>Voltou do teste</strong><span>Card seu reprovado ou com desenvolvimento parado fica no menu até ser retomado.</span></li>
           </ul>
 
           <h3>Expediente</h3>
           <div class="schedule">
-            <p class="help">Manhã e tarde formam o expediente. O intervalo entre elas e o período depois do fim do dia contam como fora do horário.</p>
+            <p class="help">O intervalo e o período depois do fim do dia contam como fora do horário.</p>
             <div class="schedule-row">
               <span class="label">Manhã</span>
               <input id="s1" class="input" type="time"> <span class="help">até</span> <input id="e1" class="input" type="time">
@@ -307,11 +305,11 @@
 
           <h3>Sprints acompanhadas</h3>
           <div class="field">
-            <span class="help">Só os cards das sprints marcadas entram no acompanhamento. Cards de outras sprints não geram avisos nem pausas.</span>
+            <span class="help">Só os cards dessas sprints geram avisos e pausas.</span>
             <div class="sprint-chips" id="sprintChips"></div>
             <div class="row">
               <button type="button" class="btn btn-secondary" id="loadSprints">Buscar minhas sprints</button>
-              <span class="help" id="loadSprintsHint" hidden>A busca fica disponível com a conta do Kanboard conectada.</span>
+              <span class="help" id="loadSprintsHint" hidden>Disponível com o Kanboard conectado.</span>
             </div>
             <div class="sprint-list" id="sprintList" hidden></div>
             <input type="hidden" id="sprintIds">
@@ -321,7 +319,7 @@
           <div class="option">
             <div>
               <span class="label">Avisar por notificação</span>
-              <p class="help">Avisa quando um card em andamento está sem apontamento, quando um card pausado continua contando tempo e quando o expediente segue sem nenhum card contando (com 10 minutos de tolerância no começo). Cada aviso pode ser silenciado por 1 hora na própria notificação.</p>
+              <p class="help">Card em andamento sem apontamento, card pausado contando tempo e expediente sem nenhum card contando.</p>
               <span class="inline-setting" id="renotifyWrap">Repetir o mesmo aviso a cada
                 <select id="renotify" class="input">
                   <option value="5">5 minutos</option>
@@ -339,14 +337,14 @@
           <div class="option">
             <div>
               <span class="label">Pausar automaticamente fora do expediente</span>
-              <p class="help">No intervalo e no fim do dia, os requisitos ainda em andamento são pausados 5 minutos depois do horário, com o comentário “pausa” no card. Nesses 5 minutos, a notificação oferece 1 hora extra ou pausar na hora. Desligada, a extensão só avisa.</p>
+              <p class="help">No intervalo e no fim do dia, 5 minutos depois do horário, com o comentário “pausa”. Antes, a notificação oferece 1 hora extra. Desligado, só avisa.</p>
             </div>
             <label class="switch"><input type="checkbox" id="autoPause"><span class="track"></span></label>
           </div>
           <div class="option">
             <div>
-              <span class="label">Card iniciado fora do horário começa o expediente</span>
-              <p class="help">O expediente fora do horário vai até o início do próximo período ou até o fim do dia, sem pausa automática. Com 5 minutos sem nenhum card contando, ele encerra sozinho (vale também para o “Iniciar expediente” do menu). Apontamento que já vinha correndo, esquecido, continua sendo pausado.</p>
+              <span class="label">Card iniciado fora do horário abre o expediente</span>
+              <p class="help">Vale até o próximo período ou o fim do dia e encerra após 5 minutos sem card contando. Apontamento esquecido continua sendo pausado.</p>
             </div>
             <label class="switch"><input type="checkbox" id="autoStartOnTimer"><span class="track"></span></label>
           </div>
@@ -358,7 +356,7 @@
         <div class="card-head library-head">
           <div>
             <h2 id="libraryTitle">Modelos de texto</h2>
-            <p id="libraryLead">Os padrões da equipe são publicados pela equipe. Edições, ocultos e modelos próprios são só seus.</p>
+            <p id="libraryLead">Os padrões vêm da equipe. Suas edições e seus modelos valem só para você.</p>
           </div>
           <button type="button" class="btn btn-primary" id="newSnippet">Novo modelo</button>
         </div>
@@ -391,14 +389,14 @@
                   <div class="field" id="wrapTrigger">
                     <label for="snipTrigger">Atalho</label>
                     <input id="snipTrigger" class="input mono" type="text" maxlength="32" placeholder=":atalho" spellcheck="false" autocomplete="off">
-                    <span class="help" id="triggerHint">Letras e números, sem espaço. Ex.: :retorno</span>
+                    <span class="help" id="triggerHint">Letras e números, sem espaço.</span>
                   </div>
                 </div>
 
                 <label class="option editor-option">
                   <span>
                     <span class="label">Abrir formulário ao usar</span>
-                    <span class="help" id="interactiveHelp">Os campos detectados viram um formulário. Sem campos, o texto entra direto.</span>
+                    <span class="help" id="interactiveHelp">Os campos do texto viram um formulário.</span>
                   </span>
                   <span class="switch"><input type="checkbox" id="snipInteractive"><span class="track"></span></span>
                 </label>
@@ -406,11 +404,18 @@
                 <div class="field" id="wrapBody">
                   <label for="snipBody">Texto</label>
                   <textarea id="snipBody" class="input template-input" rows="16" spellcheck="true"></textarea>
+                  <div class="assinatura-fixa" id="snipAssinaturaWrap">
+                    <div class="assinatura-fixa-head">
+                      <span class="preview-label">Assinatura</span>
+                      <a href="#perfil" class="assinatura-fixa-link">Perfil e assinatura</a>
+                    </div>
+                    <pre id="snipAssinatura"></pre>
+                    <span class="help">Igual em todos os modelos, ao final do texto.</span>
+                  </div>
                 </div>
 
                 <div class="var-row">
                   <span class="help">Inserir</span>
-                  <button type="button" class="var-chip" data-insert="{{assinatura}}">assinatura</button>
                   <button type="button" class="var-chip" data-insert="{{current_date}}">data</button>
                   <button type="button" class="var-chip" data-insert="{{user_name}}">nome</button>
                   <button type="button" class="var-chip" data-insert="{{user_role}}">cargo</button>
@@ -421,7 +426,7 @@
                 <details class="advanced">
                   <summary>Como o texto vira formulário</summary>
                   <div class="syntax-help">
-                    <p>Com o formulário ligado, o <code>!</code> torna o campo obrigatório e some do texto inserido. Cada rótulo em negrito precisa ser único.</p>
+                    <p>O <code>!</code> marca o campo como obrigatório e não aparece no texto final. Cada rótulo em negrito precisa ser único.</p>
                     <pre>- **URL!:**
 - **Ambiente:** [ ] Produção | [ ] Homologação
 
@@ -430,7 +435,6 @@
 
 **Acessos para teste!**
 {{acessos}}</pre>
-                    <p>Variáveis como <code>{{assinatura}}</code> usam os dados do seu perfil.</p>
                   </div>
                 </details>
               </div>
@@ -444,7 +448,7 @@
                 <div class="side-block">
                   <span class="preview-label">Pré-visualização</span>
                   <pre id="templatePreview"></pre>
-                  <p class="help">A assinatura usa o perfil desta página.</p>
+                  <pre class="assinatura-prev" id="templatePreviewAssinatura"></pre>
                 </div>
               </aside>
             </div>
