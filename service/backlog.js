@@ -1,9 +1,10 @@
 // Backlog de manutenção técnica: ponte entre a página do backlog, o serviço da
-// equipe e o Kanboard (projetos, responsáveis e criação do card).
+// equipe e o Kanboard (conferência e ligação do card; o card nasce pela Nova solicitação).
 
 import { serviceCall } from "./cloud.js";
 import { getCreds, rpc } from "./monitor/api.js";
 import { KANBOARD_URL } from "./monitor/config.js";
+import { linkDoCard } from "./solicitacao-card.js";
 
 const Message = globalThis.SKTMessage;
 
@@ -19,32 +20,16 @@ const cardUrl = (projeto, tarefa) => `${KANBOARD_URL}/sprint/${projeto}/solicita
 
 async function kanboardOp(msg) {
   switch (msg.op) {
-    case "projetos": {
-      const list = (await kanboard("getMyProjects", {})) ?? [];
-      return list
-        .filter((p) => String(p.is_active ?? "1") === "1")
-        .map((p) => ({ id: Number(p.id), nome: p.name }))
-        .sort((a, b) => b.id - a.id);
+    case "lerCard": {
+      const t = await kanboard("getTask", { task_id: Number(msg.tarefa) });
+      if (!t) throw new Error(`O card #${Number(msg.tarefa)} não existe no Kanboard.`);
+      return { projeto: Number(t.project_id), tarefa: Number(t.id), titulo: t.title, url: cardUrl(t.project_id, t.id) };
     }
-    case "responsaveis": {
-      const map = (await kanboard("getAssignableUsers", { project_id: Number(msg.projeto) })) ?? {};
-      return Object.entries(map).map(([id, nome]) => ({ id: Number(id), nome })).filter((u) => u.id);
-    }
-    case "colunas": {
-      const list = (await kanboard("getColumns", { project_id: Number(msg.projeto) })) ?? [];
-      return list.map((c) => ({ id: Number(c.id), nome: c.title }));
-    }
-    case "criarCard": {
-      const params = {
-        project_id: Number(msg.projeto),
-        title: String(msg.titulo).slice(0, 200),
-        description: String(msg.descricao ?? ""),
-      };
-      if (msg.responsavel) params.owner_id = Number(msg.responsavel);
-      if (msg.coluna) params.column_id = Number(msg.coluna);
-      const tarefa = await kanboard("createTask", params);
-      if (!tarefa) throw new Error("O Kanboard não criou o card.");
-      return { projeto: params.project_id, tarefa: Number(tarefa), url: cardUrl(params.project_id, tarefa) };
+    case "linkSolicitacao": {
+      // a solicitação vira card com o mesmo número; confere pelo título (como no painel de erros)
+      const r = await linkDoCard(msg);
+      const m = /\/sprint\/(\d+)\/solicitacao\/(\d+)/.exec(r.link);
+      return { projeto: Number(m?.[1] || msg.sistemaId), tarefa: Number(m?.[2] || msg.solicitacaoId), conferido: r.conferido };
     }
     case "abrirCard":
       await chrome.tabs.create({ url: cardUrl(msg.projeto, msg.tarefa) });

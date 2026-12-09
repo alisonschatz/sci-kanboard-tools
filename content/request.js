@@ -421,7 +421,7 @@
     });
   }
 
-  /** Preenche com o que veio do painel (título e descrição). */
+  /** Preenche com o que veio de quem abriu (painel de erros, backlog técnico): título e descrição. */
   function aplicarContexto(shadow) {
     const $ = (id) => shadow.getElementById(id);
     const v = ctx.valores || {};
@@ -429,7 +429,7 @@
     if (ctx.origem) {
       $('origin').textContent = ctx.origem;
       $('origin').hidden = false;
-      $('subtitle').textContent = 'Preenchida com o erro. Ao criar, o link do card volta para o painel.';
+      $('subtitle').textContent = ctx.subtitulo || 'Preenchida com o erro. Ao criar, o link do card volta para o painel.';
     }
     $('descricao').rows = 12;
     ctx.inicial = { titulo: $('titulo').value, descricao: $('descricao').value };
@@ -763,11 +763,11 @@
       return;
     }
     if (ctx) {
-      // o painel monta o texto de novo ao reabrir: não há rascunho a guardar
+      // quem abriu (painel, backlog técnico) monta o texto de novo ao reabrir: não há rascunho a guardar
       const r = await Dialog.fire({
         icon: 'question',
         title: 'Descartar as alterações?',
-        text: 'Na próxima vez, o título e a descrição voltam a vir do painel.',
+        text: 'Ao abrir de novo, o título e a descrição voltam preenchidos como vieram.',
         showCancelButton: true,
         confirmButtonText: 'Descartar',
         cancelButtonText: 'Continuar editando',

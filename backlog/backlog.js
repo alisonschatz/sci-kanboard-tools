@@ -832,66 +832,6 @@ function cardDescription(t, trimestre) {
   return linhas.join('\n');
 }
 
-const cardFields = (checked) => `
-  <label class="check"><input type="checkbox" id="dCard"${checked ? ' checked' : ''}> Criar card no Kanboard</label>
-  <div class="sub" id="dCardBox">
-    <div class="field"><label for="dProjeto">Projeto</label>
-      <select class="input" id="dProjeto" disabled><option value="">Carregando projetos…</option></select></div>
-    <div class="row2">
-      <div class="field"><label for="dColuna">Coluna</label>
-        <select class="input" id="dColuna" disabled><option value="">Primeira coluna</option></select></div>
-      <div class="field"><label for="dResp">Responsável</label>
-        <select class="input" id="dResp" disabled><option value="">Sem responsável</option></select></div>
-    </div>
-  </div>`;
-
-function mountCardFields() {
-  const box = $('dCardBox');
-  const toggle = () => { box.hidden = !$('dCard').checked; };
-  $('dCard').addEventListener('change', toggle);
-  toggle();
-
-  kb('projetos').then((list) => {
-    $('dProjeto').innerHTML = list.length
-      ? '<option value="">Escolha o projeto</option>' + list.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')
-      : '<option value="">Nenhum projeto seu no Kanboard</option>';
-    $('dProjeto').disabled = !list.length;
-  }).catch((e) => {
-    $('dProjeto').innerHTML = `<option value="">${esc(e.message)}</option>`;
-  });
-
-  $('dProjeto').addEventListener('change', async () => {
-    const projeto = $('dProjeto').value;
-    $('dColuna').innerHTML = '<option value="">Primeira coluna</option>';
-    $('dResp').innerHTML = '<option value="">Sem responsável</option>';
-    $('dColuna').disabled = $('dResp').disabled = true;
-    if (!projeto) return;
-    const [colunas, pessoas] = await Promise.all([
-      kb('colunas', { projeto }).catch(() => []),
-      kb('responsaveis', { projeto }).catch(() => []),
-    ]);
-    $('dColuna').innerHTML = colunas.map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('') || '<option value="">Primeira coluna</option>';
-    $('dResp').innerHTML = '<option value="">Sem responsável</option>' + pessoas.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
-    $('dColuna').disabled = !colunas.length;
-    $('dResp').disabled = false;
-  });
-}
-
-/** Cria o card se marcado. Devolve { projeto, tarefa } ou null; lança se faltar projeto. */
-async function createCardFromFields(t, trimestre) {
-  if (!$('dCard').checked) return null;
-  const projeto = $('dProjeto').value;
-  if (!projeto) throw new Error('Escolha o projeto do card.');
-  const card = await kb('criarCard', {
-    projeto,
-    coluna: $('dColuna').value || null,
-    responsavel: $('dResp').value || null,
-    titulo: t.titulo,
-    descricao: cardDescription(t, trimestre),
-  });
-  return { projeto: card.projeto, tarefa: card.tarefa };
-}
-
 /**
  * Seleção pelo tech lead (status "andamento") e distribuição por trimestre.
  * selecionar = true: tópico em votação vai para Selecionados; o trimestre pode ficar para depois.
@@ -971,33 +911,179 @@ function quarterForm(t, { selecionar = false } = {}) {
   });
 }
 
-function cardForm(t) {
+// ── Card no Kanboard ─────────────────────────────────────────────────────
+// O card nasce pela Nova solicitação da extensão (backlog do RH NET Social ou do SCI WEB),
+// o mesmo caminho do Kanboard e do painel de erros. Se a solicitação já existe, basta o link.
+
+const BACKLOGS = { 43: 'RH NET Social', 216: 'SCI WEB' };
+const normalTxt = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Backlog sugerido: pelo nome do time; senão o último usado na Nova solicitação; senão RH NET Social. */
+async function backlogPadrao(t) {
+  const time = normalTxt(timeById(t.timeId)?.nome);
+  if (time.includes('sciweb')) return '216';
+  if (time.includes('rhnet')) return '43';
+  try {
+    const d = (await chrome.storage.local.get('kanboardRequestDefaults')).kanboardRequestDefaults;
+    if (BACKLOGS[d?.sistemaId]) return String(d.sistemaId);
+  } catch (e) { /* sem padrão salvo */ }
+  return '43';
+}
+
+/** Título no padrão dos cards: "(Projeto - Tópico) descrição". Trocar o backlog no formulário troca o projeto. */
+const tituloSolicitacao = (t, sistemaId) =>
+  `(${BACKLOGS[sistemaId]} - ${catById(t.categoriaId)?.nome || 'Backlog técnico'}) ${t.titulo}`.slice(0, 150);
+
+/** Link do card (/sprint/<projeto>/solicitacao/<nº> ou ?task_id=), ou só o número. */
+function lerLinkCard(texto) {
+  const s = String(texto || '').trim();
+  let m = /\/sprint\/(\d+)\/solicitacao\/(\d+)/i.exec(s);
+  if (m) return { projeto: Number(m[1]), tarefa: Number(m[2]) };
+  m = /[?&]task_id=(\d+)/i.exec(s);
+  if (m) return { projeto: Number(/[?&]project_id=(\d+)/i.exec(s)?.[1]) || null, tarefa: Number(m[1]) };
+  m = /^#?\s*(\d{1,7})$/.exec(s);
+  return m ? { projeto: null, tarefa: Number(m[1]) } : null;
+}
+
+async function ligarCard(t, card, okMsg) {
+  return action(() => api('PUT', `/v1/backlog/topicos/${t.id}`, { card: { projeto: card.projeto, tarefa: card.tarefa } }),
+    okMsg, `Card #${card.tarefa} sem ligação com o tópico`, t.id);
+}
+
+/** Abre a Nova solicitação preenchida com o tópico; criada, o card fica ligado a ele. */
+async function abrirSolicitacao(t, sistemaId) {
+  const Request = globalThis.SKTRequest;
+  if (!Request) {
+    Toast.fire({ icon: 'error', title: 'O formulário da Nova solicitação não carregou. Recarregue a página.' });
+    return;
+  }
+  if (Request.isOpen()) return;
+  closeDrawer();
+  if (!(await Request.garantirConta())) return;
+  Request.open({
+    sistemaId,
+    origem: 'Do backlog técnico',
+    subtitulo: 'Preenchida com o tópico. Ao criar, o card fica ligado a ele.',
+    // tipo, classificação, criticidade e status vêm dos padrões do formulário
+    valores: { titulo: tituloSolicitacao(t, sistemaId), descricao: cardDescription(t, t.trimestre) },
+    onDone: (res) => noCard(t.id, async () => {
+      if (!res?.solicitacaoId) {
+        Dialog.fire({
+          icon: 'warning', title: 'Solicitação sem número',
+          text: 'A Intranet não informou o número da solicitação. O card pode ser ligado depois pelo link, em “Já tem card”.',
+          confirmButtonText: 'Entendi',
+        });
+        return;
+      }
+      let card;
+      try {
+        card = await kb('linkSolicitacao', {
+          solicitacaoId: res.solicitacaoId, titulo: res.payload?.titulo || '', sistemaId: res.payload?.sistemaId || sistemaId,
+        });
+      } catch (e) {
+        card = { projeto: Number(res.payload?.sistemaId || sistemaId), tarefa: Number(res.solicitacaoId) };
+      }
+      await ligarCard(t, card, res.manualStep2 ? `Card #${card.tarefa} criado · classificação pendente na Intranet` : `Card #${card.tarefa} criado`);
+    }),
+  });
+}
+
+async function cardForm(t) {
+  const padrao = await backlogPadrao(t);
+  let modo = 'nova';
+  let achado = null; // { projeto, tarefa, titulo } do link colado
   openDrawer({
-    title: 'Criar card no Kanboard',
+    title: 'Card no Kanboard',
     lead: t.titulo,
-    body: `${cardFields(true)}
-      <div class="field"><span class="label">O card leva</span>
-        <div class="card-preview"><strong>${esc(t.titulo)}</strong><p>${esc(cardDescription(t, t.trimestre)).replace(/\*\*(.+?)\*\*/g, '$1').replace(/\n/g, '<br>')}</p></div></div>`,
+    body: `
+      <div class="segmented wide" id="cModo" role="tablist" aria-label="Origem do card">
+        <button type="button" role="tab" data-modo="nova">Nova solicitação</button>
+        <button type="button" role="tab" data-modo="link">Já tem card</button>
+      </div>
+      <div id="cNova" class="mode-panel">
+        <p class="help">O formulário da Nova solicitação abre preenchido com o tópico. O card nasce no backlog do RH NET Social ou do SCI WEB, que dá para trocar no formulário.</p>
+        <div class="field"><span class="label">A solicitação leva</span>
+          <div class="card-preview"><strong>${esc(tituloSolicitacao(t, padrao))}</strong><p>${esc(cardDescription(t, t.trimestre)).replace(/\*\*(.+?)\*\*/g, '$1').replace(/\n/g, '<br>')}</p></div></div>
+      </div>
+      <div id="cLink" class="mode-panel" hidden>
+        <div class="field"><label for="cUrl">Link do card</label>
+          <input class="input" id="cUrl" autocomplete="off" spellcheck="false" placeholder="kanboard.sci.com.br/sprint/43/solicitacao/12345"></div>
+        <p class="help" id="cInfo" aria-live="polite">Aceita o link do card ou só o número.</p>
+      </div>`,
     foot: `<button type="button" class="btn btn-secondary" data-close>Cancelar</button>
-      <button type="button" class="btn btn-primary" id="dSave">Criar card</button>`,
+      <button type="button" class="btn btn-primary" id="cSave">Abrir Nova solicitação</button>`,
     mount() {
-      mountCardFields();
-      $('dCard').closest('label').hidden = true;
-      $('dCardBox').classList.remove('sub');
-      $('dCardBox').classList.add('stack');
-      const save = $('dSave');
-      save.addEventListener('click', () => busy(save, async () => {
-        let card;
-        try {
-          card = await createCardFromFields(t, t.trimestre);
-        } catch (e) {
-          Toast.fire({ icon: 'error', title: e.message });
-          return;
+      const save = $('cSave');
+      const info = $('cInfo');
+      let timer = null;
+      let consulta = 0;
+
+      const update = () => {
+        document.querySelectorAll('#cModo [data-modo]').forEach((b) => {
+          const on = b.dataset.modo === modo;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', on);
+        });
+        $('cNova').hidden = modo !== 'nova';
+        $('cLink').hidden = modo !== 'link';
+        save.textContent = modo === 'nova' ? 'Abrir Nova solicitação' : 'Vincular card';
+        save.disabled = modo === 'link' && !achado;
+      };
+
+      const conferir = async () => {
+        const lido = lerLinkCard($('cUrl').value);
+        const n = ++consulta;
+        achado = null;
+        info.className = 'help';
+        if (!$('cUrl').value.trim()) info.textContent = 'Aceita o link do card ou só o número.';
+        else if (!lido) {
+          info.textContent = 'Link sem número de card do Kanboard.';
+          info.className = 'help warn';
+        } else {
+          info.textContent = `Conferindo o card #${lido.tarefa}…`;
+          try {
+            const c = await kb('lerCard', { tarefa: lido.tarefa });
+            if (n !== consulta) return;
+            achado = c;
+            info.innerHTML = `<strong>Card #${c.tarefa}</strong> · ${esc(c.titulo)}`;
+          } catch (e) {
+            if (n !== consulta) return;
+            // sem como conferir (conta, rede): com o projeto no link, dá para ligar mesmo assim
+            if (lido.projeto) {
+              achado = { ...lido, titulo: '' };
+              info.textContent = `Card #${lido.tarefa} sem conferência no Kanboard: ${e.message}`;
+            } else info.textContent = e.message;
+            info.className = 'help warn';
+          }
         }
-        const ok = await action(() => api('PUT', `/v1/backlog/topicos/${t.id}`, { card }),
-          `Card #${card.tarefa} criado`, `Card #${card.tarefa} criado, mas não ficou ligado ao tópico`);
-        if (ok) closeDrawer();
-      }, 'Criando card…'));
+        update();
+      };
+
+      $('cModo').addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-modo]');
+        if (!b) return;
+        modo = b.dataset.modo;
+        update();
+        if (modo === 'link') $('cUrl').focus();
+      });
+      $('cUrl').addEventListener('input', () => {
+        clearTimeout(timer);
+        achado = null;
+        update();
+        timer = setTimeout(conferir, 350);
+      });
+      $('cUrl').addEventListener('paste', () => { clearTimeout(timer); setTimeout(conferir, 0); });
+
+      save.addEventListener('click', () => {
+        if (modo === 'nova') { abrirSolicitacao(t, padrao); return; }
+        if (!achado) return;
+        busy(save, async () => {
+          const ok = await ligarCard(t, achado, `Card #${achado.tarefa} vinculado`);
+          if (ok) closeDrawer();
+        }, 'Vinculando…');
+      });
+      update();
+      return () => clearTimeout(timer);
     },
   });
 }
