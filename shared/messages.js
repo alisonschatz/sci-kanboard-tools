@@ -25,7 +25,6 @@ globalThis.SKTMessage = {
   monitorDayResume: "monitor:day-resume",
   monitorWorkStart: "monitor:work-start",
   monitorWorkEnd: "monitor:work-end",
-  monitorDismissPaused: "monitor:dismiss-paused",
   monitorResume: "monitor:resume",
   monitorOvertime: "monitor:overtime",
   monitorPauseNow: "monitor:pause-now",

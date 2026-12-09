@@ -97,6 +97,34 @@ npx wrangler d1 execute sci-kanboard-tools --remote \
   --command "DELETE FROM chaves; DELETE FROM usuarios"
 ```
 
+## Status dos requisitos
+
+O controle de horas só pausa e retoma requisitos de desenvolvimento e
+teste, pela API do Kanboard (`updateSubtask` muda o status;
+`setSubtaskStartTime` e `setSubtaskEndTime` abrem e fecham o registro de
+horas). Os códigos estão em `shared/core/kanboard.js`.
+
+| Código | Status | Fase | Pela extensão |
+| --- | --- | --- | --- |
+| 1 | Em desenvolvimento | Desenvolvimento | Pausar (vai para 2) |
+| 2 | Desenvolvimento parado | Desenvolvimento | Retomar (vai para 1) |
+| 3 | Desenvolvimento finalizado | Desenvolvimento | Nenhuma ação: concluído |
+| 4 | Teste em andamento | Teste | Pausar (vai para 5) |
+| 5 | Teste parado | Teste | Retomar (vai para 4) |
+| 8 | Reprovado | Teste | Aparece em **Voltou do teste** para o dev designado no card (só abre no Kanboard) |
+| 10 | Aprovado | Teste | Nenhuma: só registrado aqui |
+
+Requisito em qualquer outro status (atividades de análise, code review
+etc.) aparece no popup só para abrir no Kanboard, sem ações.
+
+**Voltou do teste:** a designação do card fica com o dev durante todo o
+ciclo, então a extensão mostra a cada dev os requisitos Reprovado (8) dos
+cards designados a ele, fora das colunas de entregue (finalizado,
+liberar produção etc.). Consulta a cada 10 minutos.
+
+`setSubtaskEndTime` aceita só `subtask_id` nesta instalação: com
+`user_id` o Kanboard responde `Invalid params`.
+
 ## Pastas
 
 ```text

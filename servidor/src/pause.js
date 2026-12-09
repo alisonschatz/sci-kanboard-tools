@@ -4,9 +4,10 @@
 import {
   PAUSE_COMMENT,
   loadCardEntries,
+  podePausar,
   readBoard,
   selectedSprints,
-  stopSubtaskTimers,
+  trocarStatusPelaApi,
 } from "../../shared/core/kanboard.js";
 
 /**
@@ -29,13 +30,12 @@ export async function pauseUser({ creds, me, cfg, rpc }) {
   if (!cards.length && boards.every((b) => b.error)) throw new Error(boards[0]?.error || "Nenhum quadro lido.");
   const watched = cards.filter((c) => c.columnKind || /teste/i.test(c.columnName ?? ""));
 
-  // 2) Requisitos com o cronômetro desta pessoa.
-  const who = cfg.myName || me.name || me.username || "";
-  const entries = await loadCardEntries({ creds, cards: watched, me, myName: who, stats });
+  // 2) Requisitos com o cronômetro desta pessoa. Só desenvolvimento e teste são pausados.
+  const entries = await loadCardEntries({ creds, cards: watched, me, stats });
   const targets = [];
   for (const card of watched) {
     for (const e of entries.get(card.taskId) ?? []) {
-      if (e.end || !e.mine) continue;
+      if (e.end || !e.mine || !podePausar(e.status)) continue;
       targets.push({
         ref: `${card.projectId}/${card.taskId}`,
         taskId: card.taskId,
@@ -43,14 +43,18 @@ export async function pauseUser({ creds, me, cfg, rpc }) {
         column: card.columnName,
         subtaskId: e.subtaskId,
         subtaskTitle: e.subtaskTitle,
+        fase: e.fase,
       });
     }
   }
   if (!targets.length) return { itens: [], falhas: 0, chamadas: stats.fetched };
 
-  // 3) Encerra os cronômetros e comenta "pausa" nos cards, em lote.
-  const stopped = await stopSubtaskTimers(creds, me.id, targets.map((t) => t.subtaskId));
-  const okIds = new Set(stopped.filter((s) => s.ok).map((s) => s.id));
+  // 3) Pausa cada requisito pela API (fecha o cronômetro e passa para parado) e comenta "pausa" nos cards.
+  const okIds = new Set();
+  for (const t of targets) {
+    const r = await trocarStatusPelaApi(creds, me.id, t.subtaskId, "pausar").catch(() => ({ ok: false }));
+    if (r.ok) okIds.add(String(t.subtaskId));
+  }
   const pausedTasks = [...new Set(targets.filter((t) => okIds.has(String(t.subtaskId))).map((t) => t.taskId))];
   if (pausedTasks.length) {
     await rpc(creds, pausedTasks.map((taskId) => ({

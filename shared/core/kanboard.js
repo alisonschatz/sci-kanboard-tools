@@ -54,57 +54,56 @@ export function readAccount(user) {
   return { id: String(id ?? ""), name: String(name || ""), username: String(username || ""), email };
 }
 
-/** 1 = em desenvolvimento, 4 = teste em andamento. Outro status só entra se o cronômetro estiver ligado. */
+/**
+ * Status dos requisitos no Kanboard SCI (levantados nas sprints em dez/2026).
+ * A extensão só age em desenvolvimento e teste:
+ *   desenvolvimento: 1 = Em desenvolvimento, 2 = Desenvolvimento parado
+ *   teste:           4 = Teste em andamento, 5 = Teste parado
+ * Parados que nunca contam como em andamento: 0 = A fazer, 3 = Desenvolvimento finalizado,
+ * 8 = Reprovado (lista "Voltou do teste" do dev), 10 = Aprovado. Outros códigos (atividades, por exemplo) só contam como
+ * em andamento com o cronômetro aberto, e aparecem sem ações.
+ */
 const IN_PROGRESS = new Set(["1", "4"]);
-const STATUS_LABELS = ["status_name", "status_title", "status_label", "test_status", "status_test"];
+const STOPPED = new Set(["0", "2", "3", "5", "8", "10"]);
+const RESUME_STATUS = { 2: "1", 5: "4" };
+const PAUSE_STATUS = { 1: "2", 4: "5" };
+const FASE = { 1: "desenvolvimento", 2: "desenvolvimento", 4: "teste", 5: "teste" };
+
+/** 8 = Reprovado: aparece em "Voltou do teste" para o dev designado no card. */
+export const estaReprovado = (status) => String(status ?? "") === "8";
+
+/** "desenvolvimento" ou "teste" quando o status é de uma das duas fases; senão null. */
+export const faseDoStatus = (status) => FASE[String(status ?? "")] ?? null;
+/** O requisito pode ser pausado pela extensão (1 ou 4). */
+export const podePausar = (status) => String(status ?? "") in PAUSE_STATUS;
+/** O requisito pode ser retomado pela extensão (2 ou 5). */
+export const podeRetomar = (status) => String(status ?? "") in RESUME_STATUS;
 
 const timerFlagOn = (value) => value === true || value === 1 || value === "1";
 
 /** Requisito que pode estar contando tempo. A Designação não entra nessa decisão. */
-export function subtaskLooksRunning(sub) {
-  if (!sub) return false;
-  if (IN_PROGRESS.has(String(sub.status ?? ""))) return true;
-  const label = STATUS_LABELS.map((key) => sub?.[key]).filter((value) => typeof value === "string").join(" ");
-  if (/teste em andamento|em desenvolvimento|em andamento|in[\s-]?progress/i.test(label)) return true;
-  return timerFlagOn(sub.is_timer_started);
+function subtaskLooksRunning(sub) {
+  const status = String(sub?.status ?? "");
+  if (IN_PROGRESS.has(status)) return true;
+  if (STOPPED.has(status)) return false;
+  return timerFlagOn(sub?.is_timer_started);
 }
 
-/**
- * Separa os requisitos cujo cronômetro é desta conta.
- * timerById: id do requisito -> true quando hasSubtaskTimer confirmou, false quando negou.
- */
-export function mineEntries(card, subs, timerById, who, now = Date.now()) {
-  const entries = [];
-  const seen = [];
-  const interesting = /teste/i.test(card.columnName ?? "");
-  for (const sub of subs) {
-    const running = subtaskLooksRunning(sub);
-    const timer = running ? timerById.get(String(sub.id)) : undefined;
-    const keep = timer === true;
-    if (keep || (interesting && seen.length < 12)) {
-      const row = {
-        taskId: card.taskId,
-        status: sub.status ?? "",
-        status_name: sub.status_name ?? "",
-        user_id: sub.user_id ?? "",
-        name: sub.name || sub.username || "",
-        keep,
-      };
-      if (running) row.timer = timer === true;
-      if (running && timerById.errors?.get(String(sub.id))) row.timerError = timerById.errors.get(String(sub.id));
-      seen.push(row);
-    }
-    if (!keep) continue;
-    entries.push({
-      user: who,
+/** Requisitos do card com o cronômetro desta conta aberto. */
+function mineEntries(subs, timerById, now = Date.now()) {
+  return subs
+    .filter((sub) => timerById.get(String(sub.id)) === true)
+    .map((sub) => ({
       subtaskId: String(sub.id),
       subtaskTitle: sub.title ?? "",
+      status: String(sub.status ?? ""),
+      statusName: sub.status_name ?? "",
+      fase: faseDoStatus(sub.status),
       start: Number(sub.timer_start_date) ? Number(sub.timer_start_date) * 1000 : now,
+      startKnown: Number(sub.timer_start_date) > 0,
       end: 0,
       mine: true,
-    });
-  }
-  return { entries, seen };
+    }));
 }
 
 /** Todas as sprints informadas (números separados por vírgula, espaço ou ponto e vírgula). */
@@ -145,80 +144,29 @@ export function readBoard(board, cfg) {
   return { columns, cards };
 }
 
-/** hasSubtaskTimer do usuário logado. Map id -> true/false, com .errors quando a API recusa a pergunta. */
+/** hasSubtaskTimer do usuário logado. Map id -> true/false. */
 async function timersFor(creds, subs, userId, stats) {
   const ids = subs.map((sub) => String(sub?.id ?? "")).filter(Boolean);
   const out = new Map();
-  out.errors = new Map();
-  if (!ids.length || userId === undefined || userId === null || userId === "" || userId === "undefined") return out;
-  const res = await rpc(
-    creds,
-    ids.map((id) => ({
-      method: "hasSubtaskTimer",
-      params: { subtask_id: Number(id), user_id: Number(userId) },
-    })),
-    stats,
-  );
-  ids.forEach((id, i) => {
-    if (res[i]?.error) out.errors.set(id, res[i].error);
-    out.set(id, !res[i]?.error && timerFlagOn(res[i]?.result));
-  });
+  if (!ids.length || !userId || userId === "undefined") return out;
+  const res = await rpc(creds, ids.map((id) => ({ method: "hasSubtaskTimer", params: { subtask_id: Number(id), user_id: Number(userId) } })), stats);
+  ids.forEach((id, i) => out.set(id, !res[i]?.error && timerFlagOn(res[i]?.result)));
   return out;
 }
 
 /**
- * Requisitos seus em andamento. entries: { user, subtaskId, subtaskTitle, start, end }.
- * Card sem o seu cronômetro fica com lista vazia e não entra em "Em andamento".
+ * Requisitos seus em andamento, por card. Map taskId -> entries
+ * ({ subtaskId, subtaskTitle, status, statusName, fase, start, end, mine }).
+ * Card sem o seu cronômetro fica com lista vazia.
  */
-export async function loadCardEntries({ creds, cards, me, myName, stats }) {
+export async function loadCardEntries({ creds, cards, me, stats }) {
   const result = new Map();
-  const seen = [];
-  if (!cards.length) return Object.assign(result, { seen });
-  const who = myName || me?.name || me?.username || "eu";
-
-  const subsRes = await rpc(
-    creds,
-    cards.map((c) => ({ method: "getAllSubtasks", params: { task_id: Number(c.taskId) } })),
-    stats,
-  );
-  const subsByCard = cards.map((card, i) => ({
-    card,
-    error: subsRes[i]?.error,
-    subs: Array.isArray(subsRes[i]?.result) ? subsRes[i].result : [],
-  }));
-  const running = subsByCard.flatMap((row) => row.subs.filter(subtaskLooksRunning));
-  const timerById = await timersFor(creds, running, me?.id, stats);
-
-  for (const row of subsByCard) {
-    const interesting = /teste/i.test(row.card.columnName ?? "");
-    if (row.error && interesting) seen.push({ taskId: row.card.taskId, error: row.error });
-    if (interesting && !row.error && !row.subs.length) {
-      seen.push({ taskId: row.card.taskId, status: "", status_name: "", user_id: "", name: "", keep: false, empty: true });
-    }
-    const picked = mineEntries(row.card, row.error ? [] : row.subs, timerById, who);
-    seen.push(...picked.seen);
-    result.set(row.card.taskId, picked.entries);
-  }
-  result.seen = seen;
+  if (!cards.length) return result;
+  const subsRes = await rpc(creds, cards.map((c) => ({ method: "getAllSubtasks", params: { task_id: Number(c.taskId) } })), stats);
+  const subsByCard = cards.map((card, i) => ({ card, subs: Array.isArray(subsRes[i]?.result) ? subsRes[i].result : [] }));
+  const timerById = await timersFor(creds, subsByCard.flatMap((row) => row.subs.filter(subtaskLooksRunning)), me?.id, stats);
+  for (const row of subsByCard) result.set(row.card.taskId, mineEntries(row.subs, timerById));
   return result;
-}
-
-/** Para os cronômetros indicados. Devolve [{ id, ok, error? }] na mesma ordem, sem ids repetidos. */
-export async function stopSubtaskTimers(creds, userId, subtaskIds) {
-  const ids = [...new Set((subtaskIds ?? []).map((id) => String(id)).filter(Boolean))];
-  if (!ids.length) return [];
-  const res = await rpc(
-    creds,
-    ids.map((id) => ({
-      method: "setSubtaskEndTime",
-      params: { subtask_id: Number(id), user_id: Number(userId) },
-    })),
-  );
-  return ids.map((id, i) => ({
-    id,
-    ok: res[i].result === true || res[i].result === 1 || res[i].result === "1",
-    error: res[i].error,
-  }));
 }
 
 /** getSubtask de vários requisitos numa chamada. Map id -> requisito, ou null se não existe mais. */
@@ -236,35 +184,50 @@ export async function getSubtasksByIds(creds, subtaskIds, stats) {
   return out;
 }
 
-/** Dos requisitos informados, os que ainda têm o cronômetro desta pessoa aberto. */
-export async function stillOpenTimers(creds, userId, subtaskIds) {
-  const ids = [...new Set((subtaskIds ?? []).map(String).filter(Boolean))];
-  if (!ids.length) return new Set();
-  const res = await rpc(creds, ids.map((id) => ({
-    method: "hasSubtaskTimer",
-    params: { subtask_id: Number(id), user_id: Number(userId) },
-  })));
-  return new Set(ids.filter((id, i) => !res[i]?.error && timerFlagOn(res[i]?.result)));
-}
-
-/** Ids dos requisitos deste card cujo cronômetro é do usuário logado. */
-export async function openTimerIds(creds, taskId, userId) {
-  const subs = await rpcOne(creds, "getAllSubtasks", { task_id: Number(taskId) });
-  const list = Array.isArray(subs) ? subs : [];
-  const timerById = await timersFor(creds, list.filter(subtaskLooksRunning), userId);
-  return list.filter((sub) => timerById.get(String(sub.id)) === true).map((sub) => String(sub.id));
-}
-
 /** Comentário da pausa no card. Falha aqui não desfaz a pausa do cronômetro. */
 export async function notePause(creds, taskId, userId, comment = PAUSE_COMMENT) {
   try {
-    await rpcOne(creds, "createComment", {
-      task_id: Number(taskId),
-      user_id: Number(userId),
-      content: comment,
-    });
+    await rpcOne(creds, "createComment", { task_id: Number(taskId), user_id: Number(userId), content: comment });
     return true;
   } catch {
     return false;
   }
+}
+
+/**
+ * Retoma ou pausa um requisito só pela API, e só em desenvolvimento e teste.
+ * retomar: 2 -> 1 ou 5 -> 4 e abre o cronômetro (se a troca de status não tiver aberto).
+ * pausar:  fecha o cronômetro (setSubtaskEndTime aceita só subtask_id nesta instalação)
+ *          e passa 1 -> 2 ou 4 -> 5.
+ * Devolve { ok, fase, statusDepois, error }.
+ */
+export async function trocarStatusPelaApi(creds, userId, subtaskId, acao) {
+  const id = Number(subtaskId);
+  const antes = await rpcOne(creds, "getSubtask", { subtask_id: id });
+  if (!antes || typeof antes !== "object") return { ok: false, error: "Requisito não encontrado no Kanboard." };
+  const atual = String(antes.status ?? "");
+  const fase = faseDoStatus(atual);
+  const novo = (acao === "retomar" ? RESUME_STATUS : PAUSE_STATUS)[atual];
+  if (!novo) {
+    const nome = antes.status_name ? `"${antes.status_name}"` : `de código ${atual}`;
+    return { ok: false, fase, error: `O requisito está com status ${nome}, sem ${acao === "retomar" ? "retomada" : "pausa"} pela extensão.` };
+  }
+  const timerAberto = async () => timerFlagOn((await rpc(creds, [{ method: "hasSubtaskTimer", params: { subtask_id: id, user_id: Number(userId) } }]))[0]?.result);
+  const calls = acao === "retomar"
+    ? [{ method: "updateSubtask", params: { id, task_id: Number(antes.task_id), status: Number(novo) } }]
+    : [
+      { method: "setSubtaskEndTime", params: { subtask_id: id } },
+      { method: "updateSubtask", params: { id, task_id: Number(antes.task_id), status: Number(novo) } },
+    ];
+  const res = await rpc(creds, calls);
+  const update = res.at(-1);
+  if (update?.error || !update?.result) return { ok: false, fase, error: `O Kanboard não mudou o status: ${update?.error ?? "sem confirmação"}.` };
+  if (acao === "retomar" && !(await timerAberto())) {
+    await rpc(creds, [{ method: "setSubtaskStartTime", params: { subtask_id: id, user_id: Number(userId) } }]);
+  }
+  const aberto = await timerAberto();
+  if (aberto !== (acao === "retomar")) {
+    return { ok: false, fase, error: acao === "retomar" ? "O Kanboard não abriu o apontamento." : "O Kanboard não fechou o apontamento." };
+  }
+  return { ok: true, fase, statusDepois: novo, error: "" };
 }

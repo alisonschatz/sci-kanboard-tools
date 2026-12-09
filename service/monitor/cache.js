@@ -6,6 +6,7 @@ export const TTL = {
   me: 24 * 3_600_000, // usuário logado (id e nome)
   board: 3 * 60_000, // quadro de cada sprint
   tracking: 3 * 60_000, // requisitos dos cards
+  reprovados: 10 * 60_000, // requisitos reprovados dos cards designados a você
   offHoursIdle: 5 * 60_000, // fora do expediente sem cronômetro aberto
 };
 

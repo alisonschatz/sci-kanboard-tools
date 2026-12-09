@@ -21,7 +21,7 @@ const PAUSE_REASONS = ['Almoço', 'Reunião', 'Intervalo', 'Fim do expediente'];
 
 const TAB_ICONS = {
   agora: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>',
-  modelos: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg>',
+  modelos: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
   solicitacao: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 8v8M8 12h8"/></svg>',
   erros: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v5.5c0 1.66 3.36 3 7.5 3M19.5 6v4M4.5 11.5V17c0 1.66 3.36 3 7.5 3"/><path d="M18 14v3.2M18 20.2v.1"/></svg>',
   atalhos: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>',
@@ -90,6 +90,17 @@ function foraDoHorario(t) {
   if (m >= ivs.at(-1).e) return 'depois do horário';
   return 'no intervalo';
 }
+
+/** Textos de cada fase. Só desenvolvimento e teste têm pausa e retomada pela extensão. */
+const FASE = {
+  desenvolvimento: { andamento: 'Em desenvolvimento', parado: 'Desenvolvimento parado', o: 'o desenvolvimento' },
+  teste: { andamento: 'Em teste', parado: 'Teste parado', o: 'o teste' },
+};
+const faseDe = (c) => FASE[c?.fase] || null;
+/** "o teste do #123" / "o desenvolvimento do #123" / "o #123" */
+const oQue = (c) => (faseDe(c) ? `${faseDe(c).o} do #${c.taskId}` : `o #${c.taskId}`);
+const pausavel = (c) => c.running && c.acao;
+const retomavel = (c) => c.paused && !c.running && c.acao;
 
 const ORIGEM_PAUSA = {
   manual: 'pela extensão', 'pausa-dia': 'na pausa do expediente', fim: 'no fim do expediente',
@@ -277,32 +288,23 @@ function renderHeader() {
 
 /** Períodos de hoje (minutos desde 0h) se hoje é dia de trabalho. */
 function todayIntervals() {
-  const now = new Date();
-  if (!settings.days.includes(now.getDay())) return [];
-  const toMin = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + m; };
-  return settings.workIntervals.map((i) => ({ start: toMin(i.start), end: toMin(i.end), label: `${i.start}–${i.end}` }))
+  if (!settings.days.includes(new Date().getDay())) return [];
+  return settings.workIntervals.map((i) => ({ start: hhmmMin(i.start), end: hhmmMin(i.end), from: i.start, to: i.end }))
     .filter((i) => i.end > i.start).sort((a, b) => a.start - b.start);
 }
 
-/** Barra do dia: os períodos de trabalho, o que já passou e onde está agora. */
+/** Linha do tempo do dia: cada período entre os seus horários, o que já passou e onde está agora. */
 function dayBar() {
   const ivs = todayIntervals();
   if (!ivs.length) return '';
-  const from = ivs[0].start;
-  const to = ivs.at(-1).end;
-  const span = to - from;
-  const now = new Date();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  const pos = (m) => `${(((Math.min(Math.max(m, from), to) - from) / span) * 100).toFixed(2)}%`;
-  const segs = ivs.map((i) => {
-    const done = Math.min(Math.max(nowMin, i.start), i.end);
-    return `<i class="seg" style="left:${pos(i.start)};width:calc(${pos(i.end)} - ${pos(i.start)})"><i class="seg-done" style="width:${(((done - i.start) / (i.end - i.start)) * 100).toFixed(1)}%"></i></i>`;
+  const nowMin = minOf(Date.now());
+  const segs = ivs.map((i, n) => {
+    const pct = ((Math.min(Math.max(nowMin, i.start), i.end) - i.start) / (i.end - i.start)) * 100;
+    const aqui = nowMin >= i.start && nowMin < i.end ? `<i class="tl-agora" style="left:${pct.toFixed(1)}%"></i>` : '';
+    return `${n ? '<span class="tl-pausa" aria-hidden="true"></span>' : ''}<span class="tl-hora">${i.from}</span>`
+      + `<span class="tl-seg" style="flex:${i.end - i.start}"><i class="tl-feito" style="width:${pct.toFixed(1)}%"></i>${aqui}</span><span class="tl-hora">${i.to}</span>`;
   }).join('');
-  const marker = nowMin >= from && nowMin <= to ? `<i class="now" style="left:${pos(nowMin)}"></i>` : '';
-  return `<div class="daybar" role="img" aria-label="Horário de hoje: ${ivs.map((i) => i.label).join(' e ')}">
-      <div class="daybar-track">${segs}${marker}</div>
-      <div class="daybar-labels">${ivs.map((i) => `<span>${i.label}</span>`).join('')}</div>
-    </div>`;
+  return `<div class="timeline" role="img" aria-label="Horário de hoje: ${ivs.map((i) => `${i.from} às ${i.to}`).join(' e ')}">${segs}</div>`;
 }
 
 const STATE_META = {
@@ -318,6 +320,12 @@ function button(id, label, { kind = 'secondary', icon = '', title = '', block = 
   return `<button type="button" class="btn btn-${kind}${block ? ' btn-block' : ''}${loading ? ' loading' : ''}" data-act="${id}"${title ? ` title="${esc(title)}"` : ''}${loading ? ' disabled aria-busy="true"' : ''}>
     ${loading ? '<span class="spinner" aria-hidden="true"></span>' : icon}<span>${esc(loading ? BUSY_LABEL[id] || 'Aguarde…' : label)}</span></button>`;
 }
+/** Botão arredondado do cartão do expediente. */
+function chipButton(id, label, { icon = '', title = '' } = {}) {
+  const loading = busy === id;
+  return `<button type="button" class="chip-btn" data-act="${id}"${title ? ` title="${esc(title)}"` : ''}${loading ? ' disabled aria-busy="true"' : ''}>
+    ${loading ? '<span class="spinner" aria-hidden="true"></span>' : icon}<span>${esc(loading ? BUSY_LABEL[id] || 'Aguarde…' : label)}</span></button>`;
+}
 const BUSY_LABEL = { start: 'Iniciando…', resume: 'Retomando…', end: 'Encerrando…', pauseDay: 'Pausando…', retry: 'Verificando…', pauseNow: 'Pausando…', overtime: 'Aguarde…' };
 
 function heroCard(s) {
@@ -325,11 +333,9 @@ function heroCard(s) {
   const snoozed = (s.snoozedUntil || 0) > Date.now() && ['working', 'off'].includes(s.state);
   const sch = s.schedule || {};
   const err = flashError ? `<p class="hero-error" role="alert">${esc(flashError)}</p>` : '';
-  const bell = `<button type="button" class="btn btn-secondary btn-icon" data-act="snooze" aria-label="${snoozed ? 'Reativar avisos' : 'Silenciar avisos por 1 hora'}" title="${snoozed ? 'Reativar avisos agora' : 'Silenciar avisos por 1 hora. A pausa automática continua valendo.'}">${sm(snoozed ? icons.bell : icons.bellOff, 15)}</button>`;
 
   if (s.state === 'working') {
     const ov = s.override;
-    const side = sch.until ? `até ${clockTime(sch.until)}` : '';
     const notes = [];
     let origem = '';
     if (ov?.mode === 'on' && ov.horaExtra) {
@@ -345,19 +351,21 @@ function heroCard(s) {
     }
     if (snoozed) notes.push(`Avisos em silêncio até ${clockTime(s.snoozedUntil)}.`);
     const fimPerto = !ov?.horaExtra && sch.until && sch.until - Date.now() <= 15 * 60000 && sch.until > Date.now();
-    const title = ov?.horaExtra ? 'Hora extra' : meta.title;
-    return `<section class="hero" aria-label="Expediente">
-        <div class="hero-head"><span class="dot ${meta.dot}"></span><strong>${title}</strong><span class="hero-side">${side}</span></div>
+    const title = ov?.horaExtra ? 'Hora extra' : 'Expediente';
+    const faltam = sch.until && sch.until > Date.now() ? `<span class="hero-side">faltam <b>${duration(sch.until - Date.now()).replace(/(\d+ h \d+) min$/, '$1')}</b></span>` : '';
+    const sino = `<button type="button" class="icon-btn chip-icon" data-act="snooze" aria-label="${snoozed ? 'Reativar avisos' : 'Silenciar avisos por 1 hora'}" title="${snoozed ? 'Reativar avisos agora' : 'Silenciar avisos por 1 hora. A pausa automática continua valendo.'}">${sm(snoozed ? icons.bell : icons.bellOff, 15)}</button>`;
+    return `<section class="hero hero-compacto" aria-label="Expediente">
+        <div class="hero-head"><span class="dot green"></span><strong>${title}</strong>${sch.until ? `<span class="hero-sub">até ${clockTime(sch.until)}</span>` : ''}${faltam}</div>
         ${ov?.horaExtra ? '' : dayBar()}
         ${origem}
         ${notes.length ? `<p class="hero-note">${notes.join(' ')}</p>` : ''}
         ${fimPerto ? `<p class="hero-hint">O expediente termina às ${clockTime(sch.until)}. <button type="button" class="link-btn" data-act="overtime">Vou fazer hora extra</button></p>` : ''}${err}
-        <div class="hero-actions">
+        <div class="hero-chips">
           ${ov?.horaExtra
-            ? button('overtime', 'Estender', { icon: sm(icons.clock), title: 'Mais tempo de hora extra' })
-            : button('pauseDay', 'Pausar', { icon: sm(icons.pause), title: 'Pausa os apontamentos em andamento, com o motivo, e silencia os avisos até a retomada.' })}
-          ${button('end', 'Encerrar o dia', { icon: sm(icons.moon), title: 'Pausa os cards em andamento e desliga os avisos até o próximo expediente.' })}
-          ${bell}
+            ? chipButton('overtime', 'Estender', { icon: sm(icons.clock, 13), title: 'Mais tempo de hora extra' })
+            : chipButton('pauseDay', 'Pausar', { icon: sm(icons.pause, 13), title: 'Pausa os apontamentos em andamento, com o motivo, e silencia os avisos até a retomada.' })}
+          ${chipButton('end', 'Encerrar o dia', { icon: sm(icons.moon, 13), title: 'Pausa os cards em andamento e desliga os avisos até o próximo expediente.' })}
+          ${sino}
         </div>
       </section>`;
   }
@@ -422,36 +430,49 @@ const cardTitle = (c) => `<span class="card-id">#${esc(c.taskId)}</span> ${esc(c
 
 function cardLists(s) {
   const cards = s.cards || [];
-  const running = cards.filter((c) => c.running);
-  const paused = cards.filter((c) => !c.running && c.paused);
-  const others = cards.filter((c) => !c.running && !c.paused);
+  const running = cards.filter(pausavel);
+  const outros = cards.filter((c) => c.running && !c.acao);
+  const paused = cards.filter(retomavel);
+  const openBtn = (c, cls) => `<button type="button" class="${cls}-open" data-act="open" data-ref="${esc(c.ref)}" title="Abrir o requisito no Kanboard">`;
   let html = '';
   if (running.length) {
     html += `<section aria-label="Apontando agora"><h2 class="section-title">Apontando agora</h2>
       ${running.map((c) => `<div class="card running" data-ref="${esc(c.ref)}">
-          <button type="button" class="card-open" data-act="open" data-ref="${esc(c.ref)}" title="Abrir no Kanboard">
+          ${openBtn(c, 'card')}
             <span class="card-title">${cardTitle(c)}</span>
-            <span class="card-meta"><span class="pill green"><i></i>Apontando</span>${esc(cardWhere(c))}</span>
+            <span class="card-meta"><span class="pill green"><i></i>${faseDe(c)?.andamento || "Apontando"}</span>${esc(c.since ? `desde ${clockTime(c.since)} · ${duration(Date.now() - c.since)}` : cardWhere(c))}</span>
           </button>
-          <button type="button" class="btn btn-secondary btn-sm" data-act="pauseCard" data-ref="${esc(c.ref)}" title="Pausar o apontamento deste card">Pausar</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-act="pauseCard" data-ref="${esc(c.ref)}" title="Pausar ${esc(oQue(c))}" aria-label="Pausar ${esc(oQue(c))}">Pausar</button>
         </div>`).join('')}</section>`;
+  }
+  const voltou = s.reprovados || [];
+  if (voltou.length) {
+    html += `<section aria-label="Voltou do teste"><h2 class="section-title">Voltou do teste · ${voltou.length}</h2><div class="list">
+      ${voltou.map((r) => `<button type="button" class="row-open row-go" data-act="open" data-ref="${esc(r.ref)}" title="Abrir o card no Kanboard">
+          <span><span class="row-title">${cardTitle(r)}</span><span class="row-meta"><span class="pill red">Reprovado no teste</span>${esc(r.subtaskTitle)}</span></span>${CHEVRON}</button>`).join('')}</div></section>`;
   }
   if (paused.length) {
     html += `<section aria-label="Pausados"><h2 class="section-title">Pausados · ${paused.length}</h2><div class="list">
-      ${paused.map((c) => `<div class="row" data-ref="${esc(c.ref)}">
-          <button type="button" class="row-open" data-act="open" data-ref="${esc(c.ref)}" title="Abrir no Kanboard">
-            <span class="row-title">${cardTitle(c)}</span><span class="row-meta">${esc(cardWhere(c)) || 'Pausado'}</span>
+      ${paused.map((c) => {
+        const pill = `<span class="pill amber">${faseDe(c)?.parado || 'Parado'}</span>`;
+        const acao = busy === `resume:${c.ref}`
+          ? '<span class="spinner" aria-label="Retomando"></span>'
+          : `<button type="button" class="btn btn-secondary btn-sm btn-retomar" data-act="resumeCard" data-ref="${esc(c.ref)}" title="Retomar ${esc(oQue(c))}" aria-label="Retomar ${esc(oQue(c))}">${PLAY}Retomar</button>`;
+        return `<div class="row" data-ref="${esc(c.ref)}">
+          ${openBtn(c, 'row')}
+            <span class="row-title">${cardTitle(c)}</span><span class="row-meta">${pill}${esc(cardWhere(c))}</span>
           </button>
-          ${busy === `resume:${c.ref}` ? '<span class="spinner" aria-label="Retomando"></span>' : `<button type="button" class="btn btn-secondary btn-sm btn-retomar" data-act="resumeCard" data-ref="${esc(c.ref)}" title="Voltar a contar tempo neste card">${PLAY}Retomar</button>`}
-          <button type="button" class="icon-btn" data-act="dismiss" data-ref="${esc(c.ref)}" title="Tirar da lista. O card não muda no Kanboard." aria-label="Tirar #${esc(c.taskId)} da lista">${sm(icons.close)}</button>
-        </div>`).join('')}</div></section>`;
+          ${acao}
+        </div>`;
+      }).join('')}</div></section>`;
   }
-  if (others.length) {
-    html += `<section aria-label="Em andamento"><h2 class="section-title">Em andamento · ${others.length}</h2><div class="list">
-      ${others.map((c) => `<div class="row"><button type="button" class="row-open" data-act="open" data-ref="${esc(c.ref)}" title="Abrir no Kanboard">
-          <span class="row-title">${cardTitle(c)}</span><span class="row-meta">${esc(cardWhere(c))}</span></button></div>`).join('')}</div></section>`;
+  if (outros.length) {
+    html += `<section aria-label="Outros apontamentos"><h2 class="section-title">Outros apontamentos · ${outros.length}</h2>
+      <p class="section-note">Status fora de desenvolvimento e teste: pausa e retomada só no Kanboard.</p><div class="list">
+      ${outros.map((c) => `<div class="row">${openBtn(c, 'row')}
+          <span class="row-title">${cardTitle(c)}</span><span class="row-meta"><span class="pill gray">${esc(c.statusName || 'Em andamento')}</span>${esc(cardWhere(c))}</span></button></div>`).join('')}</div></section>`;
   }
-  if (!cards.length && ['working', 'off', 'day-paused', 'ended'].includes(s.state)) {
+  if (!cards.length && !voltou.length && ['working', 'off', 'day-paused', 'ended'].includes(s.state)) {
     html += '<p class="empty-note"><strong>Nenhum card em andamento ou pausado</strong>Os cards em andamento nas sprints acompanhadas aparecem aqui.</p>';
   }
   return html;
@@ -512,7 +533,6 @@ async function onAgoraClick(e) {
   const ref = el.dataset.ref;
   switch (el.dataset.act) {
     case 'open': return openCard(ref);
-    case 'dismiss': return dismissCard(el);
     case 'pauseCard': return openPauseSheet({ ref });
     case 'pauseDay': return openPauseSheet({});
     case 'end': return askEndDay();
@@ -536,7 +556,7 @@ async function runAction(id, action, failText, extra = {}) {
   renderAgora();
   const res = await send({ action, ...extra });
   busy = '';
-  if (res?.ok && res.status) monitorStatus = res.status;
+  if (res?.status) monitorStatus = res.status;
   if (!res?.ok) showError(res?.error || failText);
   else if (res.failed > 0) showError(`${res.failed} ${res.failed === 1 ? 'card não pausou' : 'cards não pausaram'} no Kanboard.`);
   renderAgora();
@@ -545,6 +565,7 @@ async function runAction(id, action, failText, extra = {}) {
 
 function showError(text) {
   flashError = text;
+  if (view === 'agora') renderAgora();
   setTimeout(() => { flashError = ''; if (view === 'agora') renderAgora(); }, 6000);
 }
 
@@ -572,15 +593,19 @@ function closeSheet() {
 /** Escolha do motivo. Sem ref: pausa o expediente; com ref: só aquele card. */
 function openPauseSheet({ ref }) {
   const card = ref ? (monitorStatus?.cards || []).find((c) => c.ref === ref) : null;
-  const running = (monitorStatus?.cards || []).filter((c) => c.running);
+  const running = (monitorStatus?.cards || []).filter(pausavel);
+  const outros = (monitorStatus?.cards || []).filter((c) => c.running && !c.acao).length;
   const reasons = PAUSE_REASONS.filter((r) => ref || r !== 'Fim do expediente');
   const nextBack = monitorStatus?.schedule?.until;
-  const who = card ? `o apontamento do #${esc(card.taskId)}` : running.length === 1 ? `o apontamento do #${esc(running[0].taskId)}` : running.length ? `os ${running.length} apontamentos em andamento` : 'os apontamentos em andamento';
+  const who = card ? oQue(card) : running.length === 1 ? oQue(running[0]) : running.length ? `os ${running.length} apontamentos de desenvolvimento e teste` : 'nenhum apontamento';
+  const resumo = card
+    ? `${cap(esc(who))} fica parado no Kanboard (${(faseDe(card)?.parado || "parado").toLowerCase()}), com o motivo como comentário.`
+    : `${running.length ? `${cap(esc(who))} ${running.length > 1 ? 'ficam parados' : 'fica parado'} no Kanboard, com o motivo como comentário.` : 'Nenhum apontamento de desenvolvimento ou teste em andamento.'} Os avisos ficam em silêncio até a volta.${outros ? ` ${outros === 1 ? 'O apontamento em outro status continua' : `Os ${outros} apontamentos em outros status continuam`} como ${outros === 1 ? 'está' : 'estão'}.` : ''}`;
   let chosen = null;
   const sheet = openSheet(`
     <div class="sheet-head">
-      <div><h2 id="sheetTitle">${card ? `Pausar o #${esc(card.taskId)}` : 'Pausar o expediente'}</h2>
-      <p>${cap(who)} para no Kanboard, com o motivo como comentário.${card ? '' : ' Os avisos ficam em silêncio até a volta.'}</p></div>
+      <div><h2 id="sheetTitle">${card ? `Pausar ${esc(oQue(card))}` : 'Pausar o expediente'}</h2>
+      <p>${resumo}</p></div>
       <button type="button" class="icon-btn" data-close aria-label="Fechar">${sm(icons.close, 16)}</button>
     </div>
     <fieldset class="reasons"><legend class="section-title">Motivo</legend>
@@ -591,7 +616,7 @@ function openPauseSheet({ ref }) {
     <p class="sheet-error" role="alert" hidden></p>
     <div class="sheet-actions">
       <button type="button" class="btn btn-secondary" data-close>Cancelar</button>
-      <button type="button" class="btn btn-primary" id="sheetOk" disabled>Escolha o motivo</button>
+      <button type="button" class="btn btn-primary" id="sheetOk" disabled>Nenhum motivo escolhido</button>
     </div>`);
   const ok = $('sheetOk');
   sheet.querySelectorAll('.chip').forEach((chip) => chip.addEventListener('click', () => {
@@ -627,12 +652,12 @@ function openPauseSheet({ ref }) {
 }
 
 function askEndDay() {
-  const running = (monitorStatus?.cards || []).filter((c) => c.running).length;
+  const running = (monitorStatus?.cards || []).filter(pausavel).length;
   if (!running) { runAction('end', Message.monitorWorkEnd, 'Não foi possível encerrar o dia.'); return; }
   const sheet = openSheet(`
     <div class="sheet-head">
       <div><h2 id="sheetTitle">Encerrar o dia</h2>
-      <p>${running === 1 ? '1 card em andamento tem o apontamento pausado' : `${running} cards em andamento têm o apontamento pausado`} no Kanboard. Os avisos ficam desligados até o próximo expediente.</p></div>
+      <p>${running === 1 ? 'O apontamento de desenvolvimento ou teste em andamento fica parado' : `Os ${running} apontamentos de desenvolvimento e teste em andamento ficam parados`} no Kanboard. Os avisos ficam desligados até o próximo expediente.</p></div>
       <button type="button" class="icon-btn" data-close aria-label="Fechar">${sm(icons.close, 16)}</button>
     </div>
     <div class="sheet-actions">
@@ -647,7 +672,7 @@ function askEndDay() {
     ok.innerHTML = '<span class="spinner" aria-hidden="true"></span>Encerrando…';
     const res = await send({ action: Message.monitorWorkEnd });
     sheet.classList.remove('saving');
-    if (res?.ok && res.status) monitorStatus = res.status;
+    if (res?.status) monitorStatus = res.status;
     if (!res?.ok) showError(res?.error || 'Não foi possível encerrar o dia.');
     else if (res.failed > 0) showError(`${res.failed} ${res.failed === 1 ? 'card não pausou' : 'cards não pausaram'} no Kanboard.`);
     closeSheet();
@@ -656,8 +681,8 @@ function askEndDay() {
 
 // ── Retomar ──────────────────────────────────────────────────────────────
 
-const pausados = () => (monitorStatus?.cards || []).filter((c) => c.paused && !c.running).sort((a, b) => (b.pausedAt || 0) - (a.pausedAt || 0));
-const emAndamento = () => (monitorStatus?.cards || []).filter((c) => c.running);
+const pausados = () => (monitorStatus?.cards || []).filter(retomavel).sort((a, b) => (b.pausedAt || 0) - (a.pausedAt || 0));
+const emAndamento = () => (monitorStatus?.cards || []).filter(pausavel);
 
 /**
  * Escolha única num painel inferior: lista de opções, uma marcada, e o botão diz o que vai acontecer.
@@ -718,37 +743,40 @@ const curto = (c) => `#${c.taskId}`;
 
 async function enviarERenderizar(msg) {
   const res = await send(msg);
-  if (res?.ok && res.status) monitorStatus = res.status;
+  if (res?.status) monitorStatus = res.status;
   return res;
 }
 
 /** Retomar um card: com outro contando, pergunta se pausa o outro; fora do expediente, avisa que ele começa. */
 function askResumeCard(ref) {
   const card = (monitorStatus?.cards || []).find((c) => c.ref === ref);
-  if (!card) return;
+  if (!card || !retomavel(card)) return;
   const outros = emAndamento().filter((c) => c.ref !== ref);
   const state = monitorStatus?.state;
   const fora = state === 'off' || state === 'ended';
+  const alvo = oQue(card);
   if (outros.length) {
-    const quem = outros.length === 1 ? `o ${curto(outros[0])}` : `os ${outros.length} cards em andamento`;
+    const quem = outros.length === 1 ? oQue(outros[0]) : `os ${outros.length} apontamentos em andamento`;
     openChoiceSheet({
-      title: `Retomar o ${curto(card)}`,
-      text: `${outros.length === 1 ? `O ${rotuloCard(outros[0])} está` : `${outros.length} cards estão`} contando tempo agora.`,
+      title: `Retomar ${alvo}`,
+      text: outros.length === 1
+        ? `${cap(esc(oQue(outros[0])))} está contando tempo agora.`
+        : `${outros.length} apontamentos estão contando tempo agora.`,
       options: [
-        { value: 'trocar', label: `Pausar ${quem} e retomar o ${curto(card)}`, sub: 'Só um card contando tempo' },
+        { value: 'trocar', label: `Pausar ${esc(quem)} e retomar ${esc(alvo)}`, sub: 'Só um apontamento contando tempo' },
         { value: 'ambos', label: 'Manter os dois contando', sub: 'Os dois apontamentos seguem abertos' },
       ],
       value: 'trocar',
-      confirmLabel: (v) => (v === 'trocar' ? `Pausar e retomar o ${curto(card)}` : `Retomar o ${curto(card)}`),
+      confirmLabel: (v) => (v === 'trocar' ? `Pausar e retomar ${alvo}` : `Retomar ${alvo}`),
       onConfirm: (v) => resumeCard(ref, v === 'trocar'),
     });
     return;
   }
   if (fora) {
     openChoiceSheet({
-      title: `Retomar o ${curto(card)}`,
-      text: `Fora do horário, retomar o card inicia o expediente agora, com o ${rotuloCard(card)} como origem.`,
-      options: [{ value: 'sim', label: 'Iniciar o expediente e retomar', sub: 'A pausa automática volta no fim do próximo período' }],
+      title: `Retomar ${alvo}`,
+      text: `Fora do horário, retomar ${esc(alvo)} inicia o expediente agora, com este card como origem.`,
+      options: [{ value: 'sim', label: `Iniciar o expediente e retomar ${esc(alvo)}`, sub: 'A pausa automática volta no fim do próximo período' }],
       value: 'sim',
       confirmLabel: () => 'Iniciar expediente e retomar',
       onConfirm: () => resumeCard(ref, false),
@@ -774,11 +802,14 @@ function askWithCard({ candidatos, title, text, semCardLabel, comCardLabel, acti
     title,
     text,
     options: [
-      ...candidatos.slice(0, 5).map((c) => ({ value: c.ref, label: rotuloCard(c), sub: cardWhere(c) })),
+      ...candidatos.slice(0, 5).map((c) => ({ value: c.ref, label: rotuloCard(c), sub: [faseDe(c)?.parado, cardWhere(c)].filter(Boolean).join(' · ') })),
       { value: '', label: 'Nenhum card agora', sub: 'Os cards continuam pausados' },
     ],
     value: candidatos[0].ref,
-    confirmLabel: (v) => (v ? `${comCardLabel} com o #${String(v).split('/')[1]}` : semCardLabel),
+    confirmLabel: (v) => {
+      const c = candidatos.find((x) => x.ref === v);
+      return c ? `${comCardLabel} com ${oQue(c)}` : semCardLabel;
+    },
     onConfirm: async (v) => {
       const res = await enviarERenderizar({ action, ref: v || '' });
       renderAgora();
@@ -794,7 +825,7 @@ function askResumeDay() {
   return askWithCard({
     candidatos, busyId: 'resume', action: Message.monitorDayResume,
     title: 'Retomar expediente',
-    text: candidatos.length === 1 ? 'Este card foi pausado junto com o expediente.' : `${candidatos.length} cards foram pausados junto com o expediente. Só o escolhido volta a contar tempo.`,
+    text: candidatos.length === 1 ? 'Este card foi pausado junto com o expediente.' : `${candidatos.length} cards foram pausados junto com o expediente. Só o card escolhido volta a contar tempo.`,
     comCardLabel: 'Retomar', semCardLabel: 'Retomar sem card',
   });
 }
@@ -807,8 +838,8 @@ function askStart() {
     candidatos, busyId: 'start', action: Message.monitorWorkStart,
     title: ended ? 'Retomar expediente' : 'Iniciar expediente agora',
     text: ended
-      ? 'Escolha o card para voltar a contar tempo. Os outros continuam pausados.'
-      : 'Fora do horário, o expediente vale até o fim do próximo período. Escolha um card para já voltar a contar tempo.',
+      ? 'Só o card escolhido volta a contar tempo. Os outros continuam pausados.'
+      : 'Fora do horário, o expediente vale até o fim do próximo período. O card escolhido já volta a contar tempo.',
     comCardLabel: ended ? 'Retomar' : 'Iniciar', semCardLabel: ended ? 'Retomar sem card' : 'Iniciar sem card',
   });
 }
@@ -835,19 +866,6 @@ function openOvertimeSheet() {
 }
 
 // ── Ações dos cards ──────────────────────────────────────────────────────
-
-async function dismissCard(btn) {
-  const row = btn.closest('.row');
-  const ref = btn.dataset.ref;
-  row?.classList.add('is-leaving');
-  const res = await send({ action: Message.monitorDismissPaused, ref });
-  if (res?.ok) {
-    if (monitorStatus?.cards) monitorStatus.cards = monitorStatus.cards.filter((c) => !(c.ref === ref && c.paused && !c.running));
-    renderAgora();
-  } else {
-    row?.classList.remove('is-leaving');
-  }
-}
 
 function grantAccess() {
   SKTPlatform.requestOrigins().then(checkAccess).catch(() => {});
