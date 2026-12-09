@@ -110,7 +110,14 @@ function buildContextMenus(snippets) {
     void chrome.runtime.lastError;
     chrome.contextMenus.create({ id: MENU_ROOT, title: "SCI Kanboard Tools", contexts: ["editable"] });
 
-    const list = (snippets || []).filter((item) => item.trigger);
+    // a assinatura não é modelo: entra no fim do menu, separada
+    const list = (snippets || []).filter((item) => item.trigger && !item.fixo);
+    const fixo = (snippets || []).find((item) => item.fixo);
+    const assinatura = () => {
+      if (!fixo) return;
+      chrome.contextMenus.create({ id: `${MENU_PREFIX}__sep__`, parentId: MENU_ROOT, type: "separator", contexts: ["editable"] }, () => void chrome.runtime.lastError);
+      chrome.contextMenus.create({ id: MENU_PREFIX + fixo.trigger, parentId: MENU_ROOT, title: `Assinatura do perfil   ${fixo.trigger}`, contexts: ["editable"] }, () => void chrome.runtime.lastError);
+    };
     if (!list.length) {
       chrome.contextMenus.create({
         id: `${MENU_PREFIX}__empty__`,
@@ -119,6 +126,7 @@ function buildContextMenus(snippets) {
         enabled: false,
         contexts: ["editable"],
       });
+      assinatura();
       return;
     }
 
@@ -138,9 +146,11 @@ function buildContextMenus(snippets) {
       chrome.contextMenus.create({ id: MENU_MINE, parentId: MENU_ROOT, title: "Meus modelos", contexts: ["editable"] });
       team.forEach((item) => place(MENU_TEAM, item));
       mine.forEach((item) => place(MENU_MINE, item));
+      assinatura();
       return;
     }
     list.forEach((item) => place(MENU_ROOT, item));
+    assinatura();
   });
 }
 

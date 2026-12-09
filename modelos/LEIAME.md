@@ -37,6 +37,7 @@ Os modelos que cada pessoa edita, oculta ou cria nas configurações da extensã
 | `nome` | sim | Nome no popup e no menu do botão direito. |
 | `texto` | sim | Conteúdo, uma linha por item. |
 | `interativo` | não | `true` abre um formulário para preencher os campos antes de inserir. |
+| `assinatura` | não | `false` insere o modelo sem a assinatura ao final. O padrão é com assinatura. |
 | `categoria` | não | Agrupamento (ex.: "Validação de teste"). |
 | `descricao` | não | Para que serve, em uma frase. |
 
@@ -52,7 +53,12 @@ Os modelos que cada pessoa edita, oculta ou cria nas configurações da extensã
 
 ## Assinatura
 
-A assinatura não faz parte do texto: a extensão coloca ao final de todo modelo, igual para todos, com nome, cargo e setor de **Configurações › Perfil e assinatura** e a data. Um `Atenciosamente, {{assinatura}}` no fim do texto é ignorado. Só o modelo `:assinatura` é a própria assinatura.
+A assinatura não é um modelo nem faz parte do texto. Ela é montada com nome, cargo e setor de **Configurações › Perfil e assinatura** e a data, e:
+
+- entra ao final dos modelos que a incluem (campo `assinatura`, ligado por padrão; cada pessoa também liga ou desliga no editor);
+- tem o atalho fixo `:ass`, que não pode ser usado por modelos.
+
+Um `Atenciosamente, {{assinatura}}` no fim do texto é ignorado.
 
 ## Validar no seu computador
 

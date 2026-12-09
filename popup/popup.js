@@ -122,6 +122,7 @@ document.addEventListener('DOMContentLoaded', init);
 async function init() {
   $('openOptions').innerHTML = icons.settings;
   $('searchIcon').innerHTML = icons.search;
+  $('assinaturaAtalho').addEventListener('click', (e) => copyTrigger(e.currentTarget));
   document.querySelectorAll('[data-ico]').forEach((el) => { el.innerHTML = TAB_ICONS[el.dataset.ico]; });
   document.querySelectorAll('.backlog-go').forEach((el) => { el.innerHTML = CHEVRON; });
   send({ action: Message.cloudStatus }).then((s) => { cloudAvailable = !!s?.available; if (view === 'atalhos') renderAtalhos(); });
@@ -988,18 +989,20 @@ function renderSnippets() {
   const raw = $('search').value.trim();
   const q = fold(raw);
   const byName = (a, b) => String(a.name || a.trigger).localeCompare(String(b.name || b.trigger), 'pt-BR');
+  // a assinatura não é modelo: fica no atalho fixo, à parte
+  const lista = snippets.filter((s) => !s.fixo);
 
-  if (!snippets.length) {
+  if (!lista.length) {
     host.innerHTML = '<p class="empty-note"><strong>Nenhum modelo ainda</strong>Os padrões da equipe ainda não chegaram.</p><button type="button" class="btn btn-secondary btn-sm" data-create>Criar modelo</button>';
   } else if (q) {
-    const found = snippets.filter((s) => fold(s.name).includes(q) || fold(s.trigger).includes(q))
+    const found = lista.filter((s) => fold(s.name).includes(q) || fold(s.trigger).includes(q))
       .sort((a, b) => (usage[b.trigger] || 0) - (usage[a.trigger] || 0) || byName(a, b));
     host.innerHTML = found.length
       ? `<section><h2 class="section-title">${found.length} ${found.length === 1 ? 'resultado' : 'resultados'}</h2><div class="list">${found.map(snippetRow).join('')}</div></section>`
       : `<p class="empty-note"><strong>Nenhum modelo encontrado</strong>Nada corresponde a “${esc(raw)}”. Busque pelo nome ou pelo atalho, como :erro.</p><button type="button" class="btn btn-secondary btn-sm" data-create>Criar modelo</button>`;
   } else {
-    const top = snippets.filter((s) => usage[s.trigger] > 0).sort((a, b) => usage[b.trigger] - usage[a.trigger]).slice(0, 3);
-    const rest = [...snippets].sort(byName);
+    const top = lista.filter((s) => usage[s.trigger] > 0).sort((a, b) => usage[b.trigger] - usage[a.trigger]).slice(0, 3);
+    const rest = [...lista].sort(byName);
     host.innerHTML = (top.length ? `<section><h2 class="section-title">Mais usados</h2><div class="list">${top.map(snippetRow).join('')}</div></section>` : '')
       + `<section><h2 class="section-title">Todos · ${rest.length}</h2><div class="list">${rest.map(snippetRow).join('')}</div></section>`;
   }

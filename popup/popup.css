@@ -246,6 +246,12 @@ button.origem:hover { background: #eef1f6; }
 .snippet.copied { background: var(--success-soft); }
 .snippet.copied .snippet-kind { display: none; }
 .snippet.copied .snippet-trigger { background: none; color: #256b29; font-family: var(--font); }
+/* Assinatura: não é modelo; só o atalho fixo, discreto, acima da sincronização */
+.snippet-fixo { flex-shrink: 0; min-height: 34px; margin-top: auto; border: 1px dashed var(--border-strong); border-radius: var(--radius); background: none; }
+.snippet-fixo:last-child { border-bottom: 1px dashed var(--border-strong); }
+.snippet-fixo .snippet-name { font-size: 12.5px; font-weight: 500; color: var(--text-2); }
+.snippet-fixo .snippet-trigger { background: none; border: 1px solid var(--border); }
+.snippet-fixo + .sync-line { margin-top: 0; }
 .mini-tag { padding: 0 6px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 10.5px; font-weight: 700; }
 .sync-line { display: flex; align-items: center; gap: 6px; margin: auto 0 0; font-size: 11.5px; color: var(--text-3); }
 .sync-line .dot { width: 7px; height: 7px; background: var(--success); box-shadow: none; }

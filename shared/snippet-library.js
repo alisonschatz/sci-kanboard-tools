@@ -18,14 +18,12 @@ const SCILibrary = {
     '- **Campo!:** '
   ].join('\n'),
 
-  /** Assinatura fixa: entra ao final de todo modelo, com os dados do perfil. */
+  /** Assinatura fixa: dados do perfil. Não é modelo: tem atalho próprio e entra ao final dos modelos que a incluem. */
   ASSINATURA: '---\nAtenciosamente,\n{{assinatura}}',
+  ATALHO_ASSINATURA: ':ass',
   RE_ASSINATURA: /\n*(?:-{3,}\s*\n+)?(?:\s*Atenciosamente,?\s*\n+)?\s*\{\{assinatura\}\}\s*$/,
 
-  /**
-   * Texto do modelo sem a assinatura do final (modelos antigos traziam no texto).
-   * O modelo que é só a assinatura (:assinatura) continua como está.
-   */
+  /** Texto do modelo sem a assinatura do final (modelos antigos traziam no texto). */
   semAssinatura(texto) {
     const t = String(texto || '').replace(/\r\n/g, '\n').trimEnd();
     return t.replace(this.RE_ASSINATURA, '').trimEnd() || t;
@@ -37,9 +35,24 @@ const SCILibrary = {
     return this.temAssinatura(corpo) ? corpo : `${corpo}\n\n${this.ASSINATURA}`;
   },
 
-  /** O texto já usa {{assinatura}} por conta própria (o modelo :assinatura). */
+  /** O texto já usa {{assinatura}} por conta própria, fora do final. */
   temAssinatura(texto) {
     return /\{\{assinatura\}\}/.test(String(texto || ''));
+  },
+
+  /** Atalho fixo da assinatura: aparece à parte no popup e no menu, nunca na lista de modelos. */
+  atalhoAssinatura() {
+    return {
+      trigger: this.ATALHO_ASSINATURA,
+      name: 'Assinatura',
+      replace: 'Atenciosamente,\n{{assinatura}}',
+      interactive: false,
+      assinatura: false,
+      source: 'fixo',
+      fixo: true,
+      baseKey: this.ATALHO_ASSINATURA,
+      customized: false
+    };
   },
 
   empty() {
@@ -82,6 +95,8 @@ const SCILibrary = {
     const rows = [];
     const seen = new Set();
 
+    // o atalho da assinatura é fixo: um padrão antigo com ele não vira modelo
+    seen.add(this.ATALHO_ASSINATURA);
     (Array.isArray(catalog) ? catalog : []).forEach(item => {
       if (!item || !item.trigger || seen.has(item.trigger)) return;
       seen.add(item.trigger);
@@ -97,6 +112,7 @@ const SCILibrary = {
         name: applied.name,
         replace: applied.replace,
         interactive: applied.interactive,
+        assinatura: applied.assinatura,
         original,
         updatedAt: over && over.updatedAt || ''
       });
@@ -114,6 +130,7 @@ const SCILibrary = {
         name: item.name,
         replace: item.replace,
         interactive: item.interactive,
+        assinatura: item.assinatura,
         original: null,
         updatedAt: item.updatedAt
       });
@@ -131,6 +148,7 @@ const SCILibrary = {
         name: over.name || baseKey,
         replace: over.replace || '',
         interactive: over.interactive === true,
+        assinatura: over.assinatura !== false,
         original: null,
         updatedAt: over.updatedAt || ''
       });
@@ -141,16 +159,17 @@ const SCILibrary = {
 
   /** Modelos que o atalho, o menu e o popup realmente usam. */
   resolve(catalog, library) {
-    const out = [];
-    const seen = new Set();
+    const out = [this.atalhoAssinatura()];
+    const seen = new Set([this.ATALHO_ASSINATURA]);
     this.entries(catalog, library).forEach(row => {
       if (row.hidden || !row.trigger || seen.has(row.trigger)) return;
       seen.add(row.trigger);
       out.push({
         trigger: row.trigger,
         name: row.name,
-        replace: this.comAssinatura(row.replace),
+        replace: row.assinatura === false ? this.semAssinatura(row.replace) : this.comAssinatura(row.replace),
         interactive: row.interactive === true,
+        assinatura: row.assinatura !== false,
         source: row.kind === 'team' ? 'team' : row.kind,
         baseKey: row.baseKey,
         customized: row.kind === 'team' ? row.customized : true
@@ -161,7 +180,7 @@ const SCILibrary = {
 
   /** Atalhos ocupados, menos o modelo que está sendo editado. */
   takenTriggers(catalog, library, exceptBaseKey) {
-    const taken = new Set();
+    const taken = new Set([this.ATALHO_ASSINATURA]);
     this.entries(catalog, library).forEach(row => {
       if (row.baseKey === exceptBaseKey) return;
       if (row.trigger) taken.add(row.trigger);
@@ -203,12 +222,16 @@ const SCILibrary = {
     if (!/^:[a-z0-9][a-z0-9_-]{0,30}$/.test(trigger)) {
       return { ok: false, field: 'trigger', error: 'Use : seguido de letras, números, _ ou -. Sem espaço nem acento.' };
     }
+    if (trigger === this.ATALHO_ASSINATURA) {
+      return { ok: false, field: 'trigger', error: `O atalho ${trigger} é o da assinatura.` };
+    }
     if (taken && taken.has(trigger)) {
       return { ok: false, field: 'trigger', error: `O atalho ${trigger} já está em uso.` };
     }
     if (!replace.trim()) return { ok: false, field: 'body', error: 'Escreva o texto do modelo.' };
     if (replace.length > 20000) return { ok: false, field: 'body', error: 'Este modelo passou de 20 mil caracteres.' };
-    return { ok: true, snippet: { name, trigger, replace, interactive } };
+    const assinatura = !(snippet && snippet.assinatura === false);
+    return { ok: true, snippet: { name, trigger, replace, interactive, assinatura } };
   },
 
   same(item, original) {
@@ -216,7 +239,8 @@ const SCILibrary = {
     return item.trigger === original.trigger
       && item.name === original.name
       && item.replace === original.replace
-      && !!item.interactive === !!original.interactive;
+      && !!item.interactive === !!original.interactive
+      && (item.assinatura !== false) === (original.assinatura !== false);
   },
 
   /** Remove overrides idênticos ao padrão e ocultações de modelos que a equipe já retirou. */
@@ -248,6 +272,7 @@ const SCILibrary = {
       name: snippet.name,
       replace: snippet.replace,
       interactive: !!snippet.interactive,
+      assinatura: snippet.assinatura !== false,
       updatedAt: now
     };
     const index = lib.custom.findIndex(item => item.id === id);
@@ -270,6 +295,7 @@ const SCILibrary = {
         name: snippet.name,
         replace: snippet.replace,
         interactive: !!snippet.interactive,
+        assinatura: snippet.assinatura !== false,
         updatedAt: new Date().toISOString()
       };
     }
@@ -323,6 +349,7 @@ function cleanCustom(item) {
     name: String(item.name || trigger).trim() || trigger,
     replace: SCILibrary.semAssinatura(item.replace),
     interactive: item.interactive === true,
+    assinatura: item.assinatura !== false,
     createdAt: typeof item.createdAt === 'string' ? item.createdAt : '',
     updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : ''
   };
@@ -335,6 +362,7 @@ function cleanOverride(item) {
     name: item.name == null ? '' : String(item.name).trim(),
     replace: SCILibrary.semAssinatura(item.replace),
     interactive: item.interactive === true,
+    assinatura: typeof item.assinatura === 'boolean' ? item.assinatura : undefined,
     updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : ''
   };
 }
@@ -345,7 +373,8 @@ function teamOriginal(item) {
     trigger,
     name: String(item.name || trigger).trim() || trigger,
     replace: SCILibrary.semAssinatura(item.replace),
-    interactive: item.interactive === true
+    interactive: item.interactive === true,
+    assinatura: item.assinatura !== false
   };
 }
 
@@ -355,12 +384,14 @@ function applyOverride(original, over) {
     trigger: over.trigger || original.trigger,
     name: over.name || original.name,
     replace: over.replace != null ? over.replace : original.replace,
-    interactive: typeof over.interactive === 'boolean' ? over.interactive : original.interactive
+    interactive: typeof over.interactive === 'boolean' ? over.interactive : original.interactive,
+    assinatura: typeof over.assinatura === 'boolean' ? over.assinatura : original.assinatura
   };
   const customized = next.trigger !== original.trigger
     || next.name !== original.name
     || next.replace !== original.replace
-    || !!next.interactive !== !!original.interactive;
+    || !!next.interactive !== !!original.interactive
+    || next.assinatura !== original.assinatura;
   return { ...next, customized };
 }
 

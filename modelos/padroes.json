@@ -192,18 +192,6 @@
         "## IMPACTO NO CARD",
         "- [ ] Aguardando definição do Product Owner (PO) / Analista de Negócio para prosseguir."
       ]
-    },
-    {
-      "id": "assinatura",
-      "atalho": ":ass",
-      "nome": "Assinatura",
-      "categoria": "Assinatura",
-      "descricao": "Insere a assinatura com nome, cargo e setor do perfil.",
-      "interativo": false,
-      "texto": [
-        "Atenciosamente,",
-        "{{assinatura}}"
-      ]
     }
   ]
 }

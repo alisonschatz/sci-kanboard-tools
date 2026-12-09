@@ -18,7 +18,7 @@ export function textoDe(texto) {
 
 /**
  * Valida o arquivo. Devolve { ok, erros: [string], modelos: [modelo interno] }.
- * Modelo interno: { id, trigger, name, replace, interactive, category, description }
+ * Modelo interno: { id, trigger, name, replace, interactive, assinatura, category, description }
  * (os nomes que a biblioteca da extensão já usa).
  */
 export function validarArquivo(data) {
@@ -55,9 +55,11 @@ export function validarArquivo(data) {
     else if (!texto.trim()) erros.push(`${onde}: "texto" está vazio.`);
     else if (texto.length > MAX_TEXTO) erros.push(`${onde}: "texto" passa de ${MAX_TEXTO} caracteres.`);
     if (m.interativo !== undefined && typeof m.interativo !== "boolean") erros.push(`${onde}: "interativo" é true ou false.`);
+    if (m.assinatura !== undefined && typeof m.assinatura !== "boolean") erros.push(`${onde}: "assinatura" é true ou false.`);
+    if (atalho === ":ass") erros.push(`${onde}: o atalho ":ass" é o da assinatura, que não é um modelo.`);
     if (m.categoria !== undefined && !isText(m.categoria)) erros.push(`${onde}: "categoria" é um texto.`);
     if (m.descricao !== undefined && !isText(m.descricao)) erros.push(`${onde}: "descricao" é um texto.`);
-    const extras = Object.keys(m).filter((k) => !["id", "atalho", "nome", "categoria", "descricao", "interativo", "texto"].includes(k));
+    const extras = Object.keys(m).filter((k) => !["id", "atalho", "nome", "categoria", "descricao", "interativo", "assinatura", "texto"].includes(k));
     if (extras.length) erros.push(`${onde}: campo desconhecido ${extras.map((k) => `"${k}"`).join(", ")}.`);
 
     ids.add(id);
@@ -68,6 +70,7 @@ export function validarArquivo(data) {
       name: nome || atalho,
       replace: texto.replace(/\r\n/g, "\n").trimEnd(),
       interactive: m.interativo === true,
+      assinatura: m.assinatura !== false,
       category: isText(m.categoria) ? m.categoria.trim() : "",
       description: isText(m.descricao) ? m.descricao.trim() : "",
     });

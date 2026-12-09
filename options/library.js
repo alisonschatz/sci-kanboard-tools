@@ -380,6 +380,7 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     $('snipTrigger').value = draft.trigger || '';
     $('snipBody').value = draft.replace || '';
     $('snipInteractive').checked = source.kind === 'new' ? draft.interactive !== false : !!draft.interactive;
+    $('snipAssinaturaOn').checked = draft.assinatura !== false;
     clearError();
     $('editorRestore').hidden = !(editing.kind === 'team' && editing.customized);
     $('editorNote').textContent = noteFor(editing);
@@ -413,6 +414,7 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
       name: $('snipName').value,
       trigger: $('snipTrigger').value,
       interactive: $('snipInteractive').checked,
+      assinatura: $('snipAssinaturaOn').checked,
       body: $('snipBody').value
     });
   }
@@ -427,7 +429,8 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
       name: $('snipName').value,
       trigger: $('snipTrigger').value,
       replace: $('snipBody').value,
-      interactive: $('snipInteractive').checked
+      interactive: $('snipInteractive').checked,
+      assinatura: $('snipAssinaturaOn').checked
     };
   }
 
@@ -458,11 +461,12 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     const source = guides ? SCIUtils.applyFieldValues(body, fields, {}) : body;
     const perfil = { name: $('userName').value, role: $('userRole').value, sector: $('userSector').value };
     $('templatePreview').textContent = SCIUtils.parseTemplate(SCILibrary.semAssinatura(source), perfil);
-    // a assinatura é fixa: aparece à parte, igual em todos (o :assinatura já é ela)
-    const assinatura = SCILibrary.temAssinatura(SCILibrary.semAssinatura(body)) ? '' : SCIUtils.parseTemplate(SCILibrary.ASSINATURA, perfil);
-    $('snipAssinaturaWrap').hidden = !assinatura;
+    // a assinatura é fixa, fora do texto: o modelo só escolhe se ela entra
+    const comAssinatura = $('snipAssinaturaOn').checked;
+    const assinatura = SCIUtils.parseTemplate(SCILibrary.ASSINATURA, perfil);
+    $('snipAssinaturaWrap').classList.toggle('off', !comAssinatura);
     $('snipAssinatura').textContent = assinatura.replace(/^-{3,}\n/, ''); // o bloco já separa do texto
-    $('templatePreviewAssinatura').hidden = !assinatura;
+    $('templatePreviewAssinatura').hidden = !comAssinatura;
     $('templatePreviewAssinatura').textContent = assinatura;
 
     const list = $('fieldPreview');
@@ -596,7 +600,8 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
       trigger: String(item.trigger || '').trim(),
       name: String(item.name || item.trigger || '').trim(),
       replace: SCILibrary.semAssinatura(item.replace),
-      interactive: item.interactive === true
+      interactive: item.interactive === true,
+      assinatura: item.assinatura !== false
     };
   }
 

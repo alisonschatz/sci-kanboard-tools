@@ -405,12 +405,14 @@
                   <label for="snipBody">Texto</label>
                   <textarea id="snipBody" class="input template-input" rows="16" spellcheck="true"></textarea>
                   <div class="assinatura-fixa" id="snipAssinaturaWrap">
-                    <div class="assinatura-fixa-head">
-                      <span class="preview-label">Assinatura</span>
-                      <a href="#perfil" class="assinatura-fixa-link">Perfil e assinatura</a>
-                    </div>
+                    <label class="assinatura-fixa-head">
+                      <span>
+                        <span class="label">Incluir assinatura</span>
+                        <span class="help" id="snipAssinaturaHelp">Ao final do texto, com os dados de <a href="#perfil">Perfil e assinatura</a>.</span>
+                      </span>
+                      <span class="switch"><input type="checkbox" id="snipAssinaturaOn"><span class="track"></span></span>
+                    </label>
                     <pre id="snipAssinatura"></pre>
-                    <span class="help">Igual em todos os modelos, ao final do texto.</span>
                   </div>
                 </div>
 
