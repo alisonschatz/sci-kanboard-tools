@@ -37,7 +37,6 @@ const PLAY = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor
 const CLOCK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 
 let view = 'agora';
-let catalog = [];
 let library = null;
 let snippets = [];
 let usage = {};
@@ -45,7 +44,6 @@ let monitorStatus = null;
 let settings = normalizeSettings({});
 let sprintNomes = []; // { id, name } da última busca de sprints nas configurações
 const SPRINT_CACHE_KEY = 'sprintCatalogCache';
-let syncInfo = { status: null, lastSync: null };
 let requestDefaults = {};
 let profile = null;
 let checking = false;
@@ -128,16 +126,14 @@ async function init() {
   send({ action: Message.cloudStatus }).then((s) => { cloudAvailable = !!s?.available; if (view === 'atalhos') renderAtalhos(); });
 
   const [data, sync] = await Promise.all([
-    chrome.storage.local.get(['userInfo', 'teamSnippets', 'snippetLibrary', 'usageStats', 'syncStatus', 'lastSync', 'monitorStatus', REQUEST_DEFAULTS_KEY, 'painelResumo', SPRINT_CACHE_KEY, ...CONTA_KEYS]),
+    chrome.storage.local.get(['userInfo', 'snippetLibrary', 'usageStats', 'monitorStatus', REQUEST_DEFAULTS_KEY, 'painelResumo', SPRINT_CACHE_KEY, ...CONTA_KEYS]),
     chrome.storage.sync.get(SETTINGS_KEY),
   ]);
   settings = normalizeSettings(sync[SETTINGS_KEY] || {});
   sprintNomes = Array.isArray(data[SPRINT_CACHE_KEY]) ? data[SPRINT_CACHE_KEY] : [];
-  catalog = data.teamSnippets || [];
   library = data.snippetLibrary || null;
   publishSnippets();
   usage = data.usageStats || {};
-  syncInfo = { status: data.syncStatus, lastSync: data.lastSync };
   monitorStatus = data.monitorStatus || null;
   requestDefaults = data[REQUEST_DEFAULTS_KEY] || {};
   profile = data.userInfo || null;
@@ -149,7 +145,7 @@ async function init() {
   atualizarBadgeErros();
   showView('agora');
   checkAccess();
-  setInterval(() => { if (view === 'agora') renderAgora(); else if (view === 'modelos') renderSync(); }, 30000);
+  setInterval(() => { if (view === 'agora') renderAgora(); }, 30000);
 }
 
 function bindEvents() {
@@ -173,7 +169,6 @@ function bindEvents() {
     const next = all[i + (e.key === 'ArrowDown' ? 1 : -1)];
     if (next) next.focus(); else if (e.key === 'ArrowUp') $('search').focus();
   });
-  $('syncNow').addEventListener('click', syncNow);
   $('agora').addEventListener('click', onAgoraClick);
   $('sheetBackdrop').addEventListener('click', closeSheet);
   document.addEventListener('keydown', (e) => {
@@ -187,13 +182,9 @@ function bindEvents() {
     }
     if (area !== 'local') return;
     if (changes[SPRINT_CACHE_KEY]) { sprintNomes = changes[SPRINT_CACHE_KEY].newValue || []; if (view === 'agora') renderHeader(); }
-    if (changes.teamSnippets) catalog = changes.teamSnippets.newValue || [];
     if (changes.snippetLibrary) library = changes.snippetLibrary.newValue || null;
-    if (changes.teamSnippets || changes.snippetLibrary) { publishSnippets(); if (view === 'modelos') renderSnippets(); }
+    if (changes.snippetLibrary) { publishSnippets(); if (view === 'modelos') renderSnippets(); }
     if (changes.usageStats) usage = changes.usageStats.newValue || {};
-    if (changes.syncStatus || changes.lastSync) {
-      chrome.storage.local.get(['syncStatus', 'lastSync']).then((d) => { syncInfo = { status: d.syncStatus, lastSync: d.lastSync }; renderSync(); });
-    }
     if (changes.monitorStatus) { monitorStatus = changes.monitorStatus.newValue; if (view === 'agora' && $('sheet').hidden) renderAgora(); }
     if (changes.userInfo) { profile = changes.userInfo.newValue; renderHeader(); }
     if (changes[REQUEST_DEFAULTS_KEY]) { requestDefaults = changes[REQUEST_DEFAULTS_KEY].newValue || {}; renderRequest(); }
@@ -215,7 +206,7 @@ function lerContas(d) {
 }
 
 function publishSnippets() {
-  snippets = globalThis.SCILibrary ? SCILibrary.resolve(catalog, library) : catalog;
+  snippets = globalThis.SCILibrary ? SCILibrary.resolve(library) : [];
 }
 
 function openOptions(section) {
@@ -235,7 +226,7 @@ function showView(name) {
   });
   renderHeader();
   if (view === 'agora') renderAgora();
-  if (view === 'modelos') { renderSnippets(); renderSync(); $('search').focus(); }
+  if (view === 'modelos') { renderSnippets(); if (!$('search').hidden) $('search').focus(); }
   if (view === 'solicitacao') ($('requestGate').hidden ? document.querySelector('.backlog.is-last') || document.querySelector('.backlog') : $('requestGate').querySelector('button'))?.focus();
   if (view === 'atalhos') renderAtalhos();
   if (view === 'erros') { renderErros(); if (contas.painel && Date.now() - (painelResumo?.em || 0) > 2 * 60000) atualizarErros(); }
@@ -251,12 +242,12 @@ function renderHeader() {
   actions.innerHTML = '';
   if (view === 'modelos') {
     // a assinatura dos modelos vem do perfil: sem ele, o subtítulo leva às configurações
-    if (profile?.name?.trim()) sub.textContent = 'Textos prontos para usar no Kanboard';
+    if (profile?.name?.trim()) sub.textContent = 'Seus textos prontos para o Kanboard';
     else {
       sub.innerHTML = '<button type="button" class="link-btn" title="Nome, cargo e setor entram na assinatura dos modelos">Perfil não preenchido</button>';
       sub.querySelector('button').addEventListener('click', () => openOptions('perfil'));
     }
-    actions.innerHTML = '<button type="button" class="link-btn" id="manageModels" title="Criar, editar ou ocultar modelos">Gerenciar</button>';
+    actions.innerHTML = '<button type="button" class="link-btn" id="manageModels" title="Criar e editar modelos">Gerenciar</button>';
     $('manageModels').addEventListener('click', () => openOptions('modelos'));
     return;
   }
@@ -975,9 +966,8 @@ function openCard(ref) {
 
 function snippetRow(item) {
   const guided = item.interactive === true && globalThis.SCIUtils && SCIUtils.extractEditableFields(item.replace || '').length > 0;
-  const badge = item.source && item.source !== 'team' ? '<span class="mini-tag">meu</span>' : item.customized ? '<span class="mini-tag">editado</span>' : '';
   return `<button type="button" class="snippet" data-trigger="${esc(item.trigger)}" title="${guided ? 'Clique para copiar o atalho. No Kanboard, abre um formulário para preencher.' : 'Clique para copiar o atalho. No Kanboard, insere o texto direto.'}">
-      <span class="snippet-name">${esc(item.name || item.trigger)}${badge}</span>
+      <span class="snippet-name">${esc(item.name || item.trigger)}</span>
       ${guided ? '<span class="snippet-kind">formulário</span>' : ''}
       <span class="snippet-trigger">${esc(item.trigger)}</span>
     </button>`;
@@ -992,8 +982,10 @@ function renderSnippets() {
   // a assinatura não é modelo: fica no atalho fixo, à parte
   const lista = snippets.filter((s) => !s.fixo);
 
+  // sem modelos, a busca não tem o que achar
+  $('search').closest('.search').hidden = !lista.length;
   if (!lista.length) {
-    host.innerHTML = '<p class="empty-note"><strong>Nenhum modelo ainda</strong>Os padrões da equipe ainda não chegaram.</p><button type="button" class="btn btn-secondary btn-sm" data-create>Criar modelo</button>';
+    host.innerHTML = '<p class="empty-note"><strong>Nenhum modelo criado</strong>Os modelos que você cria aparecem aqui, cada um com seu atalho para usar no Kanboard.</p><button type="button" class="btn btn-primary btn-sm" data-create>Criar modelo</button>';
   } else if (q) {
     const found = lista.filter((s) => fold(s.name).includes(q) || fold(s.trigger).includes(q))
       .sort((a, b) => (usage[b.trigger] || 0) - (usage[a.trigger] || 0) || byName(a, b));
@@ -1018,41 +1010,6 @@ async function copyTrigger(el) {
   el.classList.toggle('copied', ok);
   chip.innerHTML = ok ? `${sm(icons.check, 12)}Copiado` : 'Não copiou';
   el._t = setTimeout(() => { el.classList.remove('copied'); chip.textContent = trigger; }, 1600);
-}
-
-function renderSync() {
-  if (view !== 'modelos') return;
-  const { status, lastSync } = syncInfo;
-  const line = $('syncLine');
-  const text = $('syncText');
-  line.className = 'sync-line';
-  if (status && status.success === false) {
-    line.classList.add('error');
-    text.textContent = status.message || 'Não foi possível atualizar os padrões';
-    line.title = 'Os modelos salvos continuam funcionando. A extensão tenta de novo sozinha.';
-  } else if (!lastSync) {
-    line.classList.add('busy');
-    text.textContent = 'Baixando modelos…';
-  } else if (status?.source === 'bundle') {
-    text.textContent = 'Padrões incluídos na extensão';
-    line.title = 'Sem o serviço da equipe, os padrões vêm do pacote da extensão e mudam a cada nova versão.';
-  } else {
-    text.textContent = `Padrões da equipe atualizados ${relativeTime(lastSync)}`;
-    line.title = `Última atualização: ${new Date(lastSync).toLocaleString('pt-BR')}`;
-  }
-}
-
-async function syncNow() {
-  const btn = $('syncNow');
-  btn.disabled = true;
-  $('syncLine').className = 'sync-line busy';
-  $('syncText').textContent = 'Atualizando padrões…';
-  const res = await send({ action: Message.snippetsSync });
-  btn.disabled = false;
-  const d = await chrome.storage.local.get(['syncStatus', 'lastSync']);
-  syncInfo = { status: d.syncStatus, lastSync: d.lastSync };
-  renderSync();
-  if (res?.success) $('syncText').textContent = 'Padrões da equipe atualizados agora';
 }
 
 // ── Solicitação ──────────────────────────────────────────────────────────

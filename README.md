@@ -11,7 +11,6 @@ Tudo sai do GitHub. É só dar push na `main`:
 | O que mudou | O que acontece sozinho |
 | --- | --- |
 | `servidor/` ou `shared/` | Banco e serviço na Cloudflare |
-| `modelos/padroes.json` | Validados; a extensão recebe em 30 min |
 | `version` no `manifest.json` | `.zip` e release `v<versão>` no GitHub |
 | Qualquer coisa | Site e `.zip` atualizados no GitHub Pages |
 
@@ -85,7 +84,6 @@ O endereço publicado
 | Comando | Efeito |
 | --- | --- |
 | `npm run logs` | Log ao vivo dos erros do serviço |
-| `npm run modelos:publicar` | Publica os modelos na hora |
 | `npm run backlog:admin -- <usuário>` | Primeiro admin do backlog técnico |
 | `npm run gerar-chave` | Nova chave mestra, se vazar |
 
@@ -125,6 +123,29 @@ liberar produção etc.). Consulta a cada 10 minutos.
 `setSubtaskEndTime` aceita só `subtask_id` nesta instalação: com
 `user_id` o Kanboard responde `Invalid params`.
 
+## Modelos de texto
+
+Não há modelos padrão da equipe: cada pessoa cria os seus em
+**Configurações › Modelos de texto**. Eles ficam em `snippetLibrary` e acompanham
+a conta pelo serviço (`/v1/modelos/meus`). A assinatura não é modelo: tem o atalho
+fixo `:ass`, monta o texto com o **Perfil e assinatura** e cada modelo escolhe se
+ela entra no final.
+
+Ao atualizar da 6.2 ou anterior, a versão que a pessoa tinha editado de um padrão
+vira modelo dela; os padrões sem edição saem.
+
+## Requisito guiado
+
+No modal **Adicionar um requisito** do Kanboard (`content/requisito.js`), a
+extensão reorganiza a tela sem trocar os campos do Kanboard:
+
+- tipo RF (funcional) ou RFN (não funcional), com o próximo número da sequência
+  do card no título (`RF04 - …`, `RFN01 - …`), lido da página do card;
+- Análise de negócios no editor do Kanboard (markdown e prints colados), com
+  atalhos de seção e a assinatura do perfil acrescentada ao salvar (opcional);
+- análise de sistema e tempo gasto recolhidos; designação e estimativas numa linha;
+- Salvar fixo no rodapé, rolagem discreta.
+
 ## Pastas
 
 ```text
@@ -135,7 +156,6 @@ content/        scripts das páginas
 popup/ options/ menu e configurações
 offscreen/      reCAPTCHA da Intranet (só Chrome)
 backlog/        backlog técnico (MoSCoW, trimestres, card no Kanboard)
-modelos/        modelos padrão (editar: modelos/LEIAME.md)
 servidor/       serviço na Cloudflare (Worker + D1)
 site/           página de download e privacidade
 loja/           textos e imagens da Chrome Web Store

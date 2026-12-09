@@ -356,24 +356,20 @@
         <div class="card-head library-head">
           <div>
             <h2 id="libraryTitle">Modelos de texto</h2>
-            <p id="libraryLead">Os padrões vêm da equipe. Suas edições e seus modelos valem só para você.</p>
+            <p id="libraryLead">Textos que entram no card pelo atalho. Valem só para você e acompanham a sua conta.</p>
           </div>
           <button type="button" class="btn btn-primary" id="newSnippet">Novo modelo</button>
         </div>
 
         <div id="library">
           <div id="libraryList">
-            <div class="library-toolbar">
+            <div class="library-toolbar" id="libraryToolbar">
               <input id="librarySearch" class="input" type="search" placeholder="Buscar por nome ou atalho" autocomplete="off" aria-label="Buscar modelos">
-              <div class="filters" id="libraryFilters" role="tablist" aria-label="Filtrar modelos"></div>
             </div>
             <div id="libraryRows"></div>
-            <div class="library-foot">
-              <span class="connection" id="syncInfo"></span>
-              <div class="library-foot-actions">
-                <button type="button" class="btn btn-ghost btn-sm" id="resetUsage">Zerar estatísticas</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="syncNow">Atualizar padrões</button>
-              </div>
+            <div class="library-foot" id="libraryFoot">
+              <span class="library-count" id="libraryCount"></span>
+              <button type="button" class="btn btn-ghost btn-sm" id="resetUsage" title="A ordem de mais usados no popup recomeça">Zerar contagem de uso</button>
             </div>
           </div>
 
@@ -457,7 +453,6 @@
 
             <p class="editor-error" id="editorError" role="alert" hidden></p>
             <div class="editor-actions">
-              <button type="button" class="btn btn-ghost" id="editorRestore" hidden>Restaurar padrão</button>
               <span class="editor-actions-spacer"></span>
               <button type="button" class="btn btn-ghost" id="editorCancel">Cancelar</button>
               <button type="button" class="btn btn-primary" id="editorSave" title="Salvar modelo (Ctrl+S)">Salvar modelo</button>

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SCI Kanboard Tools",
   "short_name": "SCI Kanboard",
-  "version": "6.1.0",
+  "version": "6.3.0",
   "description": "Modelos de texto, controle de horas e Solicitação SCI no Kanboard da equipe SCI.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -47,7 +47,8 @@
       "js": [
         "shared/messages.js",
         "shared/vendor/sweetalert2.min.js",
-        "content/request.js"
+        "content/request.js",
+        "content/requisito.js"
       ],
       "css": [
         "shared/vendor/sweetalert2.min.css",

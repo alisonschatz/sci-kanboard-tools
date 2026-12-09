@@ -186,7 +186,7 @@ async function init() {
     const cached = (await chrome.storage.local.get(SPRINT_CACHE_KEY))[SPRINT_CACHE_KEY];
     if (Array.isArray(cached)) sprintCatalog = cached;
   } catch (e) { /* sem cache: chips mostram só o id até a próxima busca */ }
-  libraryApi = await initLibrary({ $, Dialog, Toast, relativeTime: UI.relativeTime, send, Message });
+  libraryApi = await initLibrary({ $, Dialog, Toast, relativeTime: UI.relativeTime, onChange: () => renderChecklist() });
   bindEvents();
   setupNav();
   renderPermissions();
@@ -252,7 +252,7 @@ const OPCIONAIS = [
   // sem perfil, a solicitação sai sem assinatura; sem os dados, o formulário abre para preencher
   { anchor: 'perfil', done: () => $('userName').value.trim().length > 0 },
   { anchor: 'solicitacao', done: () => !!($('reqCliente').value.trim() && $('reqNome').value.trim() && $('reqEmail').value.trim()) },
-  { anchor: 'modelos', done: () => true } // os modelos da equipe já funcionam sem configurar nada
+  { anchor: 'modelos', done: () => (libraryApi.count?.() ?? 0) > 0 } // verde com o primeiro modelo criado
 ];
 
 const SETUP_STEPS = [

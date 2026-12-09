@@ -12,7 +12,6 @@
   // Janelas da própria extensão (Shadow DOM) não devem disparar expansão.
   const IGNORED_INPUT_HOST_IDS = new Set(['skt-assistant', 'skt-request-host', 'skt-suggest']);
 
-  let catalogCache = [];
   let libraryCache = null;
   let snippetCache = [];
   let userInfoCache = { name: '', role: '', sector: '' };
@@ -22,15 +21,12 @@
   let lastContextMenuTarget = null;
 
   function publishSnippets() {
-    snippetCache = globalThis.SCILibrary
-      ? SCILibrary.resolve(catalogCache, libraryCache)
-      : (catalogCache || []);
+    snippetCache = globalThis.SCILibrary ? SCILibrary.resolve(libraryCache) : [];
   }
 
   async function loadData() {
     try {
-      const storage = await chrome.storage.local.get(['teamSnippets', 'snippetLibrary', 'userInfo']);
-      catalogCache = storage.teamSnippets || [];
+      const storage = await chrome.storage.local.get(['snippetLibrary', 'userInfo']);
       libraryCache = storage.snippetLibrary || null;
       userInfoCache = storage.userInfo || { name: '', role: '', sector: '' };
       publishSnippets();
@@ -43,9 +39,8 @@
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (changes.teamSnippets) catalogCache = changes.teamSnippets.newValue || [];
     if (changes.snippetLibrary) libraryCache = changes.snippetLibrary.newValue || null;
-    if (changes.teamSnippets || changes.snippetLibrary) publishSnippets();
+    if (changes.snippetLibrary) publishSnippets();
     if (changes.userInfo) {
       userInfoCache = changes.userInfo.newValue || { name: '', role: '', sector: '' };
     }

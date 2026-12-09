@@ -1,15 +1,7 @@
 /**
- * Tela de modelos: lista, filtros e editor.
- * O que a pessoa salva vai para snippetLibrary e não altera os padrões da equipe.
+ * Tela de modelos: lista e editor. Os modelos são da pessoa (snippetLibrary);
+ * a assinatura é fixa e só entra ou não em cada um.
  */
-
-const FILTERS = [
-  ['all', 'Todos'],
-  ['team', 'Equipe'],
-  ['mine', 'Meus'],
-  ['edited', 'Editados'],
-  ['hidden', 'Ocultos']
-];
 
 const FIELD_KIND = { line: 'Texto', select: 'Escolha', block: 'Lista', access: 'Acessos' };
 const FIELD_WRAP = { name: 'wrapName', trigger: 'wrapTrigger', body: 'wrapBody' };
@@ -18,55 +10,30 @@ const ICON_FORM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" s
 const ICON_TEXT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>';
 
 const LEAD = {
-  list: 'Os padrões vêm da equipe. Suas edições e seus modelos valem só para você.',
-  new: 'Modelo seu, a partir do exemplo no texto.',
-  team: 'Ao salvar, vira a sua versão. O padrão da equipe continua disponível para restaurar.',
-  teamCustom: 'Sua versão deste padrão.',
-  mine: 'Modelo seu.',
-  orphan: 'A equipe removeu este padrão. Ao salvar, ele vira um modelo seu.'
+  list: 'Textos que entram no card pelo atalho. Valem só para você e acompanham a sua conta.',
+  edit: 'O atalho insere o texto no card.',
+  new: 'O texto começa com um exemplo de campo de formulário.'
 };
 
-export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Message }) {
-  let catalog = [];
+export async function initLibrary({ $, Dialog, Toast, relativeTime, onChange }) {
   let library = SCILibrary.empty();
   let usage = {};
-  let filter = 'all';
   let editing = null;
   let baseline = '';
 
-  const data = await chrome.storage.local.get([
-    'teamSnippets', 'snippetLibrary', 'usageStats', 'syncStatus', 'lastSync'
-  ]);
-  catalog = data.teamSnippets || [];
+  const data = await chrome.storage.local.get(['snippetLibrary', 'usageStats']);
   library = SCILibrary.normalize(data.snippetLibrary);
   usage = data.usageStats || {};
-  if (catalog.length) {
-    const compacted = SCILibrary.compact(library, catalog);
-    if (JSON.stringify(compacted) !== JSON.stringify(library)) {
-      library = compacted;
-      await chrome.storage.local.set({ [SCILibrary.KEY]: library });
-    }
-  }
 
   bind();
-  renderSync(data.syncStatus, data.lastSync);
   showList();
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (changes.teamSnippets) {
-      catalog = changes.teamSnippets.newValue || [];
-      if (editing && editing.kind === 'team') {
-        const fresh = catalog.find(item => item && item.trigger === editing.baseKey);
-        if (fresh) editing.original = teamSnapshot(fresh);
-      }
-    }
     if (changes.snippetLibrary) library = SCILibrary.normalize(changes.snippetLibrary.newValue);
     if (changes.usageStats) usage = changes.usageStats.newValue || {};
-    if (changes.syncStatus || changes.lastSync) {
-      chrome.storage.local.get(['syncStatus', 'lastSync']).then(d => renderSync(d.syncStatus, d.lastSync));
-    }
-    if (!editing && (changes.teamSnippets || changes.snippetLibrary || changes.usageStats)) renderList();
+    if (changes.snippetLibrary && onChange) onChange();
+    if (!editing && (changes.snippetLibrary || changes.usageStats)) renderList();
   });
 
   function bind() {
@@ -103,7 +70,6 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     });
     $('editorCancel').addEventListener('click', cancelEditor);
     $('editorSave').addEventListener('click', saveEditor);
-    $('editorRestore').addEventListener('click', restoreFromEditor);
     $('libraryEditor').querySelectorAll('[data-insert]').forEach(btn => {
       btn.addEventListener('click', () => insertToken(btn.dataset.insert));
     });
@@ -111,103 +77,59 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
       const host = btn.closest('[data-key]');
-      const row = allRows().find(item => item.kind === host.dataset.kind && item.baseKey === host.dataset.key);
+      const row = allRows().find(item => item.id === host.dataset.key);
       if (row) handleAction(btn.dataset.action, row);
     });
-    $('syncNow').addEventListener('click', syncNow);
     $('resetUsage').addEventListener('click', resetUsage);
+    $('libraryRows').addEventListener('click', (e) => {
+      if (e.target.closest('[data-create]')) openEditor({ kind: 'new' });
+    });
   }
 
   function allRows() {
-    return SCILibrary.entries(catalog, library);
-  }
-
-  function counts(rows) {
-    return {
-      all: rows.filter(row => !row.hidden).length,
-      team: rows.filter(row => row.kind === 'team' && !row.hidden).length,
-      mine: rows.filter(row => row.kind !== 'team' && !row.hidden).length,
-      edited: rows.filter(row => row.kind === 'team' && row.customized && !row.hidden).length,
-      hidden: rows.filter(row => row.hidden).length
-    };
-  }
-
-  function matches(row) {
-    if (filter === 'hidden') return row.hidden;
-    if (row.hidden) return false;
-    if (filter === 'team') return row.kind === 'team';
-    if (filter === 'mine') return row.kind !== 'team';
-    if (filter === 'edited') return row.kind === 'team' && row.customized;
-    return true;
+    return SCILibrary.entries(library);
   }
 
   function renderList() {
-    renderFilters();
+    const total = allRows().length;
+    // sem modelos, só o convite para criar o primeiro
+    $('libraryToolbar').hidden = total < 2;
+    $('libraryFoot').hidden = total === 0;
+    $('newSnippet').hidden = total === 0;
+    $('libraryCount').textContent = `${total} ${total === 1 ? 'modelo' : 'modelos'}`;
+    $('resetUsage').hidden = !Object.keys(usage).some(key => key !== '_lastUsed' && usage[key] > 0);
     renderRows();
-  }
-
-  function renderFilters() {
-    const tally = counts(allRows());
-    const host = $('libraryFilters');
-    host.innerHTML = '';
-    FILTERS.forEach(([id, label]) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'filter-btn' + (filter === id ? ' is-on' : '');
-      btn.dataset.filter = id;
-      btn.setAttribute('role', 'tab');
-      btn.setAttribute('aria-selected', filter === id ? 'true' : 'false');
-      btn.textContent = `${label} ${tally[id]}`;
-      btn.addEventListener('click', () => {
-        filter = id;
-        host.querySelectorAll('.filter-btn').forEach(el => {
-          const on = el.dataset.filter === filter;
-          el.classList.toggle('is-on', on);
-          el.setAttribute('aria-selected', on ? 'true' : 'false');
-        });
-        renderRows();
-      });
-      host.appendChild(btn);
-    });
   }
 
   function renderRows() {
     const query = $('librarySearch').value.trim();
-    const tally = counts(allRows());
     const folded = fold(query);
-    const rows = allRows().filter(matches).filter(row => {
-      if (!folded) return true;
-      const hay = fold([row.name, row.trigger, row.original && row.original.name, row.original && row.original.trigger]
-        .filter(Boolean).join(' '));
-      return hay.includes(folded);
-    });
+    const all = allRows();
+    const rows = all.filter(row => !folded || fold(`${row.name} ${row.trigger}`).includes(folded));
     const host = $('libraryRows');
     host.innerHTML = '';
+    if (!all.length) {
+      host.innerHTML = `<div class="library-empty first">
+        <strong>Nenhum modelo criado</strong>
+        <p>Um modelo guarda um texto que você repete nos cards. No Kanboard, o atalho dele (como <code>:retorno</code>) insere o texto, e os campos marcados viram um formulário para preencher.</p>
+        <button type="button" class="btn btn-primary" data-create>Criar o primeiro modelo</button>
+      </div>`;
+      return;
+    }
     if (!rows.length) {
       const empty = document.createElement('div');
       empty.className = 'library-empty';
-      empty.textContent = emptyMessage(query, tally);
+      empty.textContent = `Nenhum modelo corresponde a “${query}”.`;
       host.appendChild(empty);
       return;
     }
     rows.forEach(row => host.appendChild(renderRow(row)));
   }
 
-  function emptyMessage(query, tally) {
-    if (query) return `Nenhum modelo corresponde a “${query}”.`;
-    if (filter === 'mine') return 'Nenhum modelo seu ainda.';
-    if (filter === 'edited') return 'Nenhum padrão da equipe foi editado.';
-    if (filter === 'hidden') return 'Nenhum modelo oculto.';
-    if (filter === 'all' && tally.hidden && !tally.all) return 'Todos os modelos estão ocultos.';
-    if (!tally.all) return 'Nenhum modelo carregado.';
-    return 'Nenhum modelo neste filtro.';
-  }
-
   function renderRow(row) {
     const article = document.createElement('article');
-    article.className = 'model-row' + (row.hidden ? ' is-hidden' : '');
-    article.dataset.kind = row.kind;
-    article.dataset.key = row.baseKey;
+    article.className = 'model-row';
+    article.dataset.key = row.id;
 
     const icon = document.createElement('span');
     icon.className = 'model-icon' + (row.interactive ? '' : ' plain');
@@ -237,8 +159,7 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     const times = Number(usage[row.trigger]) || 0;
     const bits = [];
     if (times > 0) bits.push(`${times} ${times === 1 ? 'uso' : 'usos'}`);
-    if (row.updatedAt && row.kind !== 'team') bits.push(`salvo ${relativeTime(row.updatedAt)}`);
-    else if (row.updatedAt && row.customized) bits.push(`editado ${relativeTime(row.updatedAt)}`);
+    if (row.updatedAt) bits.push(`salvo ${relativeTime(row.updatedAt)}`);
     if (bits.length) {
       const when = document.createElement('span');
       when.className = 'model-usage';
@@ -257,29 +178,16 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
 
   function tagsFor(row) {
     const tags = [];
-    if (row.kind === 'mine') tags.push({ label: 'Meu', tone: 'info' });
-    if (row.kind === 'orphan') tags.push({ label: 'Original removido', tone: 'warning' });
-    if (row.kind === 'team' && row.customized) tags.push({ label: 'Editado', tone: 'warning' });
-    if (row.hidden) tags.push({ label: 'Oculto' });
     if (row.interactive) tags.push({ label: 'Formulário', tone: 'info' });
+    if (row.assinatura === false) tags.push({ label: 'Sem assinatura' });
     return tags;
   }
 
-  function actionsFor(row) {
-    if (row.hidden) {
-      return [
-        ['show', 'Mostrar', 'btn btn-secondary btn-sm', 'Volta a aparecer nos atalhos e no menu']
-      ];
-    }
-    const actions = [['edit', 'Editar', 'btn btn-secondary btn-sm', '']];
-    if (row.kind === 'team' && row.customized) actions.push(['restore', 'Restaurar', 'btn btn-ghost btn-sm', 'Descarta a sua versão e volta ao padrão da equipe']);
-    if (row.kind === 'team') actions.push(['hide', 'Ocultar', 'btn btn-ghost btn-sm', 'Some dos atalhos e do menu. Dá para mostrar de novo']);
-    if (row.kind === 'mine') actions.push(['delete', 'Excluir', 'btn btn-danger btn-sm', '']);
-    if (row.kind === 'orphan') {
-      actions.push(['keep', 'Manter', 'btn btn-secondary btn-sm', 'Guarda este texto como modelo seu']);
-      actions.push(['discard', 'Descartar', 'btn btn-danger btn-sm', '']);
-    }
-    return actions;
+  function actionsFor() {
+    return [
+      ['edit', 'Editar', 'btn btn-secondary btn-sm', ''],
+      ['delete', 'Excluir', 'btn btn-ghost btn-sm', '']
+    ];
   }
 
   function actionButton([action, label, className, title]) {
@@ -294,30 +202,12 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
 
   async function handleAction(action, row) {
     if (action === 'edit') return openEditor(row);
-    if (action === 'hide') return confirmAndSave({
-      title: 'Ocultar este modelo?',
-      text: 'Ele deixa de aparecer nos atalhos e no menu. Você pode mostrar de novo quando quiser.',
-      confirmButtonText: 'Ocultar'
-    }, () => SCILibrary.hide(library, row.baseKey), 'Modelo oculto');
-    if (action === 'show') return persist(SCILibrary.show(library, row.baseKey), 'Modelo visível de novo');
-    if (action === 'restore') return confirmAndSave({
-      title: 'Restaurar o padrão da equipe?',
-      text: 'A sua versão deste modelo será descartada.',
-      confirmButtonText: 'Restaurar'
-    }, () => SCILibrary.clearOverride(library, row.baseKey), 'Voltou ao padrão da equipe');
     if (action === 'delete') return confirmAndSave({
-      title: 'Excluir este modelo?',
-      text: 'Essa ação não pode ser desfeita.',
+      title: `Excluir ${row.name || row.trigger}?`,
+      text: `O atalho ${row.trigger} deixa de funcionar. Essa ação não pode ser desfeita.`,
       confirmButtonText: 'Excluir',
       confirmButtonColor: '#c62828'
     }, () => SCILibrary.removeCustom(library, row.id), 'Modelo excluído');
-    if (action === 'keep') return persist(SCILibrary.adoptOrphan(library, row.baseKey, row), 'Modelo mantido como seu');
-    if (action === 'discard') return confirmAndSave({
-      title: 'Descartar este modelo?',
-      text: 'A equipe já removeu o original. O texto que você tinha editado será apagado.',
-      confirmButtonText: 'Descartar',
-      confirmButtonColor: '#c62828'
-    }, () => SCILibrary.clearOverride(library, row.baseKey), 'Modelo descartado');
   }
 
   async function confirmAndSave(options, mutate, toast) {
@@ -366,43 +256,28 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     const draft = source.draft || (source.kind === 'new'
       ? { name: '', trigger: '', replace: SCILibrary.STARTER, interactive: true }
       : source);
-    const id = source.kind === 'mine' ? source.id : (source.kind === 'new' ? newCustomId() : '');
-
-    editing = {
-      kind: source.kind,
-      baseKey: source.kind === 'new' ? id : source.baseKey,
-      id,
-      original: source.original || null,
-      customized: !!source.customized
-    };
+    const creating = source.kind === 'new';
+    editing = { creating, id: creating ? newCustomId() : source.id };
 
     $('snipName').value = draft.name || '';
     $('snipTrigger').value = draft.trigger || '';
     $('snipBody').value = draft.replace || '';
-    $('snipInteractive').checked = source.kind === 'new' ? draft.interactive !== false : !!draft.interactive;
+    $('snipInteractive').checked = creating ? draft.interactive !== false : !!draft.interactive;
     $('snipAssinaturaOn').checked = draft.assinatura !== false;
     clearError();
-    $('editorRestore').hidden = !(editing.kind === 'team' && editing.customized);
-    $('editorNote').textContent = noteFor(editing);
-    $('editorNote').className = 'callout' + (editing.kind === 'orphan' ? ' warn' : '');
+    $('editorNote').textContent = LEAD.new;
+    $('editorNote').hidden = !creating;
 
     $('libraryList').hidden = true;
     $('libraryEditor').hidden = false;
     $('newSnippet').hidden = true;
-    $('libraryTitle').textContent = editing.kind === 'new' ? 'Novo modelo' : 'Editar modelo';
-    $('libraryLead').textContent = 'O atalho insere o texto no card.';
+    $('libraryTitle').textContent = creating ? 'Novo modelo' : 'Editar modelo';
+    $('libraryLead').textContent = LEAD.edit;
     baseline = draftSnapshot();
     updateTriggerHint();
     refreshPreview();
     document.getElementById('modelos').scrollIntoView({ block: 'start' });
     setTimeout(() => $('snipName').focus(), 30);
-  }
-
-  function noteFor(state) {
-    if (state.kind === 'new') return LEAD.new;
-    if (state.kind === 'mine') return LEAD.mine;
-    if (state.kind === 'orphan') return LEAD.orphan;
-    return state.customized ? LEAD.teamCustom : LEAD.team;
   }
 
   function newCustomId() {
@@ -524,7 +399,7 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     if (!editing) return;
     const normalized = SCILibrary.normalizeTrigger($('snipTrigger').value);
     if (normalized) $('snipTrigger').value = normalized;
-    const taken = SCILibrary.takenTriggers(catalog, library, editing.baseKey);
+    const taken = SCILibrary.takenTriggers(library, editing.id);
     const result = SCILibrary.validate(readDraft(), taken);
     if (!result.ok) {
       showError(result.field, result.error);
@@ -533,21 +408,8 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
       return;
     }
 
-    const snippet = { ...result.snippet, id: editing.id };
-    let next;
-    let toast = 'Modelo salvo';
-    if (editing.kind === 'team') {
-      const hadOverride = !!SCILibrary.normalize(library).overrides[editing.baseKey];
-      next = SCILibrary.saveTeam(library, editing.baseKey, snippet, editing.original);
-      if (hadOverride && !next.overrides[editing.baseKey]) toast = 'Voltou ao padrão da equipe';
-    } else if (editing.kind === 'orphan') {
-      next = SCILibrary.adoptOrphan(library, editing.baseKey, snippet);
-      toast = 'Modelo salvo como seu';
-    } else {
-      const creating = editing.kind === 'new';
-      next = SCILibrary.saveCustom(library, snippet);
-      toast = creating ? 'Modelo criado' : 'Modelo salvo';
-    }
+    const next = SCILibrary.saveCustom(library, { ...result.snippet, id: editing.id });
+    const toast = editing.creating ? 'Modelo criado' : 'Modelo salvo';
 
     editing = null;
     baseline = '';
@@ -572,68 +434,8 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
     showList();
   }
 
-  async function restoreFromEditor() {
-    if (!editing || editing.kind !== 'team') return;
-    const result = await Dialog.fire({
-      icon: 'question',
-      title: 'Restaurar o padrão da equipe?',
-      text: 'A sua versão deste modelo será descartada.',
-      showCancelButton: true,
-      confirmButtonText: 'Restaurar',
-      cancelButtonText: 'Cancelar'
-    });
-    if (!result.isConfirmed) return;
-    const next = SCILibrary.clearOverride(library, editing.baseKey);
-    editing = null;
-    baseline = '';
-    await persist(next);
-    showList();
-    Toast.fire({ icon: 'success', title: 'Voltou ao padrão da equipe' });
-  }
-
   function fold(value) {
     return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  }
-
-  function teamSnapshot(item) {
-    return {
-      trigger: String(item.trigger || '').trim(),
-      name: String(item.name || item.trigger || '').trim(),
-      replace: SCILibrary.semAssinatura(item.replace),
-      interactive: item.interactive === true,
-      assinatura: item.assinatura !== false
-    };
-  }
-
-  async function renderSync(status, lastSync) {
-    const el = $('syncInfo');
-    const count = catalog.length;
-    if (status && status.success === false) {
-      el.className = 'connection error';
-      el.textContent = `Última tentativa falhou: ${status.message}`;
-    } else if (lastSync) {
-      el.className = 'connection ok';
-      el.textContent = `${count} ${count === 1 ? 'padrão da equipe' : 'padrões da equipe'} · atualizados ${relativeTime(lastSync)}`;
-    } else {
-      el.className = 'connection';
-      el.textContent = 'Padrões da equipe ainda não baixados';
-    }
-  }
-
-  async function syncNow() {
-    const btn = $('syncNow');
-    btn.disabled = true;
-    btn.textContent = 'Atualizando…';
-    const response = await send({ action: Message.snippetsSync });
-    btn.disabled = false;
-    btn.textContent = 'Atualizar padrões';
-    const fresh = await chrome.storage.local.get(['syncStatus', 'lastSync', 'teamSnippets']);
-    if (fresh.teamSnippets) catalog = fresh.teamSnippets;
-    renderSync(fresh.syncStatus, fresh.lastSync);
-    if (!editing) renderList();
-    Toast.fire(response?.success
-      ? { icon: 'success', title: 'Padrões atualizados', text: 'Seus modelos foram mantidos.' }
-      : { icon: 'error', title: response?.error || 'Não foi possível atualizar os padrões' });
   }
 
   async function resetUsage() {
@@ -653,6 +455,7 @@ export async function initLibrary({ $, Dialog, Toast, relativeTime, send, Messag
   }
 
   return {
+    count: () => allRows().length,
     isDirty,
     isEditing: () => !!editing,
     save: saveEditor,

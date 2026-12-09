@@ -7,7 +7,6 @@
  */
 globalThis.SKTMessage = {
   optionsOpen: "options:open",
-  snippetsSync: "snippets:sync",
   snippetsLog: "snippets:log",
   snippetsInsert: "snippets:insert",
   snippetsPrepareAssistant: "snippets:prepare-assistant",

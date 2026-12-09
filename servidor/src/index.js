@@ -8,14 +8,13 @@
 //   PUT    /v1/expediente   { expediente }             "Iniciar expediente" / "Encerrar o dia"
 //   GET    /v1/situacao                                última pausa, pendências, erros
 //   DELETE /v1/credenciais                             limpa o token e desconecta os navegadores (cadastro, modelos e backlog ficam)
-//   GET    /v1/modelos                                 modelos padrão da equipe (público, com ETag)
-//   GET    /v1/modelos/meus                            modelos da pessoa (edições, próprios, ocultos)
+//   GET    /v1/modelos/meus                            modelos da pessoa
 //   PUT    /v1/modelos/meus  { biblioteca, atualizadoEm }
 //   GET    /v1/preferencias                            configurações da pessoa (perfil, horário, avisos)
 //   PUT    /v1/preferencias  { preferencias, atualizadoEm }
 //   DELETE /v1/chave                                   desconecta só este navegador
 //   /v1/backlog/...                                    backlog de manutenção técnica (src/backlog.js)
-// As rotas, menos saúde, cadastro e modelos padrão, pedem "Authorization: Bearer <chave da extensão>".
+// As rotas, menos saúde e cadastro, pedem "Authorization: Bearer <chave da extensão>".
 //
 // Agendamento (a cada minuto): quem acabou de sair do horário entra na fila e, depois de
 // 5 minutos de tolerância, tem os cronômetros pausados, como a extensão faz quando está aberta.
@@ -29,7 +28,7 @@ import { decrypt, encrypt, newDeviceKey, sha256 } from "./crypto.js";
 import { setupKanboard } from "./kanboard.js";
 import { pauseUser } from "./pause.js";
 
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const MAX_TENTATIVAS = 15;
 const MAX_CORPO = 32 * 1024;
 const MAX_BIBLIOTECA = 256 * 1024;
@@ -253,35 +252,6 @@ async function route(request, env) {
 
   if (path === "/v1/saude" && request.method === "GET") {
     return json(request, 200, { ok: true, versao: VERSION, kanboard: env.KANBOARD_URL, hora: new Date(now).toISOString() });
-  }
-
-  if (path === "/v1/modelos" && request.method === "GET") {
-    const pub = await env.DB.prepare("SELECT versao, publicado_em FROM publicacoes_modelos ORDER BY publicado_em DESC LIMIT 1").first();
-    if (!pub) return fail(request, 404, "Nenhum modelo publicado ainda.");
-    const etag = `"${pub.versao}"`;
-    const cache = { ETag: etag, "Cache-Control": "public, max-age=300" };
-    if ((request.headers.get("If-None-Match") || "").includes(pub.versao)) {
-      return new Response(null, { status: 304, headers: { ...cache, ...corsHeaders(request) } });
-    }
-    const { results = [] } = await env.DB.prepare(
-      "SELECT id, atalho, nome, categoria, descricao, interativo, texto FROM modelos_equipe ORDER BY ordem",
-    ).all();
-    const res = json(request, 200, {
-      ok: true,
-      versao: pub.versao,
-      publicadoEm: pub.publicado_em,
-      modelos: results.map((m) => ({
-        id: m.id,
-        trigger: m.atalho,
-        name: m.nome,
-        replace: m.texto,
-        interactive: m.interativo === 1,
-        category: m.categoria,
-        description: m.descricao,
-      })),
-    });
-    for (const [k, v] of Object.entries(cache)) res.headers.set(k, v);
-    return res;
   }
 
   const recusada = await versaoRecusada(request, env);

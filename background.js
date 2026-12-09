@@ -1,6 +1,6 @@
 /**
  * SCI Kanboard Tools — service worker.
- *  - Modelos de texto: sincronização e menu de contexto
+ *  - Modelos de texto: menu de contexto
  *  - Nova Solicitação SCI: preenchimento automático da Intranet
  *  - Monitor de cronômetro: avisos e pausa fora do expediente
  *  - Serviço da equipe (Cloudflare): pausa com o navegador fechado
@@ -10,7 +10,7 @@
 
 import "./shared/messages.js";
 import "./shared/platform.js";
-import { registerSnippets, syncSnippets, refreshContextMenus, scheduleSnippetSync } from "./service/snippets.js";
+import { registerSnippets, refreshContextMenus, limparPadroesAntigos } from "./service/snippets.js";
 import { registerRequestAutomation } from "./service/request.js";
 import { registerMonitor, schedule as scheduleMonitor, check } from "./service/monitor/index.js";
 import { registerKeepAlive, scheduleKeepAlive } from "./service/keepalive.js";
@@ -39,13 +39,12 @@ registerContaKanboard();
 registerVersao();
 
 async function boot({ firstRun = false } = {}) {
-  scheduleSnippetSync();
+  if (firstRun) await limparPadroesAntigos();
   await refreshContextMenus();
   await scheduleMonitor();
   await scheduleKeepAlive();
   await scheduleCloud();
   await scheduleVersao();
-  if (firstRun) await syncSnippets();
   check({ force: true }).catch(console.error);
 }
 

@@ -123,7 +123,7 @@ async function overridePayload() {
 }
 
 // ── Modelos pessoais ─────────────────────────────────────────────────────
-// Documento único por pessoa ({ custom, overrides, hidden }). Vale a alteração mais
+// Documento único por pessoa ({ custom }). Vale a alteração mais
 // recente; na primeira sincronização de um navegador, o que já existia aqui e no
 // serviço é somado, para ninguém perder modelos.
 
@@ -133,9 +133,9 @@ async function libraryHash(lib) {
   return [...new Uint8Array(digest)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const isEmptyLibrary = (lib) => !lib.custom.length && !Object.keys(lib.overrides).length && !lib.hidden.length;
+const isEmptyLibrary = (lib) => !lib.custom.length;
 
-/** Soma duas bibliotecas: modelos próprios por id e atalho, edições por padrão, ocultos juntos. */
+/** Soma duas bibliotecas: modelos por id e atalho, vale o salvo por último. */
 function mergeLibraries(a, b) {
   const left = Library.normalize(a);
   const right = Library.normalize(b);
@@ -145,11 +145,7 @@ function mergeLibraries(a, b) {
     if (same < 0) custom.push(item);
     else if (String(item.updatedAt) > String(custom[same].updatedAt)) custom[same] = item;
   }
-  const overrides = { ...right.overrides };
-  for (const [key, over] of Object.entries(left.overrides)) {
-    if (!overrides[key] || String(over.updatedAt) >= String(overrides[key].updatedAt)) overrides[key] = over;
-  }
-  return Library.normalize({ custom, overrides, hidden: [...new Set([...left.hidden, ...right.hidden])] });
+  return Library.normalize({ custom });
 }
 
 /** Grava a biblioteca vinda do serviço sem que a gravação conte como alteração local. */

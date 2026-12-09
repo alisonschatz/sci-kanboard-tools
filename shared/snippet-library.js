@@ -1,9 +1,7 @@
 /**
- * Modelos de texto: o repositório traz os padrões da equipe e cada pessoa
- * guarda, neste navegador, o que editou, ocultou ou criou.
+ * Modelos de texto: cada pessoa cria os seus. A assinatura é fixa e vem do perfil.
  *
- * chrome.storage.local.teamSnippets  — cópia dos padrões (a sincronização substitui só isto)
- * chrome.storage.local.snippetLibrary — { custom, overrides, hidden }
+ * chrome.storage.local.snippetLibrary — { custom }
  *
  * Script clássico: a página de opções, o popup e o content script usam `SCILibrary`.
  * O service worker importa o arquivo e lê o mesmo global.
@@ -56,135 +54,58 @@ const SCILibrary = {
   },
 
   empty() {
-    return { custom: [], overrides: {}, hidden: [] };
-  },
-
-  normalize(raw) {
-    const src = raw && typeof raw === 'object' ? raw : {};
-    const custom = [];
-    if (Array.isArray(src.custom)) {
-      src.custom.forEach(item => {
-        const clean = cleanCustom(item);
-        if (clean && !custom.some(other => other.id === clean.id)) custom.push(clean);
-      });
-    }
-    const overrides = {};
-    if (src.overrides && typeof src.overrides === 'object') {
-      Object.keys(src.overrides).forEach(key => {
-        const clean = cleanOverride(src.overrides[key]);
-        if (key && clean) overrides[key] = clean;
-      });
-    }
-    const hidden = [];
-    if (Array.isArray(src.hidden)) {
-      src.hidden.forEach(key => {
-        const id = String(key || '').trim();
-        if (id && !hidden.includes(id)) hidden.push(id);
-      });
-    }
-    return { custom, overrides, hidden };
+    return { custom: [] };
   },
 
   /**
-   * Linhas da tela de gerenciamento, inclusive padrões ocultos.
-   * kind: "team" | "mine" | "orphan"
+   * Documento da pessoa: { custom }. Versões até a 6.2 tinham padrões da equipe;
+   * a versão que a pessoa editou de um padrão vira modelo dela (o original saiu).
    */
-  entries(catalog, library) {
-    const lib = this.normalize(library);
-    const hidden = new Set(lib.hidden);
-    const rows = [];
-    const seen = new Set();
-
-    // o atalho da assinatura é fixo: um padrão antigo com ele não vira modelo
-    seen.add(this.ATALHO_ASSINATURA);
-    (Array.isArray(catalog) ? catalog : []).forEach(item => {
-      if (!item || !item.trigger || seen.has(item.trigger)) return;
-      seen.add(item.trigger);
-      const original = teamOriginal(item);
-      const over = lib.overrides[original.trigger];
-      const applied = applyOverride(original, over);
-      rows.push({
-        kind: 'team',
-        baseKey: original.trigger,
-        hidden: hidden.has(original.trigger),
-        customized: applied.customized,
-        trigger: applied.trigger,
-        name: applied.name,
-        replace: applied.replace,
-        interactive: applied.interactive,
-        assinatura: applied.assinatura,
-        original,
-        updatedAt: over && over.updatedAt || ''
-      });
-    });
-
-    const mine = lib.custom.slice().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-    mine.forEach(item => {
-      rows.push({
-        kind: 'mine',
-        baseKey: item.id,
-        id: item.id,
-        hidden: false,
-        customized: true,
-        trigger: item.trigger,
-        name: item.name,
-        replace: item.replace,
-        interactive: item.interactive,
-        assinatura: item.assinatura,
-        original: null,
-        updatedAt: item.updatedAt
-      });
-    });
-
-    Object.keys(lib.overrides).forEach(baseKey => {
-      if (seen.has(baseKey)) return;
-      const over = lib.overrides[baseKey];
-      rows.push({
-        kind: 'orphan',
-        baseKey,
-        hidden: false,
-        customized: true,
-        trigger: over.trigger || baseKey,
-        name: over.name || baseKey,
-        replace: over.replace || '',
-        interactive: over.interactive === true,
-        assinatura: over.assinatura !== false,
-        original: null,
-        updatedAt: over.updatedAt || ''
-      });
-    });
-
-    return rows;
+  normalize(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const custom = [];
+    const add = clean => {
+      if (!clean || clean.trigger === this.ATALHO_ASSINATURA) return;
+      if (custom.some(other => other.id === clean.id || other.trigger === clean.trigger)) return;
+      custom.push(clean);
+    };
+    if (Array.isArray(src.custom)) src.custom.forEach(item => add(cleanCustom(item)));
+    if (src.overrides && typeof src.overrides === 'object') {
+      Object.keys(src.overrides).forEach(key => add(fromLegacyOverride(key, src.overrides[key])));
+    }
+    return { custom };
   },
 
-  /** Modelos que o atalho, o menu e o popup realmente usam. */
-  resolve(catalog, library) {
+  /** Modelos da pessoa, do mais recente ao mais antigo. */
+  entries(library) {
+    return this.normalize(library).custom
+      .slice()
+      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  },
+
+  /** O que o atalho, o menu e o popup usam: a assinatura fixa e os modelos da pessoa. */
+  resolve(library) {
     const out = [this.atalhoAssinatura()];
-    const seen = new Set([this.ATALHO_ASSINATURA]);
-    this.entries(catalog, library).forEach(row => {
-      if (row.hidden || !row.trigger || seen.has(row.trigger)) return;
-      seen.add(row.trigger);
+    this.entries(library).forEach(item => {
       out.push({
-        trigger: row.trigger,
-        name: row.name,
-        replace: row.assinatura === false ? this.semAssinatura(row.replace) : this.comAssinatura(row.replace),
-        interactive: row.interactive === true,
-        assinatura: row.assinatura !== false,
-        source: row.kind === 'team' ? 'team' : row.kind,
-        baseKey: row.baseKey,
-        customized: row.kind === 'team' ? row.customized : true
+        trigger: item.trigger,
+        name: item.name,
+        replace: item.assinatura === false ? this.semAssinatura(item.replace) : this.comAssinatura(item.replace),
+        interactive: item.interactive === true,
+        assinatura: item.assinatura !== false,
+        source: 'mine',
+        id: item.id,
+        baseKey: item.id
       });
     });
     return out;
   },
 
-  /** Atalhos ocupados, menos o modelo que está sendo editado. */
-  takenTriggers(catalog, library, exceptBaseKey) {
+  /** Atalhos ocupados, menos o do modelo que está sendo editado. */
+  takenTriggers(library, exceptId) {
     const taken = new Set([this.ATALHO_ASSINATURA]);
-    this.entries(catalog, library).forEach(row => {
-      if (row.baseKey === exceptBaseKey) return;
-      if (row.trigger) taken.add(row.trigger);
-      if (row.original && row.original.trigger) taken.add(row.original.trigger);
+    this.normalize(library).custom.forEach(item => {
+      if (item.id !== exceptId) taken.add(item.trigger);
     });
     return taken;
   },
@@ -234,34 +155,6 @@ const SCILibrary = {
     return { ok: true, snippet: { name, trigger, replace, interactive, assinatura } };
   },
 
-  same(item, original) {
-    if (!item || !original) return false;
-    return item.trigger === original.trigger
-      && item.name === original.name
-      && item.replace === original.replace
-      && !!item.interactive === !!original.interactive
-      && (item.assinatura !== false) === (original.assinatura !== false);
-  },
-
-  /** Remove overrides idênticos ao padrão e ocultações de modelos que a equipe já retirou. */
-  compact(library, catalog) {
-    const lib = this.normalize(library);
-    if (!Array.isArray(catalog) || !catalog.length) return lib;
-    const byTrigger = new Map();
-    catalog.forEach(item => {
-      if (item && item.trigger) byTrigger.set(item.trigger, item);
-    });
-    Object.keys(lib.overrides).forEach(key => {
-      const item = byTrigger.get(key);
-      if (!item) return;
-      const original = teamOriginal(item);
-      const applied = applyOverride(original, lib.overrides[key]);
-      if (!applied.customized) delete lib.overrides[key];
-    });
-    lib.hidden = lib.hidden.filter(key => byTrigger.has(key));
-    return lib;
-  },
-
   saveCustom(library, snippet) {
     const lib = this.normalize(library);
     const now = new Date().toISOString();
@@ -286,50 +179,9 @@ const SCILibrary = {
     return lib;
   },
 
-  saveTeam(library, baseKey, snippet, original) {
-    const lib = this.normalize(library);
-    if (original && this.same(snippet, original)) delete lib.overrides[baseKey];
-    else {
-      lib.overrides[baseKey] = {
-        trigger: snippet.trigger,
-        name: snippet.name,
-        replace: snippet.replace,
-        interactive: !!snippet.interactive,
-        assinatura: snippet.assinatura !== false,
-        updatedAt: new Date().toISOString()
-      };
-    }
-    lib.hidden = lib.hidden.filter(key => key !== baseKey);
-    return lib;
-  },
-
-  adoptOrphan(library, baseKey, snippet) {
-    const lib = this.normalize(library);
-    delete lib.overrides[baseKey];
-    return this.saveCustom(lib, snippet);
-  },
-
-  clearOverride(library, baseKey) {
-    const lib = this.normalize(library);
-    delete lib.overrides[baseKey];
-    return lib;
-  },
-
   removeCustom(library, id) {
     const lib = this.normalize(library);
     lib.custom = lib.custom.filter(item => item.id !== id);
-    return lib;
-  },
-
-  hide(library, baseKey) {
-    const lib = this.normalize(library);
-    if (!lib.hidden.includes(baseKey)) lib.hidden.push(baseKey);
-    return lib;
-  },
-
-  show(library, baseKey) {
-    const lib = this.normalize(library);
-    lib.hidden = lib.hidden.filter(key => key !== baseKey);
     return lib;
   }
 };
@@ -355,44 +207,22 @@ function cleanCustom(item) {
   };
 }
 
-function cleanOverride(item) {
+/** Edição de um padrão antigo da equipe: vira modelo da pessoa, com id fixo para somar entre navegadores. */
+function fromLegacyOverride(key, item) {
   if (!item || typeof item !== 'object') return null;
-  return {
-    trigger: String(item.trigger || '').trim(),
-    name: item.name == null ? '' : String(item.name).trim(),
-    replace: SCILibrary.semAssinatura(item.replace),
-    interactive: item.interactive === true,
-    assinatura: typeof item.assinatura === 'boolean' ? item.assinatura : undefined,
-    updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : ''
-  };
-}
-
-function teamOriginal(item) {
-  const trigger = String(item.trigger || '').trim();
-  return {
+  const trigger = String(item.trigger || key || '').trim();
+  const replace = SCILibrary.semAssinatura(item.replace);
+  if (!trigger || !replace.trim()) return null;
+  return cleanCustom({
+    id: 'eq_' + trigger.replace(/[^a-z0-9_-]/gi, ''),
     trigger,
-    name: String(item.name || trigger).trim() || trigger,
-    replace: SCILibrary.semAssinatura(item.replace),
+    name: item.name,
+    replace,
     interactive: item.interactive === true,
-    assinatura: item.assinatura !== false
-  };
-}
-
-function applyOverride(original, over) {
-  if (!over) return { ...original, customized: false };
-  const next = {
-    trigger: over.trigger || original.trigger,
-    name: over.name || original.name,
-    replace: over.replace != null ? over.replace : original.replace,
-    interactive: typeof over.interactive === 'boolean' ? over.interactive : original.interactive,
-    assinatura: typeof over.assinatura === 'boolean' ? over.assinatura : original.assinatura
-  };
-  const customized = next.trigger !== original.trigger
-    || next.name !== original.name
-    || next.replace !== original.replace
-    || !!next.interactive !== !!original.interactive
-    || next.assinatura !== original.assinatura;
-  return { ...next, customized };
+    assinatura: item.assinatura !== false,
+    createdAt: item.updatedAt,
+    updatedAt: item.updatedAt
+  });
 }
 
 globalThis.SCILibrary = SCILibrary;

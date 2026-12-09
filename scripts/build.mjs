@@ -18,7 +18,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "dist");
 
 // Só isto entra no pacote. Site, scripts, testes e documentação ficam de fora.
-const INCLUDE = ["manifest.json", "background.js", "assets", "backlog", "content", "modelos/padroes.json", "offscreen", "options", "popup", "service", "shared"];
+const INCLUDE = ["manifest.json", "background.js", "assets", "backlog", "content", "offscreen", "options", "popup", "service", "shared"];
 
 // Legado (versões até a 4.6.0 liam os modelos em YAML). Pode ser apagado da pasta.
 const LEGACY = ["assets/data", "shared/yaml-parser.js"];
