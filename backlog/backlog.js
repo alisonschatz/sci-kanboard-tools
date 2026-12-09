@@ -481,6 +481,7 @@ const razaoClasse = (r) => (r >= 1.5 ? 'good' : r < 1 ? 'bad' : '');
 
 /** "8,5 sem" com semanas estimadas; "7 a 10 sem" quando vale a faixa da complexidade. */
 function semanasTexto(e) {
+  const n = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   return e.porFaixa ? `${n(e.semMin)} a ${n(e.semMax)} sem` : `${decimal(e.media)} sem`;
 }
 
@@ -1033,7 +1034,6 @@ function legendTable(destaque = null) {
 function estimateForm(t) {
   const e = t.estimativa;
   const escala = [...cfg().complexidades].sort((a, b) => a.max - b.max);
-  const n = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   const temSemanas = e?.semMin != null;
   const st = {
     modo: temSemanas ? 'semanas' : 'complexidade',
