@@ -1,0 +1,60 @@
+/* Atividades Recentes do card (content/atividades.js). Entra pelo manifest, antes de a página ser desenhada. */
+/* Enquanto a extensão organiza os registros (e traz as páginas seguintes), a lista fica invisível,
+   com o aviso "Organizando as atividades…" no topo. Se o script falhar, aparece sozinha em 4 s. */
+#task-view .sidebar-content:has(> .activity-event):not([data-skt-pronto]) > :is(.activity-event,.pagination){visibility:hidden;animation:skt-revela-ativ 0s linear 4s forwards}
+@keyframes skt-revela-ativ{to{visibility:visible}}
+.skt-ativ{--skt-linha:color-mix(in srgb,currentColor 14%,transparent);--skt-suave:color-mix(in srgb,currentColor 62%,transparent);--skt-fundo:color-mix(in srgb,currentColor 5%,transparent);--skt-acc:#5b8def}
+.skt-ativ-barra{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--skt-linha);border-radius:10px;font-size:13px;box-shadow:0 6px 16px -10px rgba(0,0,0,.6)}
+.skt-ativ-barra:has(.skt-ativ-carregando){position:static}
+.skt-ativ-carregando{color:var(--skt-suave)}
+.skt-ativ-chips{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--skt-linha);border-radius:8px}
+.skt-ativ-chips button{display:inline-flex;align-items:center;gap:6px;height:28px;margin:0;padding:0 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;font-weight:600;font-size:12.5px;cursor:pointer;opacity:.75}
+.skt-ativ-chips button:hover{opacity:1;background:var(--skt-fundo)}
+.skt-ativ-chips button[aria-pressed="true"]{opacity:1;background:var(--skt-acc);color:#fff}
+.skt-n{font-weight:500;font-size:11.5px;opacity:.75;font-variant-numeric:tabular-nums}
+.skt-ativ-rf,.skt-ativ-busca input{height:32px!important;margin:0!important;padding:0 10px!important;border:1px solid var(--skt-linha)!important;border-radius:7px!important;background:transparent!important;color:inherit!important;font:inherit!important;font-size:12.5px!important;box-shadow:none!important}
+.skt-ativ-rf{max-width:280px}
+.skt-ativ-rf option{color:#1f2a44;background:#fff}
+.skt-ativ-busca input{width:220px!important}
+.skt-ativ-rf:focus,.skt-ativ-busca input:focus{border-color:var(--skt-acc)!important;outline:none}
+.skt-ativ-info{color:var(--skt-suave);font-size:12px}
+.skt-ativ-vazio{margin:8px 0 16px;color:var(--skt-suave)}
+.skt-dia{display:flex;align-items:center;gap:10px;margin:18px 0 8px;font-size:12px;font-weight:700;letter-spacing:.02em;color:var(--skt-suave)}
+.skt-dia::after{content:'';flex:1;height:1px;background:var(--skt-linha)}
+.skt-dia[hidden],.skt-ev[hidden]{display:none!important}
+.skt-oculto-li{display:none!important}
+.skt-ev{position:relative}
+.skt-ev.skt-compacto{margin-bottom:4px!important;padding-top:4px!important;padding-bottom:4px!important}
+.skt-ev.skt-compacto .avatar-48,.skt-ev.skt-compacto .avatar-48 .avatar-letter,.skt-ev.skt-compacto .avatar-48 img{width:32px!important;height:32px!important;line-height:32px!important;font-size:12px!important}
+.skt-ev.skt-compacto .activity-title{font-size:13px}
+.skt-ev.skt-compacto .activity-description{margin-top:2px!important;padding:0!important;border:0!important;background:none!important}
+.skt-ev.skt-compacto .activity-description>ul{display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;margin:0!important;padding:0!important;list-style:none}
+.skt-ev.skt-compacto .activity-description>ul>li{display:inline-flex;align-items:center;margin:0!important;font-size:12.5px}
+.skt-ev.skt-compacto .activity-description>ul>li:not(.skt-oculto-li)~li:not(.skt-oculto-li)::before{content:'·';margin:0 8px;opacity:.5}
+.skt-ev.skt-compacto .skt-li-coment article{display:inline;margin:0!important;padding:0!important;border:0!important;background:none!important;font-style:italic}
+.skt-ev.skt-compacto .skt-li-coment article p{display:inline;margin:0!important}
+.skt-ev.skt-compacto .skt-li-coment article::before{content:'“'}
+.skt-ev.skt-compacto .skt-li-coment article::after{content:'”'}
+.skt-ev.skt-compacto .skt-li-coment article img{max-height:120px;vertical-align:top}
+.skt-trecho{font-variant-numeric:tabular-nums}
+.skt-ev.skt-comentario .activity-description{margin-top:6px!important;padding:10px 12px!important;border:1px solid var(--skt-linha)!important;border-radius:8px!important;background:var(--skt-fundo)!important}
+.skt-ev.skt-rotina-aberta{opacity:.7;margin-left:24px}
+.skt-ev.skt-rotina-tudo{opacity:.7}
+.skt-dia-nome{flex-shrink:0}
+.skt-dia-rotina{order:3;display:inline-flex;align-items:center;gap:6px;height:24px;margin:0;padding:0 10px;border:1px solid var(--skt-linha);border-radius:999px;background:none;color:inherit;font:inherit;font-size:11.5px;font-weight:600;letter-spacing:0;cursor:pointer;opacity:.85}
+.skt-dia-rotina:hover{opacity:1;background:var(--skt-fundo)}
+.skt-dia-rotina[hidden]{display:none}
+.skt-dia-rotina:focus-visible{outline:2px solid var(--skt-acc);outline-offset:1px}
+.skt-chev{display:inline-block;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.skt-dia-rotina[aria-expanded="true"] .skt-chev{transform:rotate(45deg)}
+.skt-ativ-chips .skt-chip-rotina{margin-left:6px;box-shadow:-7px 0 0 -6px var(--skt-linha)}
+.skt-marco .activity-title{font-weight:600}
+.skt-coluna{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid var(--skt-linha);background:var(--skt-fundo);font-size:11.5px;font-weight:700;letter-spacing:.02em}
+.skt-novo-tag{display:inline-block;margin-right:8px;padding:1px 7px;border-radius:999px;background:var(--skt-acc);color:#fff;font-size:10.5px;font-weight:700;vertical-align:1px}
+.skt-longo{max-height:320px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 75%,transparent);mask-image:linear-gradient(#000 75%,transparent)}
+.skt-longo.skt-aberto{max-height:none;-webkit-mask-image:none;mask-image:none}
+.skt-mostrar{margin:6px 0 0;padding:4px 10px;border:1px solid var(--skt-linha);border-radius:6px;background:none;color:inherit;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.skt-mostrar:hover{background:var(--skt-fundo)}
+.skt-ativ-chips button:focus-visible,.skt-mostrar:focus-visible{outline:2px solid var(--skt-acc);outline-offset:1px}
+.skt-ativ [id^="accordion-subtask-container-"] strong{font-size:13px!important;color:inherit!important;opacity:.75}
+@media (max-width:900px){.skt-ativ-busca input{width:160px!important}}

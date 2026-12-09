@@ -48,11 +48,15 @@
         "shared/messages.js",
         "shared/vendor/sweetalert2.min.js",
         "content/request.js",
-        "content/requisito.js"
+        "content/requisito.js",
+        "content/atividades.js",
+        "content/resumo.js"
       ],
       "css": [
         "shared/vendor/sweetalert2.min.css",
-        "content/request.css"
+        "content/request.css",
+        "content/atividades.css",
+        "content/resumo.css"
       ],
       "run_at": "document_end",
       "all_frames": false
