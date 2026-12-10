@@ -10,7 +10,7 @@ const ICON_FORM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" s
 const ICON_TEXT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>';
 
 const LEAD = {
-  list: 'Textos que entram no card pelo atalho. Valem só para você e acompanham a sua conta.',
+  list: 'Digite o atalho no card e o texto entra. Só seus, salvos na sua conta.',
   edit: 'O atalho insere o texto no card.',
   new: 'O texto começa com um exemplo de campo de formulário.'
 };

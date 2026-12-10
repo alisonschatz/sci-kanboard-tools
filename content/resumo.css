@@ -1,8 +1,31 @@
 /* Resumo do card (content/resumo.js). Entra pelo manifest, antes de a página ser desenhada. */
 /* Até a extensão terminar de ajustar o Resumo, o conteúdo fica invisível (ocupando o espaço):
    aparece uma vez só, já pronto. Se o script falhar, aparece sozinho em 1,5 s, como o Kanboard desenha. */
-#task-view .sidebar-content:has(> details.accordion-section):not([data-skt-pronto]){visibility:hidden;animation:skt-revela 0s linear 1.5s forwards}
+/* Carregamento sem piscada:
+   - até ficar pronto, o conteúdo ocupa o espaço mas não aparece (nada do visual cru do Kanboard);
+   - se ficar pronto rápido (o normal), surge com um fade curto e nada mais aparece;
+   - se demorar mais de 200 ms, um esqueleto no formato do Resumo ocupa o lugar;
+   - se o script falhar, o conteúdo aparece sozinho em 1,5 s, como o Kanboard desenha. */
+#task-view .sidebar-content:has(> details.accordion-section):not([data-skt-pronto]){position:relative}
+#task-view .sidebar-content:has(> details.accordion-section):not([data-skt-pronto])>*{visibility:hidden;animation:skt-revela 0s linear 1.5s forwards}
 @keyframes skt-revela{to{visibility:visible}}
+#task-view .sidebar-content:has(> details.accordion-section):not([data-skt-pronto])::before{
+  content:'';position:absolute;z-index:1;top:16px;left:15px;right:15px;height:520px;pointer-events:none;opacity:0;
+  --o:color-mix(in srgb,currentColor 7%,transparent);
+  background:
+    linear-gradient(var(--o),var(--o)) 0 0/55% 24px no-repeat,
+    linear-gradient(var(--o),var(--o)) 0 40px/100% 120px no-repeat,
+    linear-gradient(var(--o),var(--o)) 0 178px/100% 42px no-repeat,
+    linear-gradient(var(--o),var(--o)) 0 236px/100% 56px no-repeat,
+    linear-gradient(var(--o),var(--o)) 0 304px/100% 56px no-repeat,
+    linear-gradient(var(--o),var(--o)) 0 372px/100% 140px no-repeat;
+  border-radius:12px;animation:skt-esq-entra .2s linear .2s forwards,skt-esq-pulsa 1.2s ease-in-out .4s infinite,skt-esq-sai 0s linear 1.5s forwards}
+@keyframes skt-esq-entra{to{opacity:1}}
+@keyframes skt-esq-pulsa{50%{opacity:.55}}
+@keyframes skt-esq-sai{to{opacity:0;visibility:hidden}}
+#task-view .sidebar-content[data-skt-pronto]:has(> details.accordion-section)>*{animation:skt-surge .16s ease-out}
+@keyframes skt-surge{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){#task-view .sidebar-content[data-skt-pronto]>*{animation:none}}
 #task-view{--skt-linha:color-mix(in srgb,currentColor 14%,transparent);--skt-suave:color-mix(in srgb,currentColor 62%,transparent);--skt-fundo:color-mix(in srgb,currentColor 6%,transparent);--skt-acc:#5b8def}
 .skt-campo-extra{display:none!important}
 .skt-campos-todos .skt-campo-extra{display:list-item!important;opacity:.6}
@@ -18,22 +41,41 @@
 .skt-bloqueio-meta{flex-shrink:0;font-size:12px;color:var(--skt-suave)}
 .skt-bloqueio-link{color:inherit!important;text-decoration:underline!important;text-underline-offset:2px;font-weight:600}
 .skt-bloqueio-link:hover{color:var(--skt-acc)!important}
-.skt-indice{position:sticky;top:0;z-index:20;color:inherit;display:flex;align-items:center;gap:12px;margin:10px 0 12px;padding:6px 8px;border:1px solid var(--skt-linha);border-radius:10px;font-size:12.5px;box-shadow:0 6px 16px -10px rgba(0,0,0,.6)}
-.skt-indice-itens{flex:1;display:flex;flex-wrap:wrap;gap:2px;min-width:0}
-.skt-indice a{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:6px;color:inherit!important;text-decoration:none!important;font-weight:600;opacity:.75}
+/* ── Índice das seções ──
+   Solto: um cartão discreto logo abaixo do resumo. Preso: encaixa rente às barras do Kanboard,
+   como uma continuação delas (sem o vão que deixava o conteúdo aparecer por cima), com vidro
+   fosco e sombra só embaixo. Nunca quebra linha: a lista rola de lado, com as bordas esmaecidas. */
+.skt-indice{--skt-indice-bg:#0d1117;position:sticky;top:0;z-index:20;container-type:inline-size;display:flex;align-items:center;gap:6px;margin:12px 0 16px;padding:5px;border:1px solid var(--skt-linha);border-radius:12px;background:color-mix(in srgb,var(--skt-indice-bg) 88%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(10px);backdrop-filter:saturate(1.4) blur(10px);color:inherit;font-size:12.5px;transition:border-radius .18s ease,box-shadow .18s ease,border-color .18s ease}
+.skt-indice.skt-preso{border-top-color:transparent;border-radius:0 0 12px 12px;box-shadow:0 10px 24px -14px rgba(0,0,0,.85),0 1px 0 var(--skt-linha)}
+.skt-indice-itens{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;--skt-fade:24px}
+.skt-indice-itens::-webkit-scrollbar{display:none}
+.skt-indice-itens.skt-fade-ini{-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--skt-fade));mask-image:linear-gradient(90deg,transparent,#000 var(--skt-fade))}
+.skt-indice-itens.skt-fade-fim{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - var(--skt-fade)),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - var(--skt-fade)),transparent)}
+.skt-indice-itens.skt-fade-ini.skt-fade-fim{-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--skt-fade),#000 calc(100% - var(--skt-fade)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--skt-fade),#000 calc(100% - var(--skt-fade)),transparent)}
+.skt-indice a{position:relative;flex-shrink:0;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;color:inherit!important;text-decoration:none!important;white-space:nowrap;font-weight:500;opacity:.72;transition:background .12s,opacity .12s}
 .skt-indice a:hover{opacity:1;background:var(--skt-fundo)}
-.skt-indice a.skt-indice-aberto{opacity:1}
-.skt-indice a.skt-indice-vazio{font-weight:400;opacity:.45}
-.skt-indice-acoes{display:inline-flex;gap:2px;flex-shrink:0}
-.skt-indice-acoes button{height:28px;margin:0;padding:0 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;font-size:12px;cursor:pointer;opacity:.7}
+.skt-indice a.skt-indice-aberto{opacity:1;font-weight:600}
+.skt-indice a.skt-indice-vazio{font-weight:400;opacity:.42}
+/* seção onde a leitura está agora */
+.skt-indice a[aria-current]{opacity:1;background:color-mix(in srgb,var(--skt-acc) 18%,transparent)}
+.skt-indice a[aria-current] .skt-cont{border-color:color-mix(in srgb,var(--skt-acc) 50%,transparent);background:color-mix(in srgb,var(--skt-acc) 22%,transparent)}
+.skt-indice-acoes{flex-shrink:0;display:inline-flex;align-items:center;gap:2px;padding-left:6px;border-left:1px solid var(--skt-linha)}
+.skt-indice-acoes button{display:inline-flex;align-items:center;gap:6px;height:30px;margin:0;padding:0 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer;opacity:.72;transition:background .12s,opacity .12s}
 .skt-indice-acoes button:hover{opacity:1;background:var(--skt-fundo)}
-.skt-indice a:focus-visible,.skt-indice-acoes button:focus-visible,.skt-campos-btn:focus-visible{outline:2px solid var(--skt-acc);outline-offset:1px}
+.skt-indice-acoes svg{flex-shrink:0}
+.skt-indice a:focus-visible,.skt-indice-acoes button:focus-visible,.skt-campos-btn:focus-visible{outline:2px solid var(--skt-acc);outline-offset:-2px}
+/* pouca largura: Abrir/Recolher ficam só com o ícone (o nome continua no title) */
+@container (max-width:760px){.skt-indice-acoes button{width:30px;padding:0;justify-content:center}.skt-indice-acoes button span{display:none}}
+@media (prefers-reduced-motion:reduce){.skt-indice,.skt-indice a,.skt-indice-acoes button{transition:none}}
 .skt-cont{display:inline-block;margin-left:4px;padding:0 7px;border-radius:999px;background:var(--skt-fundo);border:1px solid var(--skt-linha);font-size:11px;font-weight:600;line-height:17px;vertical-align:1px;font-variant-numeric:tabular-nums}
 .skt-cont-vazio{font-weight:400;opacity:.8}
 .skt-sec-vazia>summary{opacity:.55}
-tr.skt-nao-iniciada>td{opacity:.55}
-tr.skt-nao-iniciada:hover>td{opacity:1}
-#task-view .sidebar-content details.accordion-section{scroll-margin-top:56px}
+/* esmaece o conteúdo (texto pela cor, elementos pela opacidade), nunca a célula: o fundo fica uniforme */
+tr.skt-nao-iniciada>td{color:color-mix(in srgb,currentColor 55%,transparent)}
+tr.skt-nao-iniciada>td>:not(.subtask-table-td),tr.skt-nao-iniciada .subtask-table-td>*{opacity:.55}
+tr.skt-nao-iniciada:hover>td{color:inherit}
+tr.skt-nao-iniciada:hover>td>:not(.subtask-table-td),tr.skt-nao-iniciada:hover .subtask-table-td>*{opacity:1}
+#task-view .sidebar-content details.accordion-section{scroll-margin-top:200px}
 #task-view .subtasks-table article>strong[style*="16pt"]{display:block;margin-bottom:6px;font-size:13px!important;color:inherit!important;opacity:.75}
 .skt-titulo-card{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
 .skt-num-card{flex-shrink:0;font-variant-numeric:tabular-nums;opacity:.6;font-weight:600}
@@ -52,20 +94,44 @@ tr.skt-nao-iniciada:hover>td{opacity:1}
 .skt-resumo>details.accordion-section[open]{padding-bottom:14px}
 .skt-resumo>details.accordion-section>summary{padding:8px 0;font-size:16px!important;font-weight:600;cursor:pointer}
 .skt-resumo>details.accordion-section>summary:hover{opacity:.85}
-.skt-resumo .accordion-buttons,.skt-resumo .accordion-buttons-special{display:inline-block;padding:3px 10px;border:1px solid var(--skt-linha);border-radius:6px;font-size:12px!important;font-weight:600;cursor:pointer;opacity:.75}
+/* "Expandir/Fechar todos": o Kanboard prende no canto do conteúdo da seção, colado na tabela.
+   Vira uma linha própria, alinhada à direita, com respiro antes da tabela. */
+.skt-resumo details.accordion-section>:is(.accordion-buttons,.accordion-buttons-special){position:static!important;inset:auto!important;display:table!important;margin:2px 0 10px auto!important;padding:5px 12px!important;border:1px solid var(--skt-linha);border-radius:7px;font-size:12px!important;font-weight:600;line-height:1.3;cursor:pointer;opacity:.75}
 .skt-resumo .accordion-buttons:hover,.skt-resumo .accordion-buttons-special:hover{opacity:1;background:var(--skt-fundo)}
-.skt-resumo .subtasks-table [class^="subtask-status-"]{display:inline-block;padding:1px 9px;border-radius:999px;background:color-mix(in srgb,currentColor 14%,transparent);font-size:.9em;line-height:1.6}
+.skt-resumo .subtasks-table [class^="subtask-status-"]{display:inline-block;padding:1px 9px;border-radius:999px;background:color-mix(in srgb,currentColor 14%,transparent);font-size:.9em;line-height:1.6;white-space:nowrap}
+/* ── Sem quebras feias: o status nunca parte ao meio ── */
+.skt-resumo .subtask-table-td{flex-wrap:wrap;align-items:center;gap:6px 8px}
+.skt-resumo .subtask-table-td>strong{white-space:nowrap}
+.skt-resumo .subtasks-table td{vertical-align:middle}
+/* colunas do resumo: em tela estreita viram linhas, em vez de espremer rótulo e valor */
+.skt-resumo .task-summary-columns{flex-wrap:wrap;row-gap:4px;column-gap:24px}
+.skt-resumo .task-summary-column{min-width:200px}
+.skt-resumo .task-summary-column li{overflow-wrap:anywhere}
+@media (max-width:900px){
+  /* tabelas largas rolam de lado dentro da seção, sem empurrar a página */
+  .skt-resumo details.accordion-section .subtasks-table,.skt-resumo details.accordion-section .task-links-table,.skt-resumo details.accordion-section .table-list{display:block;max-width:100%;overflow-x:auto}
+}
 .skt-resumo .subtasks-table>tbody>tr[data-subtask-id]:hover>td{background:var(--skt-fundo)}
 .skt-resumo #comments .comment{margin:10px 0;padding:10px 12px;border:1px solid var(--skt-linha);border-radius:10px}
 .skt-resumo #comments .comment-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .skt-resumo #comments .comment-date{opacity:.6}
 .skt-gh{display:inline-flex;align-items:center;gap:6px}
 .skt-pr{padding:0 7px;border-radius:999px;background:var(--skt-fundo);border:1px solid var(--skt-linha);font-size:11px;font-weight:600;color:inherit;opacity:.85}
-.skt-resumo .task-links-table .skt-pilula{margin-left:6px;font-size:11px}
+/* vínculos: engrenagem · título (até 2 linhas) · status à direita, nunca colados nem quebrados */
+#task-view .task-links-table .skt-vinc{display:flex;align-items:center;gap:10px;min-width:0}
+#task-view .task-links-table .skt-vinc>.dropdown{flex-shrink:0}
+#task-view .task-links-table .skt-vinc-tit{flex:1 1 auto;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.4}
+#task-view .task-links-table .skt-vinc-num{opacity:.6;font-variant-numeric:tabular-nums}
+#task-view .task-links-table .skt-vinc-st{flex-shrink:0;margin:0 0 0 auto;padding:2px 9px;font-size:10.5px;letter-spacing:.03em;line-height:1.5;white-space:nowrap}
+#task-view .task-links-table .skt-vinc-st[data-tom=ok]{color:#3fb950;border-color:color-mix(in srgb,#3fb950 45%,transparent);background:color-mix(in srgb,#3fb950 12%,transparent)}
+#task-view .task-links-table .skt-vinc-st[data-tom=teste]{color:#d29922;border-color:color-mix(in srgb,#d29922 45%,transparent);background:color-mix(in srgb,#d29922 12%,transparent)}
+#task-view .task-links-table .skt-vinc-st[data-tom=dev]{color:#58a6ff;border-color:color-mix(in srgb,#58a6ff 45%,transparent);background:color-mix(in srgb,#58a6ff 12%,transparent)}
+#task-view .task-links-table .skt-vinc-st[data-tom=perigo]{color:#f85149;border-color:color-mix(in srgb,#f85149 45%,transparent);background:color-mix(in srgb,#f85149 12%,transparent)}
+#task-view .task-links-table td:first-child{min-width:280px}
+#task-view .task-links-table :is(th,td):not(:first-child){width:1%!important;white-space:nowrap;padding-left:16px}
 .comment.skt-com-pausa{display:none}
 .skt-com-tudo .comment.skt-com-pausa{display:block;opacity:.6}
 .skt-com-btn{display:block;margin:8px 0;padding:4px 10px;border:1px dashed var(--skt-linha);border-radius:6px;background:none;color:inherit;font:inherit;font-size:12px;cursor:pointer;opacity:.75}
 .skt-com-btn:hover{opacity:1;background:var(--skt-fundo)}
 .comment.skt-piscar{animation:skt-piscar 1.6s ease}
 @keyframes skt-piscar{0%,60%{background:color-mix(in srgb,var(--skt-acc) 22%,transparent)}100%{background:transparent}}
-@media (max-width:900px){.skt-indice{flex-wrap:wrap}}

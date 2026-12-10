@@ -23,6 +23,21 @@
 
   <div class="layout">
     <nav class="nav" aria-label="Seções">
+      <div class="nav-secao" role="group" aria-labelledby="ng-recursos">
+        <p class="nav-grupo" id="ng-recursos">Recursos</p>
+        <ul>
+          <li><a href="#modelos"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg><span class="nav-texto">Modelos de texto</span></a></li>
+          <li><a href="#cronometro"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4"/></svg><span class="nav-texto">Controle de horas</span></a></li>
+          <li><a href="#solicitacao"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span class="nav-texto">Nova solicitação</span></a></li>
+          <li><a href="#visual"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 9v11"/></svg><span class="nav-texto">Visual do Kanboard</span></a></li>
+        </ul>
+      </div>
+      <div class="nav-secao" role="group" aria-labelledby="ng-voce">
+        <p class="nav-grupo" id="ng-voce">Você</p>
+        <ul>
+          <li><a href="#perfil"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="nav-texto">Perfil e assinatura</span></a></li>
+        </ul>
+      </div>
       <div class="nav-secao" role="group" aria-labelledby="ng-contas">
         <p class="nav-grupo" id="ng-contas">Contas</p>
         <ul>
@@ -31,27 +46,13 @@
           <li><a href="#painel"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span class="nav-texto">Painel de erros SQL</span></a></li>
         </ul>
       </div>
-      <div class="nav-secao" role="group" aria-labelledby="ng-voce">
-        <p class="nav-grupo" id="ng-voce">Você</p>
-        <ul>
-          <li><a href="#perfil"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="nav-texto">Perfil e assinatura</span></a></li>
-          <li><a href="#solicitacao"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span class="nav-texto">Dados da solicitação</span></a></li>
-        </ul>
-      </div>
-      <div class="nav-secao" role="group" aria-labelledby="ng-recursos">
-        <p class="nav-grupo" id="ng-recursos">Recursos</p>
-        <ul>
-          <li><a href="#cronometro"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4"/></svg><span class="nav-texto">Controle de horas</span></a></li>
-          <li><a href="#modelos"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg><span class="nav-texto">Modelos de texto</span></a></li>
-        </ul>
-      </div>
       <div class="nav-rodape">
         <ul class="nav-legenda" aria-label="Legenda">
           <li><span class="dot dot-ok"></span>Pronto</li>
           <li><span class="dot dot-falta"></span>Falta para funcionar</li>
           <li><span class="dot dot-opcional"></span>Opcional</li>
         </ul>
-        <p class="nav-hint">As alterações são salvas sozinhas.</p>
+        <p class="nav-hint">Tudo é salvo automaticamente.</p>
       </div>
     </nav>
 
@@ -61,7 +62,7 @@
         <div class="card-head with-switch">
           <div>
             <h2>Acesso aos sites desativado</h2>
-            <p>Sem ele, a extensão não lê o Kanboard, não registra solicitações e os atalhos de modelo param.</p>
+            <p>Sem ele, nada da extensão funciona nos sites.</p>
           </div>
           <button type="button" class="btn btn-primary" id="grantAccess">Permitir acesso</button>
         </div>
@@ -77,286 +78,16 @@
       </section>
 
 
-      <!-- ── Contas ─────────────────────────────────────────────── -->
-      <div class="grupo" id="grupoContas">
-        <p class="grupo-titulo">Contas</p>
-      </div>
-
-      <section class="card conta" id="kanboard">
-        <div class="card-head">
-          <h2>Kanboard</h2>
-          <p id="kbLead">Usada pelo controle de horas e pela Nova solicitação.</p>
-        </div>
-        <div class="grid grid-2">
-          <div class="field">
-            <label for="kbUser">Usuário</label>
-            <input id="kbUser" class="input" type="text" autocomplete="off" placeholder="Usuário de login">
-          </div>
-          <div class="field">
-            <label for="kbToken">Token da API</label>
-            <input id="kbToken" class="input" type="password" autocomplete="off" placeholder="Token">
-          </div>
-        </div>
-        <p class="help">O token fica em <b>Meu perfil › API</b>, no <a href="https://kanboard.sci.com.br" target="_blank" rel="noopener">Kanboard</a>.</p>
-        <div class="row">
-          <button type="button" class="btn btn-secondary" id="testKb">Testar conexão</button>
-          <span class="connection" id="kbStatus"></span>
-        </div>
-        <p class="cloud-status" id="cloudStatus" role="status" aria-live="polite" hidden></p>
-        <details class="advanced" id="kbAvancado" hidden>
-          <summary>Opções avançadas</summary>
-          <div class="avancado-item">
-            <div>
-              <span class="label">Limpar credenciais</span>
-              <p class="help">Usuário e token saem desta extensão e do servidor da equipe, que para de pausar seus cards. Configurações, modelos e votos do backlog continuam na sua conta e voltam ao conectar de novo.</p>
-            </div>
-            <button type="button" class="btn btn-danger btn-sm" data-limpar="kanboard">Limpar credenciais</button>
-          </div>
-        </details>
-      </section>
-
-      <section class="card conta" id="intranet">
-        <div class="card-head">
-          <h2>Intranet</h2>
-          <p>Usada para registrar a Nova solicitação sem abrir a Intranet.</p>
-        </div>
-        <div class="grid grid-2">
-          <div class="field">
-            <label for="intranetUser">Usuário</label>
-            <input id="intranetUser" class="input" type="text" autocomplete="off" placeholder="Usuário de login">
-          </div>
-          <div class="field">
-            <label for="intranetPass">Senha</label>
-            <input id="intranetPass" class="input" type="password" autocomplete="off" placeholder="Senha">
-          </div>
-        </div>
-        <div class="option">
-          <div>
-            <span class="label">Manter a sessão ativa</span>
-            <p class="help">A Nova solicitação é registrada na hora, sem passar pelo login.</p>
-          </div>
-          <label class="switch"><input type="checkbox" id="intranetKeepAlive"><span class="track"></span></label>
-        </div>
-        <div class="row">
-          <button type="button" class="btn btn-secondary" id="testIntranet">Testar sessão</button>
-          <span class="connection" id="intranetStatus"></span>
-        </div>
-        <details class="advanced" id="intranetAvancado" hidden>
-          <summary>Opções avançadas</summary>
-          <div class="avancado-item">
-            <div>
-              <span class="label">Limpar credenciais</span>
-              <p class="help">Usuário e senha saem desta extensão. Quando a sessão da Intranet expirar, a Nova solicitação pede a entrada manual até conectar de novo.</p>
-            </div>
-            <button type="button" class="btn btn-danger btn-sm" data-limpar="intranet">Limpar credenciais</button>
-          </div>
-        </details>
-      </section>
-
-      <section class="card conta" id="painel">
-        <div class="card-head">
-          <h2>Painel de erros SQL</h2>
-          <p>Usada pela aba Erros, pelos avisos de erro que voltou e pela criação de solicitações no painel.</p>
-        </div>
-        <div class="grid grid-2">
-          <div class="field">
-            <label for="painelUser">Usuário</label>
-            <input id="painelUser" class="input" type="text" autocomplete="off" placeholder="Usuário de login">
-          </div>
-          <div class="field">
-            <label for="painelPass">Senha</label>
-            <input id="painelPass" class="input" type="password" autocomplete="off" placeholder="Senha">
-          </div>
-        </div>
-        <div class="option">
-          <div>
-            <span class="label">Entrar automaticamente</span>
-            <p class="help">Quando o painel abre sem sessão ou a sessão vence.</p>
-          </div>
-          <label class="switch"><input type="checkbox" id="painelAuto"><span class="track"></span></label>
-        </div>
-        <div class="option">
-          <div>
-            <span class="label">Avisar quando um erro resolvido voltar</span>
-            <p class="help">Notificação com o card que tinha resolvido o erro.</p>
-          </div>
-          <label class="switch"><input type="checkbox" id="painelAvisos"><span class="track"></span></label>
-        </div>
-        <div class="row">
-          <button type="button" class="btn btn-secondary" id="testPainel">Testar acesso</button>
-          <span class="connection" id="painelStatus"></span>
-          <a class="row-link" href="https://painel-erros-sql.sci.com.br/" target="_blank" rel="noopener">Abrir o painel</a>
-        </div>
-        <details class="advanced" id="painelAvancado" hidden>
-          <summary>Opções avançadas</summary>
-          <div class="avancado-item">
-            <div>
-              <span class="label">Limpar credenciais</span>
-              <p class="help">Usuário e senha saem desta extensão. A aba Erros, os avisos de erro que voltou e a entrada automática no painel ficam indisponíveis até conectar de novo.</p>
-            </div>
-            <button type="button" class="btn btn-danger btn-sm" data-limpar="painel">Limpar credenciais</button>
-          </div>
-        </details>
-      </section>
-
-      <!-- ── Você ───────────────────────────────────────────────── -->
-      <div class="grupo">
-        <p class="grupo-titulo">Você</p>
-      </div>
-
-      <section class="card" id="perfil">
-        <div class="card-head">
-          <h2>Perfil e assinatura <span class="tag">Opcional</span></h2>
-          <p>Formam a assinatura dos modelos e da Nova solicitação.</p>
-        </div>
-        <div class="perfil-layout">
-          <div class="grid">
-            <div class="field">
-              <label for="userName">Nome</label>
-              <input id="userName" class="input" type="text" placeholder="Nome e sobrenome" autocomplete="name">
-            </div>
-            <div class="field">
-              <label for="userRole">Cargo</label>
-              <select id="userRole" class="input">
-                <option value="">Selecione</option>
-                <option value="Desenvolvedor de Software">Desenvolvedor de Software</option>
-                <option value="Analista de Qualidade (QA)">Analista de Qualidade (QA)</option>
-                <option value="Analista de Negócios">Analista de Negócios</option>
-                <option value="Tech Lead">Tech Lead</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="userSector">Setor</label>
-              <select id="userSector" class="input">
-                <option value="">Selecione</option>
-                <option value="RH Net Social">RH Net Social</option>
-                <option value="SCI WEB">SCI WEB</option>
-              </select>
-            </div>
-          </div>
-          <div class="preview">
-            <span class="preview-label">Assinatura</span>
-            <pre id="signaturePreview"></pre>
-          </div>
-        </div>
-      </section>
-
-      <section class="card" id="solicitacao">
-        <div class="card-head">
-          <h2>Dados da solicitação <span class="tag">Opcional</span></h2>
-          <p>Já chegam preenchidos na Nova solicitação, que abre direto no título e na descrição.</p>
-        </div>
-        <div class="grid">
-          <div class="field">
-            <label for="reqCliente">Cliente ID</label>
-            <input id="reqCliente" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="Ex.: 12345">
-          </div>
-          <div class="field">
-            <label for="reqNome">Nome do solicitante</label>
-            <input id="reqNome" class="input" type="text" placeholder="Nome completo">
-          </div>
-          <div class="field">
-            <label for="reqEmail">E-mail para retorno</label>
-            <input id="reqEmail" class="input" type="email" placeholder="nome@empresa.com.br">
-          </div>
-        </div>
-      </section>
-
-      <!-- ── Recursos ───────────────────────────────────────────── -->
       <div class="grupo">
         <p class="grupo-titulo">Recursos</p>
       </div>
-
-
-      <!-- Cronômetro -->
-      <section class="card" id="cronometro">
-        <div class="card-head with-switch">
-          <div>
-            <h2>Controle de horas</h2>
-            <p>Avisa sobre apontamentos parados e pausa os que ficam contando fora do expediente.</p>
-          </div>
-          <label class="switch" title="Ligar ou desligar o controle de horas">
-            <input type="checkbox" id="monitorEnabled"><span class="track"></span>
-          </label>
-        </div>
-
-        <div id="monitorOptions">
-          <ul class="regras">
-            <li><strong>Só desenvolvimento e teste</strong><span>A extensão pausa e retoma requisitos nessas fases. Nos outros status, o card aparece no menu só para consulta.</span></li>
-            <li><strong>Voltou do teste</strong><span>Card seu reprovado ou com desenvolvimento parado fica no menu até ser retomado.</span></li>
-          </ul>
-
-          <h3>Expediente</h3>
-          <div class="schedule">
-            <p class="help">O intervalo e o período depois do fim do dia contam como fora do horário.</p>
-            <div class="schedule-row">
-              <span class="label">Manhã</span>
-              <input id="s1" class="input" type="time"> <span class="help">até</span> <input id="e1" class="input" type="time">
-            </div>
-            <div class="schedule-row">
-              <span class="label">Tarde</span>
-              <input id="s2" class="input" type="time"> <span class="help">até</span> <input id="e2" class="input" type="time">
-            </div>
-            <div class="schedule-row">
-              <span class="label">Dias</span>
-              <div class="days" id="days"></div>
-            </div>
-          </div>
-
-          <h3>Sprints acompanhadas</h3>
-          <div class="field">
-            <span class="help">Só os cards dessas sprints geram avisos e pausas.</span>
-            <div class="sprint-chips" id="sprintChips"></div>
-            <div class="row">
-              <button type="button" class="btn btn-secondary" id="loadSprints">Buscar minhas sprints</button>
-              <span class="help" id="loadSprintsHint" hidden>Disponível com o Kanboard conectado.</span>
-            </div>
-            <div class="sprint-list" id="sprintList" hidden></div>
-            <input type="hidden" id="sprintIds">
-          </div>
-
-          <h3>Avisos e pausa automática</h3>
-          <div class="option">
-            <div>
-              <span class="label">Avisar por notificação</span>
-              <p class="help">Card em andamento sem apontamento, card pausado contando tempo e expediente sem nenhum card contando.</p>
-              <span class="inline-setting" id="renotifyWrap">Repetir o mesmo aviso a cada
-                <select id="renotify" class="input">
-                  <option value="5">5 minutos</option>
-                  <option value="10">10 minutos</option>
-                  <option value="15">15 minutos</option>
-                  <option value="20">20 minutos</option>
-                  <option value="30">30 minutos</option>
-                  <option value="45">45 minutos</option>
-                  <option value="60">1 hora</option>
-                </select>
-              </span>
-            </div>
-            <label class="switch"><input type="checkbox" id="alertsEnabled"><span class="track"></span></label>
-          </div>
-          <div class="option">
-            <div>
-              <span class="label">Pausar automaticamente fora do expediente</span>
-              <p class="help">No intervalo e no fim do dia, 5 minutos depois do horário, com o comentário “pausa”. Antes, a notificação oferece 1 hora extra. Desligado, só avisa.</p>
-            </div>
-            <label class="switch"><input type="checkbox" id="autoPause"><span class="track"></span></label>
-          </div>
-          <div class="option">
-            <div>
-              <span class="label">Card iniciado fora do horário abre o expediente</span>
-              <p class="help">Vale até o próximo período ou o fim do dia e encerra após 5 minutos sem card contando. Apontamento esquecido continua sendo pausado.</p>
-            </div>
-            <label class="switch"><input type="checkbox" id="autoStartOnTimer"><span class="track"></span></label>
-          </div>
-        </div>
-      </section>
 
       <!-- Modelos -->
       <section class="card" id="modelos">
         <div class="card-head library-head">
           <div>
             <h2 id="libraryTitle">Modelos de texto</h2>
-            <p id="libraryLead">Textos que entram no card pelo atalho. Valem só para você e acompanham a sua conta.</p>
+            <p id="libraryLead">Digite o atalho no card e o texto entra. Só seus, salvos na sua conta.</p>
           </div>
           <button type="button" class="btn btn-primary" id="newSnippet">Novo modelo</button>
         </div>
@@ -404,7 +135,7 @@
                     <label class="assinatura-fixa-head">
                       <span>
                         <span class="label">Incluir assinatura</span>
-                        <span class="help" id="snipAssinaturaHelp">Ao final do texto, com os dados de <a href="#perfil">Perfil e assinatura</a>.</span>
+                        <span class="help" id="snipAssinaturaHelp">No fim do texto, com os dados de <a href="#perfil">Perfil e assinatura</a>.</span>
                       </span>
                       <span class="switch"><input type="checkbox" id="snipAssinaturaOn"><span class="track"></span></span>
                     </label>
@@ -424,7 +155,7 @@
                 <details class="advanced">
                   <summary>Como o texto vira formulário</summary>
                   <div class="syntax-help">
-                    <p>O <code>!</code> marca o campo como obrigatório e não aparece no texto final. Cada rótulo em negrito precisa ser único.</p>
+                    <p><code>!</code> torna o campo obrigatório (não aparece no texto final). Cada rótulo em negrito deve ser único.</p>
                     <pre>- **URL!:**
 - **Ambiente:** [ ] Produção | [ ] Homologação
 
@@ -459,6 +190,332 @@
             </div>
           </form>
         </div>
+      </section>
+
+
+      <!-- Cronômetro -->
+      <section class="card" id="cronometro">
+        <div class="card-head with-switch">
+          <div>
+            <h2>Controle de horas</h2>
+            <p>Avisa de card sem apontamento e pausa o que fica contando fora do expediente.</p>
+          </div>
+          <label class="switch" title="Ligar ou desligar o controle de horas">
+            <input type="checkbox" id="monitorEnabled"><span class="track"></span>
+          </label>
+        </div>
+
+        <div id="monitorOptions">
+          <ul class="regras">
+            <li><strong>Só desenvolvimento e teste</strong><span>Pausa e retoma só nessas fases. Nos outros status, o card só aparece no menu.</span></li>
+            <li><strong>Voltou do teste</strong><span>Card seu reprovado ou parado fica no menu até ser retomado.</span></li>
+          </ul>
+
+          <h3>Expediente</h3>
+          <div class="schedule">
+            <p class="help">Intervalo e depois do fim do dia contam como fora do horário.</p>
+            <div class="schedule-row">
+              <span class="label">Manhã</span>
+              <input id="s1" class="input" type="time"> <span class="help">até</span> <input id="e1" class="input" type="time">
+            </div>
+            <div class="schedule-row">
+              <span class="label">Tarde</span>
+              <input id="s2" class="input" type="time"> <span class="help">até</span> <input id="e2" class="input" type="time">
+            </div>
+            <div class="schedule-row">
+              <span class="label">Dias</span>
+              <div class="days" id="days"></div>
+            </div>
+          </div>
+
+          <h3>Sprints acompanhadas</h3>
+          <div class="field">
+            <span class="help">Só os cards dessas sprints geram avisos e pausas.</span>
+            <div class="sprint-chips" id="sprintChips"></div>
+            <div class="row">
+              <button type="button" class="btn btn-secondary" id="loadSprints">Buscar minhas sprints</button>
+              <span class="help" id="loadSprintsHint" hidden>Disponível com o Kanboard conectado.</span>
+            </div>
+            <div class="sprint-list" id="sprintList" hidden></div>
+            <input type="hidden" id="sprintIds">
+          </div>
+
+          <h3>Avisos e pausa automática</h3>
+          <div class="option">
+            <div>
+              <span class="label">Avisar por notificação</span>
+              <p class="help">Card em andamento sem apontamento, card pausado contando ou expediente sem card contando.</p>
+              <span class="inline-setting" id="renotifyWrap">Repetir o mesmo aviso a cada
+                <select id="renotify" class="input">
+                  <option value="5">5 minutos</option>
+                  <option value="10">10 minutos</option>
+                  <option value="15">15 minutos</option>
+                  <option value="20">20 minutos</option>
+                  <option value="30">30 minutos</option>
+                  <option value="45">45 minutos</option>
+                  <option value="60">1 hora</option>
+                </select>
+              </span>
+            </div>
+            <label class="switch"><input type="checkbox" id="alertsEnabled"><span class="track"></span></label>
+          </div>
+          <div class="option">
+            <div>
+              <span class="label">Pausar fora do expediente</span>
+              <p class="help">5 min depois do horário, com o comentário “pausa”. Antes, a notificação oferece 1 hora extra. Desligado, só avisa.</p>
+            </div>
+            <label class="switch"><input type="checkbox" id="autoPause"><span class="track"></span></label>
+          </div>
+          <div class="option">
+            <div>
+              <span class="label">Iniciar card fora do horário abre o expediente</span>
+              <p class="help">Vale até o próximo período e fecha após 5 min sem card contando.</p>
+            </div>
+            <label class="switch"><input type="checkbox" id="autoStartOnTimer"><span class="track"></span></label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="solicitacao">
+        <div class="card-head">
+          <h2>Nova solicitação <span class="tag">Opcional</span></h2>
+          <p>Dados que já vêm preenchidos no formulário.</p>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label for="reqCliente">Cliente ID</label>
+            <input id="reqCliente" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="Ex.: 12345">
+          </div>
+          <div class="field">
+            <label for="reqNome">Nome do solicitante</label>
+            <input id="reqNome" class="input" type="text" placeholder="Nome completo">
+          </div>
+          <div class="field">
+            <label for="reqEmail">E-mail para retorno</label>
+            <input id="reqEmail" class="input" type="email" placeholder="nome@empresa.com.br">
+          </div>
+        </div>
+      </section>
+
+      <!-- Visual do Kanboard: original ou otimizado (shared/visual.js) -->
+      <section class="card" id="visual">
+        <div class="card-head">
+          <h2>Visual do Kanboard</h2>
+          <p>O que a extensão muda nas telas do Kanboard. Modelos, horas e Nova solicitação funcionam nos dois modos.</p>
+        </div>
+
+        <div class="visual-modos" role="radiogroup" aria-label="Visual do Kanboard">
+          <label class="visual-modo">
+            <input type="radio" name="visualModo" value="otimizado">
+            <svg class="visual-prev" viewBox="0 0 120 72" aria-hidden="true">
+              <rect class="vp-fundo" x="0.5" y="0.5" width="119" height="71" rx="6"/>
+              <rect class="vp-ativo" x="7" y="9" width="30" height="8" rx="3"/>
+              <circle class="vp-acc" cx="12" cy="13" r="2"/><rect class="vp-linha" x="17" y="12" width="16" height="2" rx="1"/>
+              <circle class="vp-ico" cx="12" cy="24" r="2"/><rect class="vp-linha" x="17" y="23" width="14" height="2" rx="1"/>
+              <circle class="vp-ico" cx="12" cy="33" r="2"/><rect class="vp-linha" x="17" y="32" width="12" height="2" rx="1"/>
+              <rect class="vp-chip vp-chip-on" x="46" y="9" width="18" height="7" rx="3.5"/><rect class="vp-chip" x="67" y="9" width="16" height="7" rx="3.5"/><rect class="vp-chip" x="86" y="9" width="16" height="7" rx="3.5"/>
+              <rect class="vp-bloco" x="46" y="22" width="66" height="18" rx="4"/><rect class="vp-linha" x="51" y="27" width="40" height="2" rx="1"/><rect class="vp-linha vp-suave" x="51" y="33" width="28" height="2" rx="1"/>
+              <rect class="vp-bloco" x="46" y="45" width="66" height="18" rx="4"/><rect class="vp-linha" x="51" y="50" width="34" height="2" rx="1"/><rect class="vp-linha vp-suave" x="51" y="56" width="44" height="2" rx="1"/>
+            </svg>
+            <span class="visual-modo-txt">
+              <strong>Otimizado <span class="tag info">Recomendado</span></strong>
+              <span>Telas reorganizadas pela extensão. Escolha quais abaixo.</span>
+            </span>
+          </label>
+          <label class="visual-modo">
+            <input type="radio" name="visualModo" value="original">
+            <svg class="visual-prev" viewBox="0 0 120 72" aria-hidden="true">
+              <rect class="vp-fundo" x="0.5" y="0.5" width="119" height="71" rx="6"/>
+              <rect class="vp-linha" x="8" y="12" width="26" height="2" rx="1"/>
+              <rect class="vp-linha" x="8" y="20" width="22" height="2" rx="1"/>
+              <rect class="vp-linha" x="8" y="28" width="28" height="2" rx="1"/>
+              <rect class="vp-linha" x="8" y="36" width="20" height="2" rx="1"/>
+              <rect class="vp-linha" x="8" y="44" width="26" height="2" rx="1"/>
+              <rect class="vp-linha" x="8" y="52" width="24" height="2" rx="1"/>
+              <rect class="vp-linha" x="46" y="12" width="60" height="2" rx="1"/><rect class="vp-linha vp-suave" x="46" y="19" width="52" height="2" rx="1"/>
+              <rect class="vp-linha" x="46" y="28" width="64" height="2" rx="1"/><rect class="vp-linha vp-suave" x="46" y="35" width="48" height="2" rx="1"/>
+              <rect class="vp-linha" x="46" y="44" width="56" height="2" rx="1"/><rect class="vp-linha vp-suave" x="46" y="51" width="60" height="2" rx="1"/>
+              <rect class="vp-linha vp-suave" x="46" y="58" width="40" height="2" rx="1"/>
+            </svg>
+            <span class="visual-modo-txt">
+              <strong>Original</strong>
+              <span>O Kanboard como ele é, sem nenhum ajuste.</span>
+            </span>
+          </label>
+        </div>
+
+        <div class="visual-areas" id="visualAreas">
+          <div id="visualAreasLista"></div>
+          <p class="help visual-vazio" id="visualVazio" hidden>Nenhuma tela ligada: fica igual ao original.</p>
+        </div>
+
+        <div class="visual-aviso" id="visualAviso" role="status" aria-live="polite" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5"/></svg>
+          <span id="visualAvisoTxt"></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="visualRecarregar">Recarregar agora</button>
+        </div>
+      </section>
+
+      <div class="grupo">
+        <p class="grupo-titulo">Você</p>
+      </div>
+
+      <section class="card" id="perfil">
+        <div class="card-head">
+          <h2>Perfil e assinatura <span class="tag">Opcional</span></h2>
+          <p>Formam sua assinatura nos modelos e na Nova solicitação.</p>
+        </div>
+        <div class="perfil-layout">
+          <div class="grid">
+            <div class="field">
+              <label for="userName">Nome</label>
+              <input id="userName" class="input" type="text" placeholder="Nome e sobrenome" autocomplete="name">
+            </div>
+            <div class="field">
+              <label for="userRole">Cargo</label>
+              <select id="userRole" class="input">
+                <option value="">Selecione</option>
+                <option value="Desenvolvedor de Software">Desenvolvedor de Software</option>
+                <option value="Analista de Qualidade (QA)">Analista de Qualidade (QA)</option>
+                <option value="Analista de Negócios">Analista de Negócios</option>
+                <option value="Tech Lead">Tech Lead</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="userSector">Setor</label>
+              <select id="userSector" class="input">
+                <option value="">Selecione</option>
+                <option value="RH Net Social">RH Net Social</option>
+                <option value="SCI WEB">SCI WEB</option>
+              </select>
+            </div>
+          </div>
+          <div class="preview">
+            <span class="preview-label">Assinatura</span>
+            <pre id="signaturePreview"></pre>
+          </div>
+        </div>
+      </section>
+
+      <div class="grupo" id="grupoContas">
+        <p class="grupo-titulo">Contas</p>
+      </div>
+
+      <section class="card conta" id="kanboard">
+        <div class="card-head">
+          <h2>Kanboard</h2>
+          <p id="kbLead">Necessária para o controle de horas e a Nova solicitação.</p>
+        </div>
+        <div class="grid grid-2">
+          <div class="field">
+            <label for="kbUser">Usuário</label>
+            <input id="kbUser" class="input" type="text" autocomplete="off" placeholder="Usuário de login">
+          </div>
+          <div class="field">
+            <label for="kbToken">Token da API</label>
+            <input id="kbToken" class="input" type="password" autocomplete="off" placeholder="Token">
+          </div>
+        </div>
+        <p class="help">Token em <b>Meu perfil › API</b>, no <a href="https://kanboard.sci.com.br" target="_blank" rel="noopener">Kanboard</a>.</p>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="testKb">Testar conexão</button>
+          <span class="connection" id="kbStatus"></span>
+        </div>
+        <p class="cloud-status" id="cloudStatus" role="status" aria-live="polite" hidden></p>
+        <details class="advanced" id="kbAvancado" hidden>
+          <summary>Opções avançadas</summary>
+          <div class="avancado-item">
+            <div>
+              <span class="label">Limpar credenciais</span>
+              <p class="help">Apaga usuário e token daqui e do servidor da equipe; as pausas automáticas param. Modelos e configurações continuam na sua conta.</p>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" data-limpar="kanboard">Limpar credenciais</button>
+          </div>
+        </details>
+      </section>
+
+      <section class="card conta" id="intranet">
+        <div class="card-head">
+          <h2>Intranet</h2>
+          <p>Necessária para registrar a Nova solicitação sem abrir a Intranet.</p>
+        </div>
+        <div class="grid grid-2">
+          <div class="field">
+            <label for="intranetUser">Usuário</label>
+            <input id="intranetUser" class="input" type="text" autocomplete="off" placeholder="Usuário de login">
+          </div>
+          <div class="field">
+            <label for="intranetPass">Senha</label>
+            <input id="intranetPass" class="input" type="password" autocomplete="off" placeholder="Senha">
+          </div>
+        </div>
+        <div class="option">
+          <div>
+            <span class="label">Manter a sessão ativa</span>
+            <p class="help">Registra a solicitação na hora, sem pedir login.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="intranetKeepAlive"><span class="track"></span></label>
+        </div>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="testIntranet">Testar sessão</button>
+          <span class="connection" id="intranetStatus"></span>
+        </div>
+        <details class="advanced" id="intranetAvancado" hidden>
+          <summary>Opções avançadas</summary>
+          <div class="avancado-item">
+            <div>
+              <span class="label">Limpar credenciais</span>
+              <p class="help">Apaga usuário e senha daqui. Quando a sessão expirar, a Nova solicitação pede login.</p>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" data-limpar="intranet">Limpar credenciais</button>
+          </div>
+        </details>
+      </section>
+
+      <section class="card conta" id="painel">
+        <div class="card-head">
+          <h2>Painel de erros SQL</h2>
+          <p>Necessária para a aba Erros do popup e os avisos de erro que voltou.</p>
+        </div>
+        <div class="grid grid-2">
+          <div class="field">
+            <label for="painelUser">Usuário</label>
+            <input id="painelUser" class="input" type="text" autocomplete="off" placeholder="Usuário de login">
+          </div>
+          <div class="field">
+            <label for="painelPass">Senha</label>
+            <input id="painelPass" class="input" type="password" autocomplete="off" placeholder="Senha">
+          </div>
+        </div>
+        <div class="option">
+          <div>
+            <span class="label">Entrar automaticamente</span>
+            <p class="help">Faz login sozinho quando a sessão do painel vence.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="painelAuto"><span class="track"></span></label>
+        </div>
+        <div class="option">
+          <div>
+            <span class="label">Avisar quando um erro resolvido voltar</span>
+            <p class="help">Notifica com o card que tinha resolvido o erro.</p>
+          </div>
+          <label class="switch"><input type="checkbox" id="painelAvisos"><span class="track"></span></label>
+        </div>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="testPainel">Testar acesso</button>
+          <span class="connection" id="painelStatus"></span>
+          <a class="row-link" href="https://painel-erros-sql.sci.com.br/" target="_blank" rel="noopener">Abrir o painel</a>
+        </div>
+        <details class="advanced" id="painelAvancado" hidden>
+          <summary>Opções avançadas</summary>
+          <div class="avancado-item">
+            <div>
+              <span class="label">Limpar credenciais</span>
+              <p class="help">Apaga usuário e senha daqui. A aba Erros e os avisos param até conectar de novo.</p>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" data-limpar="painel">Limpar credenciais</button>
+          </div>
+        </details>
       </section>
 
     </main>

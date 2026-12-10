@@ -330,6 +330,8 @@
     const chosen = BACKLOGS.some(b => b.id === forcedId) ? forcedId : '';
     host = document.createElement('div');
     host.id = HOST_ID;
+    // visual otimizado do Kanboard ligado (cabeçalho escuro): o modal acompanha o tema
+    if (document.querySelector('header.skt-cab')) host.dataset.tema = 'escuro';
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `<style>${STYLES}</style>${MARKUP}`;
     document.body.appendChild(host);
@@ -1073,6 +1075,48 @@
     .detalhes .hint-line { margin: 0; }
     .pill { padding: 6px 12px; }
     @media (max-width: 620px) { .grid, .detalhes .grid { grid-template-columns: 1fr; } }
+
+    /* Tema escuro: com o visual otimizado do Kanboard ligado (cabeçalho escuro na página), o modal usa
+       as mesmas cores das barras e do quadro: fundo #161b22, campos #0d1117, bordas #30363d, item
+       escolhido #1b2433 e botão principal igual ao "Nova solicitação". */
+    :host([data-tema="escuro"]) * { font-family: "Exo 2", 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; }
+    :host([data-tema="escuro"]) ::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, .14); }
+    :host([data-tema="escuro"]) ::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, .28); }
+    :host([data-tema="escuro"]) .overlay { background: rgba(1, 4, 9, .72); }
+    :host([data-tema="escuro"]) .modal { background: #161b22; color: #e6edf3; border: 1px solid #30363d; border-radius: 12px; box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
+    :host([data-tema="escuro"]) .header { border-bottom-color: #21262d; }
+    :host([data-tema="escuro"]) .header h2 { color: #e6edf3; }
+    :host([data-tema="escuro"]) .header p, :host([data-tema="escuro"]) .hint-line, :host([data-tema="escuro"]) .count { color: #8b949e; }
+    :host([data-tema="escuro"]) .origin { background: #1b2433; color: #cfe3ff; }
+    :host([data-tema="escuro"]) .icon-btn { color: #8b949e; }
+    :host([data-tema="escuro"]) .icon-btn:hover { background: #21262d; color: #e6edf3; }
+    :host([data-tema="escuro"]) .section-title { color: #8b949e; }
+    :host([data-tema="escuro"]) label { color: #c9d1d9; }
+    :host([data-tema="escuro"]) .req, :host([data-tema="escuro"]) .error { color: #f85149; }
+    :host([data-tema="escuro"]) .count.near { color: #d29922; }
+    :host([data-tema="escuro"]) input, :host([data-tema="escuro"]) textarea { background: #0d1117; border-color: #30363d; color: #e6edf3; }
+    :host([data-tema="escuro"]) input::placeholder, :host([data-tema="escuro"]) textarea::placeholder { color: #6e7681; }
+    :host([data-tema="escuro"]) input:focus, :host([data-tema="escuro"]) textarea:focus { border-color: #58a6ff; box-shadow: 0 0 0 3px rgba(88, 166, 255, .18); }
+    :host([data-tema="escuro"]) .field.invalid input, :host([data-tema="escuro"]) .field.invalid textarea { border-color: #f85149; box-shadow: 0 0 0 3px rgba(248, 81, 73, .15); }
+    :host([data-tema="escuro"]) .pill { background: #0d1117; border-color: #30363d; color: #c9d1d9; }
+    :host([data-tema="escuro"]) .pill:hover { border-color: #484f58; color: #fff; }
+    :host([data-tema="escuro"]) .pill.selected { background: #1b2433; border-color: rgba(88, 166, 255, .55); color: #cfe3ff; }
+    :host([data-tema="escuro"]) .pill:focus-visible { outline-color: #58a6ff; }
+    :host([data-tema="escuro"]) .field.invalid .pill { border-color: rgba(248, 81, 73, .6); }
+    :host([data-tema="escuro"]) .chip { background: #0d1117; border-color: #30363d; }
+    :host([data-tema="escuro"]) .chip-text { color: #e6edf3; }
+    :host([data-tema="escuro"]) .chip-remove, :host([data-tema="escuro"]) .link-btn { color: #58a6ff; }
+    :host([data-tema="escuro"]) .chip-remove:hover, :host([data-tema="escuro"]) .link-btn:hover { background: #21262d; }
+    :host([data-tema="escuro"]) [data-tip]:hover::after, :host([data-tema="escuro"]) [data-tip]:focus-visible::after { background: #0d1117; border: 1px solid #30363d; color: #e6edf3; }
+    :host([data-tema="escuro"]) .resumo, :host([data-tema="escuro"]) .detalhes { background: #0d1117; border-color: #21262d; }
+    :host([data-tema="escuro"]) .resumo-itens { color: #8b949e; }
+    :host([data-tema="escuro"]) .resumo-falta { background: rgba(248, 81, 73, .15); color: #ff7b72; }
+    :host([data-tema="escuro"]) .footer { background: #0d1117; border-top-color: #21262d; }
+    :host([data-tema="escuro"]) .btn { border-radius: 8px; }
+    :host([data-tema="escuro"]) .btn-secondary { background: transparent; border-color: #30363d; color: #c9d1d9; }
+    :host([data-tema="escuro"]) .btn-secondary:hover { background: #21262d; color: #fff; }
+    :host([data-tema="escuro"]) .btn-primary { background: #2f3d5c; border-color: #3a4b70; color: #fff; }
+    :host([data-tema="escuro"]) .btn-primary:hover { background: #3a4b70; }
   `;
 
   // ── Inicialização ───────────────────────────────────────────────────────

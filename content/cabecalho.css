@@ -1,0 +1,465 @@
+/* Cabeçalho do Kanboard e seletor de sprint (content/cabecalho.js). */
+
+/* ---------- antes do script: sem piscar o componente antigo (volta sozinho se o script falhar) ---------- */
+@keyframes skt-cab-volta { to { visibility: visible } }
+header:not(.skt-cab) .board-selector-container > [data-params*="boardId"] { visibility: hidden; animation: skt-cab-volta 0s 2.5s forwards }
+header.skt-cab .board-selector-container > [data-params*="boardId"] { display: none !important }
+/* o título cru ("★ RH NET SOCIAL - INOVAÇÃO") espera o seletor (mesma folga de 2,5 s) */
+body > header:not(.skt-cab) .title-container .title { visibility: hidden; animation: skt-cab-volta 0s 2.5s forwards }
+
+/* ---------- barra escura, na mesma linguagem do quadro ----------
+   Mesmo fundo (#0b0f14) e borda (#21262d) das barras do quadro; os controles viram grupos escuros de
+   36px com cantos de 8px. O logo ganha a versão para fundo escuro (texto claro, ver cabecalho.js). */
+body > header {
+  background: #0b0f14 !important; border-bottom: 1px solid #21262d !important; color: #e6edf3 !important;
+}
+/* marca + seletor + líder numa linha só, com o mesmo espaçamento; sem o traço separador */
+body > header .title-container h1 { gap: 14px }
+body > header .logo { display: inline-flex; align-items: center; margin: 0 !important; padding: 0 !important; border: 0 !important }
+/* a marca SCI recortada só com CSS (a bola amarela: 136 × 83 de 300 × 85 px no logo), sem esperar a imagem */
+body > header .logo a { display: block; width: 48px; height: 30px; overflow: hidden }
+body > header .logo img { display: block; width: auto !important; height: 30.7px !important; max-width: none !important; margin: 0 !important }
+/* o ⓘ do Kanboard só tem o líder: some desde o início (o script põe a etiqueta; se a dica tiver
+   outra coisa, ele devolve o ⓘ com .skt-mostrar) */
+body > header .title-container .tooltip:not(.skt-mostrar) { display: none !important }
+.skt-cab-lider {
+  display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; height: 36px; padding: 0 12px 0 6px;
+  border-radius: 8px; color: #c9d1d9; font-size: 13px; line-height: 1; white-space: nowrap; cursor: default;
+}
+.skt-cab-lider:hover { background: #161b22 }
+.skt-cab-lider-ini {
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: #1b2433; color: #cfe3ff; font-size: 10.5px; font-weight: 700; letter-spacing: .02em;
+}
+.skt-cab-lider-txt { display: inline-flex; align-items: baseline; gap: 6px }
+.skt-cab-lider-txt small { color: #6e7681; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase }
+@media (max-width: 1100px) { .skt-cab-lider-txt small { display: none } }
+@media (max-width: 900px) { .skt-cab-lider-txt { display: none } .skt-cab-lider { padding: 0 6px } }
+body > header .title-container .title, body > header .title-container h1 { color: #e6edf3 !important }
+body > header .menus-container .notification a, body > header .menus-container .notification i,
+body > header .menus-container .dropdown-menu > .fa-caret-down { color: #8b949e !important }
+body > header .menus-container .notification a:hover, body > header .menus-container .dropdown a:hover,
+body > header .menus-container .dropdown-menu:hover > .fa-caret-down { background: transparent !important; color: #e6edf3 !important }
+body > header .menus-container .notification a:hover i { color: #e6edf3 !important }
+/* clique no sino ou no avatar: sem o fundo azul do tema (vinha do :focus/:active); teclado ganha um anel
+   discreto, e o avatar com o menu aberto fica só com a seta clara */
+body > header .menus-container .notification a:is(:focus, :active),
+body > header .menus-container .dropdown > a:is(:focus, :active) { background: transparent !important; outline: 0 !important; box-shadow: none !important }
+body > header .menus-container .notification a:focus-visible,
+body > header .menus-container .dropdown > a:focus-visible { box-shadow: inset 0 0 0 2px #58a6ff !important; border-radius: 8px }
+body > header .menus-container .dropdown > a:is(:focus, :active) > .fa-caret-down { color: #e6edf3 !important }
+
+/* ---------- barra de cima das telas da sprint (⚙, visões, filtro): a linguagem do quadro ----------
+   Seletores só de estrutura (sem classe posta por script): valem desde a 1ª pintura, sem pulo.
+   Grupos escuros de 36px com cantos de 8px e item ativo #1b2433. À direita, o botão Nova solicitação
+   (content/request.css) passa a morar nesta barra. */
+.page .project-header {
+  --skt-fab-w: 166px; /* largura fixa do botão Nova solicitação: a reserva nunca muda, o filtro nunca pula */
+  /* altura fixa (60 do topo + 67 = termina em 127px): o quadro começa sempre no mesmo ponto, sem medir */
+  box-sizing: border-box; height: 67px !important; min-height: 67px;
+  gap: 10px; padding-right: calc(var(--skt-fab-w) + 24px) !important;
+  border-bottom: 1px solid #21262d !important; background: #0b0f14 !important;
+}
+.project-header .dropdown-component { margin: 0 !important }
+.project-header .views-switcher-component ul.views {
+  gap: 2px; height: 36px; margin: 0; padding: 0 3px; border-radius: 8px; background: #000;
+}
+.project-header .views-switcher-component ul.views li { margin: 0 !important; border: 0 !important; background: transparent !important }
+.project-header .views-switcher-component ul.views li a {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px !important; border-radius: 6px;
+  color: #8b949e !important; font-size: 13px; text-decoration: none !important; background: transparent;
+}
+.project-header .views-switcher-component ul.views li a:hover { background: #161b22; color: #fff !important }
+.project-header .views-switcher-component ul.views li.active a { background: #1b2433 !important; color: #e6edf3 !important; font-weight: 600 }
+.project-header .filter-box-component { margin-left: auto !important }
+.project-header .filter-box-component .input-addon { height: 36px; border-radius: 8px; overflow: hidden; background: #000; border: 0 !important }
+.project-header .filter-box-component .input-addon-field { height: 36px !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important }
+.project-header .filter-box-component .input-addon-item { height: 36px; border: 0 !important; background: transparent !important }
+.project-header .filter-box-component .input-addon-item > .dropdown > a,
+.project-header .filter-box-component .input-addon-item > .btn { height: 36px; border: 0 !important; background: transparent !important; color: #8b949e !important }
+.project-header .filter-box-component .input-addon-item:hover > .dropdown > a,
+.project-header .filter-box-component .input-addon-item > .btn:hover { background: #161b22 !important; color: #fff !important }
+
+/* "Nova solicitação" na barra de cima, à direita, alinhado aos grupos (a barra fica entre 60 e 129px) */
+/* dentro da barra (cabecalho.js o põe lá): mesma posição do botão desenhado abaixo, sem conta nenhuma */
+.page .project-header > #skt-request-fab { position: absolute !important }
+html:has(.page .project-header) #skt-request-fab {
+  z-index: 11 !important; /* acima da barra (10), abaixo de qualquer menu aberto */
+  top: calc(50% - 18px) !important; bottom: auto !important; right: 15px !important;
+  width: 166px !important; height: 36px !important; padding: 0 0 0 22px !important; justify-content: flex-start;
+  border-radius: 8px !important; box-shadow: none !important; transform: none !important;
+  background: #2f3d5c !important;
+  /* fonte do sistema, a mesma do botão desenhado no carregamento. A Exo 2 do Kanboard é baixada
+     depois que a página aparece: o botão desenhado saía na fonte reserva e o de verdade já na Exo 2
+     (o "ç" trocava de desenho). Com a fonte do sistema não há troca nenhuma. */
+  font: 600 13px/20px 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif !important; letter-spacing: 0 !important;
+}
+html:has(.page .project-header) #skt-request-fab:hover { background: #3a4b70 !important }
+/* o texto do botão fica numa caixa com overflow escondido (para a animação de recolher, request.css):
+   com entrelinha 1 o til do "ã" passava do topo da caixa e era cortado. 20px de entrelinha cabem o acento. */
+html:has(.page .project-header) #skt-request-fab span { line-height: 20px !important; padding: 1px 0 !important }
+html:has(.page .project-header) #skt-request-fab.compact { padding: 0 0 0 22px !important }
+html:has(.page .project-header) #skt-request-fab.compact span { max-width: 160px !important; margin-left: 8px !important; opacity: 1 !important }
+/* enquanto o botão de verdade não chega (request.js entra por último), o mesmo botão desenhado no
+   lugar dele: nada some, nada empurra o filtro */
+html:not(:has(#skt-request-fab)) .page .project-header::after {
+  content: 'Nova solicitação'; position: absolute; top: calc(50% - 18px); right: 15px;
+  display: flex; align-items: center; justify-content: flex-start; box-sizing: border-box;
+  width: 166px; height: 36px; padding: 0 0 0 46px; /* 22 + ícone 16 + 8: igual ao botão de verdade */
+  border: 1px solid #3a4b70; border-radius: 8px; color: #fff; white-space: nowrap;
+  font: 600 13px/20px 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif; letter-spacing: 0;
+  background: #2f3d5c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") no-repeat 22px center;
+  pointer-events: none;
+}
+html:has(.page .project-header) #skt-request-menu { top: 136px !important; bottom: auto !important; right: 15px !important }
+
+/* ---------- visões (Visão global / Quadro / Lista), em todas as páginas ----------
+   Quadro é a visão de quase todo mundo: vem primeiro, com nome; Lista e Visão global ficam depois,
+   só com o ícone (o nome na dica, ver cabecalho.js), separadas por um traço fino. */
+.project-header .views-switcher-component ul.views { display: flex; align-items: center }
+.project-header .views-switcher-component ul.views > li:has(> a.view-board) { order: -1 }
+.project-header .views-switcher-component ul.views > li:has(> a.view-listing) { order: 1; margin-left: 7px !important; position: relative }
+.project-header .views-switcher-component ul.views > li:has(> a.view-listing)::before {
+  content: ''; position: absolute; left: -5px; top: 50%; width: 1px; height: 16px; margin-top: -8px; background: #30363d;
+}
+.project-header .views-switcher-component ul.views > li:has(> a.view-overview) { order: 2 }
+.project-header .views-switcher-component ul.views > li:not(.active) > a:is(.view-listing, .view-overview) > span { display: none }
+.project-header .views-switcher-component ul.views > li:not(.active) > a:is(.view-listing, .view-overview) { padding: 0 9px !important; color: #6e7681 !important }
+.project-header .views-switcher-component ul.views > li:not(.active) > a:is(.view-listing, .view-overview):hover { color: #e6edf3 !important }
+.project-header .views-switcher-component ul.views > li > a.view-board > span { font-weight: 600 }
+
+/* ---------- título = sprint atual ---------- */
+body > header .title-container { min-width: 0; flex: 1 1 auto }
+body > header .title-container h1 { display: flex; align-items: center; min-width: 0; margin: 0 }
+body > header .title-container .title { min-width: 0; display: flex }
+.skt-cab-sprint {
+  display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%;
+  height: 36px; padding: 0 6px 0 10px; margin: 0;
+  border: 0; border-radius: 8px; background: transparent; color: #e6edf3;
+  font: inherit; font-size: 16px; line-height: 1; cursor: pointer;
+  transition: background-color .15s ease;
+}
+.skt-cab-sprint:hover, .skt-cab-sprint[aria-expanded="true"] { background: #161b22 !important }
+/* foco (inclusive ao fechar com Esc): o mesmo realce do hover, sem contorno — o tema do Kanboard
+   desenhava bordas/contorno próprios em botão focado */
+.skt-cab-sprint:focus, .skt-cab-sprint:focus-visible { outline: 0 !important; border: 0 !important; box-shadow: none !important }
+.skt-cab-sprint:focus-visible { background: #161b22 }
+.skt-cab-time { font-weight: 700; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0 }
+.skt-cab-tipo {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  height: 24px; padding: 0 10px; border-radius: 999px;
+  background: #1b2433; color: #cfe3ff;
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.skt-cab-tipo .fa { font-size: 12px; opacity: .75 }
+/* parece controle mesmo parado: fundo leve e a seta num botãozinho; no hover a seta ganha o texto "Trocar" */
+.skt-cab-sprint { background: #000; box-shadow: none }
+.skt-cab-troca {
+  /* parada: círculo de 24px só com a seta; com o texto vira pílula */
+  display: inline-flex; align-items: center; justify-content: center; gap: 0; flex-shrink: 0;
+  min-width: 24px; height: 24px; padding: 0; border-radius: 999px;
+  background: #21262d; color: #8b949e;
+  font-size: 12px; font-weight: 600;
+  transition: background-color .15s ease, padding .2s ease, gap .2s ease;
+}
+.skt-cab-sprint:hover .skt-cab-troca, .skt-cab-sprint:focus-visible .skt-cab-troca, .skt-cab-sprint.skt-cab-novo .skt-cab-troca { gap: 5px; padding: 0 8px 0 10px }
+.skt-cab-troca-txt { max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; transition: max-width .2s ease, opacity .15s ease }
+.skt-cab-sprint:hover .skt-cab-troca, .skt-cab-sprint:focus-visible .skt-cab-troca, .skt-cab-sprint[aria-expanded="true"] .skt-cab-troca { background: #30363d; color: #e6edf3 }
+.skt-cab-sprint:hover .skt-cab-troca-txt, .skt-cab-sprint:focus-visible .skt-cab-troca-txt { max-width: 60px; opacity: 1 }
+.skt-cab-seta { flex-shrink: 0; width: 10px; margin: 0 !important; text-align: center; font-size: 10px !important; line-height: 1; opacity: .7; transition: transform .15s ease }
+.skt-cab-sprint[aria-expanded="true"] .skt-cab-seta { transform: rotate(180deg) }
+
+/* primeiras visitas: pulso suave no título + balão explicando */
+@keyframes skt-cab-pulso { 0% { box-shadow: 0 0 0 0 rgba(88, 166, 255, .45) } 70%, 100% { box-shadow: 0 0 0 10px rgba(88, 166, 255, 0) } }
+.skt-cab-sprint.skt-cab-novo { animation: skt-cab-pulso 1.6s ease-out 3 }
+.skt-cab-sprint.skt-cab-novo .skt-cab-troca-txt { max-width: 60px; opacity: 1 }
+.skt-cab-balao {
+  position: fixed; z-index: 10001; display: flex; align-items: center; gap: 10px;
+  padding: 8px 8px 8px 14px; border-radius: 10px; background: #161b22; color: #e6edf3;
+  border: 1px solid #30363d; box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  font-size: 13px; line-height: 1.3;
+  opacity: 0; transform: translateY(-4px); transition: opacity .18s ease, transform .18s ease;
+}
+.skt-cab-balao::before {
+  content: ''; position: absolute; top: -6px; left: var(--skt-seta-x, 28px);
+  width: 10px; height: 10px; background: #161b22; border-left: 1px solid #30363d; border-top: 1px solid #30363d; transform: rotate(45deg);
+}
+.skt-cab-balao.skt-cab-balao-on { opacity: 1; transform: none }
+.skt-cab-balao strong { color: #58a6ff }
+.skt-cab-balao kbd {
+  display: inline-block; min-width: 18px; padding: 2px 5px; border: 1px solid #30363d; border-bottom-width: 2px; border-radius: 5px;
+  background: #0d1117; color: #8b949e; font: 600 10.5px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; text-align: center;
+}
+.skt-cab-balao-x { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #8b949e; cursor: pointer }
+.skt-cab-balao-x:hover { background: #21262d; color: #e6edf3 }
+
+/* ---------- busca ---------- */
+header.skt-cab .board-selector-container { flex: 0 0 auto; display: flex; align-items: center; margin-left: 16px }
+header.skt-cab .board-selector-container.skt-cab-sem-busca { display: none }
+.skt-cab-busca {
+  display: inline-flex; align-items: center; gap: 9px;
+  width: 260px; height: 36px; padding: 0 8px 0 12px;
+  border: 1px solid #21262d; border-radius: 8px;
+  background: #000; color: #8b949e;
+  font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.skt-cab-busca span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.skt-cab-busca:hover, .skt-cab-busca[aria-expanded="true"] { border-color: #30363d; background: #161b22; color: #c9d1d9 }
+.skt-cab-busca:focus, .skt-cab-busca:focus-visible { outline: 0 !important; box-shadow: none !important }
+.skt-cab-busca:focus-visible { border-color: #58a6ff; background: #161b22; color: #c9d1d9 }
+
+/* ---------- indicador ---------- */
+header .menus-container { display: flex; align-items: center }
+.skt-cab-ind {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  height: 28px; padding: 0 10px; margin-right: 12px;
+  border: 1px solid #21262d; border-radius: 999px; background: #000; color: #c9d1d9;
+  font: inherit; font-size: 11px; line-height: 1; cursor: pointer;
+  transition: background-color .15s ease;
+}
+.skt-cab-ind:hover { background: #161b22; border-color: #30363d; color: #e6edf3 }
+.skt-cab-ind:focus, .skt-cab-ind:focus-visible { outline: 0 !important; box-shadow: none !important }
+.skt-cab-ind:focus-visible { border-color: #58a6ff }
+.skt-cab-ind strong { font-weight: 700; letter-spacing: .06em }
+.skt-cab-ind-txt { opacity: .7 }
+.skt-cab-ponto { width: 7px; height: 7px; border-radius: 50%; background: #3fb950; box-shadow: 0 0 0 3px rgba(63, 185, 80, .25) }
+
+/* ---------- kbd (cabeçalho e painel) ---------- */
+.skt-cab-busca kbd, .skt-sp kbd {
+  display: inline-block; min-width: 18px; padding: 2px 5px;
+  border: 1px solid #30363d; border-bottom-width: 2px; border-radius: 5px;
+  background: #0d1117; color: #8b949e;
+  font: 600 10.5px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; text-align: center;
+}
+
+/* ---------- painel ---------- */
+.skt-sp {
+  position: fixed; z-index: 10000; display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid #30363d; border-radius: 14px; background: #161b22; color: #e6edf3;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .3);
+  font-family: inherit; font-size: 14px;
+  opacity: 0; transform: translateY(-4px); transition: opacity .12s ease, transform .12s ease;
+}
+.skt-sp[hidden] { display: none }
+.skt-sp.skt-sp-aberto { opacity: 1; transform: none }
+
+.skt-sp-busca { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid #21262d; color: #8b949e }
+.skt-sp-busca input {
+  /* o Kanboard dá altura, padding e margem a todo input de texto: aqui o campo é só o texto */
+  flex: 1; min-width: 0; width: auto !important; height: 50px !important; padding: 0 !important; margin: 0 !important;
+  border: 0 !important; outline: 0 !important; box-shadow: none !important; background: transparent !important;
+  color: #e6edf3 !important; font: inherit; font-size: 15px !important; line-height: 50px !important;
+}
+.skt-sp-busca input::placeholder { color: #6e7681 }
+
+.skt-sp-corpo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 14px }
+.skt-sp-sec {
+  display: flex; align-items: center; gap: 8px; margin: 14px 4px 8px;
+  color: #8b949e; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
+}
+.skt-sp-sec span { padding: 1px 7px; border-radius: 999px; background: #21262d; font-size: 10.5px; letter-spacing: 0 }
+
+/* times */
+.skt-sp-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px }
+.skt-sp-time { padding: 6px; border: 1px solid #21262d; border-radius: 11px; background: #0d1117 }
+.skt-sp-time.skt-sp-fixado { border-color: rgba(210, 153, 34, .45) }
+.skt-sp-time-cab { display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 2px 4px 4px 8px }
+.skt-sp-time-nome { flex: 1; min-width: 0; color: #c9d1d9; font-size: 12px; font-weight: 700; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.skt-sp-pino {
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 6px; background: transparent; color: #6e7681; cursor: pointer;
+  opacity: 0; transition: opacity .12s ease, background-color .12s ease, color .12s ease;
+}
+.skt-sp-time:hover .skt-sp-pino, .skt-sp-pino:focus-visible, .skt-sp-pino[aria-pressed="true"] { opacity: 1 }
+.skt-sp-pino:hover { background: #21262d; color: #e6edf3 }
+.skt-sp-pino[aria-pressed="true"] { color: #d29922 }
+
+/* itens */
+.skt-sp-item {
+  display: flex; align-items: center; gap: 9px; min-width: 0;
+  padding: 7px 9px; border-radius: 8px;
+  color: #c9d1d9 !important; text-decoration: none !important; font-size: 13.5px; line-height: 1.3;
+}
+.skt-sp-item .fa { flex-shrink: 0; width: 16px; color: #6e7681; font-size: 13px; text-align: center }
+.skt-sp-rot { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.skt-sp-rot-time { color: #8b949e; font-size: 11.5px; font-weight: 700; letter-spacing: .03em }
+.skt-sp-item.skt-sp-foco { background: rgba(88, 166, 255, .14); color: #fff !important }
+.skt-sp-item.skt-sp-foco .fa { color: #58a6ff }
+.skt-sp-atual { color: #58a6ff !important; font-weight: 600 }
+.skt-sp-atual .fa { color: #58a6ff }
+.skt-sp-tag { flex-shrink: 0; padding: 1px 7px; border-radius: 999px; background: rgba(88, 166, 255, .16); color: #58a6ff; font-size: 10.5px; font-weight: 600 }
+.skt-sp-item mark { padding: 0; border-radius: 2px; background: rgba(210, 153, 34, .35); color: inherit }
+
+/* recentes: atalhos em linha */
+.skt-sp-recentes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 6px }
+.skt-sp-recentes .skt-sp-item { border: 1px solid #21262d; background: #0d1117 }
+.skt-sp-recentes .skt-sp-item.skt-sp-foco { border-color: rgba(88, 166, 255, .45) }
+
+/* só backlog: lista compacta em colunas */
+.skt-sp-mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 2px 8px }
+.skt-sp-item-mini { padding: 6px 9px; font-size: 12.5px; color: #8b949e !important }
+.skt-sp-item-mini.skt-sp-foco { color: #fff !important }
+
+.skt-sp-vazio { padding: 34px 12px; color: #8b949e; text-align: center }
+
+.skt-sp-rodape {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 9px 14px;
+  border-top: 1px solid #21262d; background: #0d1117; color: #6e7681; font-size: 11.5px;
+}
+.skt-sp-rodape kbd { margin-right: 2px }
+.skt-sp-dica { margin-left: auto }
+
+/* ---------- telas menores ---------- */
+@media (max-width: 1180px) {
+  .skt-cab-busca { width: auto }
+  .skt-cab-busca span { display: none }
+  .skt-cab-ind-txt { display: none }
+}
+@media (max-width: 860px) {
+  .skt-cab-sprint { font-size: 16px; gap: 7px }
+  .skt-cab-busca kbd, .skt-sp-rodape span:not(.skt-sp-dica) { display: none }
+  .skt-sp-dica { margin-left: 0 }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skt-sp, .skt-cab-seta, .skt-cab-troca-txt, .skt-cab-balao { transition: none }
+  .skt-cab-sprint.skt-cab-novo { animation: none }
+}
+
+/* ---------- Nova solicitação (content/request.css) no tema escuro ----------
+   Com o visual otimizado: o botão flutuante, o menu de escolha do backlog, o aviso de criada e os
+   diálogos (SweetAlert) nas mesmas cores das barras. O modal tem tema próprio (request.js, data-tema). */
+html:has(header.skt-cab) #skt-request-fab {
+  z-index: 900; /* flutuando: abaixo dos menus do Kanboard (1000), nunca por cima de um menu aberto */
+  border: 1px solid #3a4b70 !important; background: #2f3d5c !important; box-shadow: 0 8px 24px rgba(0, 0, 0, .45) !important;
+  font-family: inherit !important;
+}
+html:has(header.skt-cab) #skt-request-fab:hover, html:has(header.skt-cab) #skt-request-fab.open { background: #3a4b70 !important }
+html:has(header.skt-cab) #skt-request-fab:focus-visible { outline: 2px solid #58a6ff !important; outline-offset: 2px }
+html:has(header.skt-cab) #skt-request-menu {
+  z-index: 901 !important; min-width: 240px; padding: 6px; border-color: #30363d; border-radius: 12px; background: #161b22; color: #e6edf3;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .5); font-family: inherit;
+}
+html:has(header.skt-cab) #skt-request-menu .skt-menu-title { margin: 6px 10px 6px; color: #8b949e }
+html:has(header.skt-cab) #skt-request-menu button {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; color: #c9d1d9; font-weight: 500;
+}
+html:has(header.skt-cab) #skt-request-menu button[data-backlog]::before {
+  content: '\f01c'; font-family: FontAwesome; font-weight: normal; width: 16px; color: #6e7681; text-align: center;
+}
+html:has(header.skt-cab) #skt-request-menu button:hover, html:has(header.skt-cab) #skt-request-menu button:focus-visible { background: #21262d; color: #fff }
+html:has(header.skt-cab) #skt-request-menu button:hover::before { color: #58a6ff }
+html:has(header.skt-cab) #skt-request-menu .skt-vazio-titulo, html:has(header.skt-cab) #skt-request-menu .skt-vazio-contas li { color: #e6edf3 }
+html:has(header.skt-cab) #skt-request-menu .skt-vazio-texto, html:has(header.skt-cab) #skt-request-menu .skt-vazio-contas em { color: #8b949e }
+html:has(header.skt-cab) #skt-request-menu .skt-vazio-contas li > span { border-color: #484f58 }
+html:has(header.skt-cab) #skt-request-menu .skt-vazio-contas li.ok > span { background: #238636 }
+html:has(header.skt-cab) #skt-request-menu .skt-vazio-contas li.ok em { color: #3fb950 }
+html:has(header.skt-cab) #skt-request-menu button.skt-vazio-botao { justify-content: center; background: #2f3d5c; color: #fff; border: 1px solid #3a4b70 }
+html:has(header.skt-cab) #skt-request-menu button.skt-vazio-botao:hover { background: #3a4b70 }
+html:has(header.skt-cab) #skt-notice { background: #161b22; border-color: rgba(63, 185, 80, .45); color: #e6edf3; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); font-family: inherit }
+html:has(header.skt-cab) #skt-notice .skt-notice-ico { background: rgba(63, 185, 80, .15); color: #3fb950 }
+html:has(header.skt-cab) #skt-notice .skt-notice-text span { color: #8b949e }
+html:has(header.skt-cab) #skt-notice .skt-notice-close { color: #8b949e }
+html:has(header.skt-cab) #skt-notice .skt-notice-close:hover { background: #21262d; color: #e6edf3 }
+html:has(header.skt-cab) .skt-swal .swal2-popup.skt-swal-popup { background: #161b22; color: #e6edf3; border: 1px solid #30363d; border-radius: 12px; font-family: "Exo 2", 'Segoe UI', sans-serif !important }
+html:has(header.skt-cab) .skt-swal .swal2-title { color: #e6edf3 }
+html:has(header.skt-cab) .skt-swal .swal2-html-container { color: #8b949e }
+html:has(header.skt-cab) .skt-swal .swal2-styled.swal2-confirm { background: #2f3d5c !important; border: 1px solid #3a4b70 !important }
+html:has(header.skt-cab) .skt-swal .swal2-styled.swal2-deny, html:has(header.skt-cab) .skt-swal .swal2-styled.swal2-cancel { background: transparent !important; border: 1px solid #30363d !important; color: #c9d1d9 !important }
+html:has(header.skt-cab) .skt-summary { background: #0d1117; border-color: #21262d }
+html:has(header.skt-cab) .skt-summary span, html:has(header.skt-cab) .skt-note { color: #8b949e }
+html:has(header.skt-cab) .skt-summary strong { color: #e6edf3 }
+
+/* ---------- menus do Kanboard (avatar, engrenagem, ⋮ das colunas, filtros…) no mesmo painel escuro ---------- */
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open {
+  min-width: 200px; padding: 6px !important; border: 1px solid #30363d !important; border-radius: 10px !important;
+  background: #161b22 !important; box-shadow: 0 16px 40px rgba(0, 0, 0, .5) !important; overflow: hidden;
+}
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li {
+  padding: 0 !important; margin: 0 !important; border: 0 !important; border-radius: 6px; background: transparent !important; color: #c9d1d9;
+}
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li > a,
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li > span:not(.dropdown) {
+  display: flex !important; align-items: center; gap: 8px; padding: 8px 10px !important; border-radius: 6px;
+  color: #c9d1d9 !important; font-size: 13.5px; text-decoration: none !important;
+}
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li > a .fa,
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li > .fa { color: #6e7681 !important }
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li:not(.no-hover):hover { background: #21262d !important }
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li:not(.no-hover):hover > a { color: #fff !important }
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li:not(.no-hover):hover .fa { color: #58a6ff !important }
+/* item sem link (título do menu, ex.: o nome no menu do avatar) */
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li.no-hover {
+  padding: 8px 10px 10px !important; margin-bottom: 4px !important; border-bottom: 1px solid #21262d !important; border-radius: 0;
+  color: #8b949e !important; font-size: 12px;
+}
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li.no-hover strong { color: #e6edf3; font-size: 13.5px }
+
+/* ---------- painel do selo SKT (mesma linguagem do seletor de sprint) ---------- */
+.skt-cab-ind[aria-expanded="true"] { background: #161b22; border-color: #30363d; color: #e6edf3 }
+.skt-selo {
+  position: fixed; z-index: 10000; width: 300px; overflow: hidden;
+  border: 1px solid #30363d; border-radius: 14px; background: #161b22; color: #e6edf3;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .3);
+  font: 13px/1.35 'Segoe UI', system-ui, -apple-system, sans-serif;
+  opacity: 0; transform: translateY(-4px); transition: opacity .12s ease, transform .12s ease;
+}
+.skt-selo[hidden] { display: none }
+.skt-selo.skt-selo-aberto { opacity: 1; transform: none }
+.skt-selo-topo { display: flex; align-items: center; gap: 11px; padding: 13px 14px; border-bottom: 1px solid #21262d }
+.skt-selo-topo .skt-cab-ponto { flex-shrink: 0; margin-left: 2px }
+.skt-selo-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.skt-selo-txt strong { font-size: 13px; font-weight: 600; color: #e6edf3 }
+.skt-selo-txt span { font-size: 12px; color: #8b949e; font-variant-numeric: tabular-nums }
+.skt-selo-itens { display: flex; flex-direction: column; padding: 6px }
+.skt-selo-item {
+  display: flex; align-items: flex-start; gap: 11px; width: 100%; padding: 9px 10px; margin: 0;
+  border: 0; border-radius: 9px; background: none; color: #c9d1d9; font: inherit; text-align: left; cursor: pointer;
+}
+.skt-selo-item i { width: 16px; margin-top: 2px; color: #8b949e; font-size: 14px; text-align: center }
+.skt-selo-item > span { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.skt-selo-item strong { font-size: 13px; font-weight: 600; color: #e6edf3 }
+.skt-selo-item strong + span { font-size: 12px; color: #8b949e }
+.skt-selo-item:hover, .skt-selo-item:focus-visible { background: #21262d; outline: 0 }
+.skt-selo-item:hover i, .skt-selo-item:focus-visible i { color: #c9d1d9 }
+.skt-selo-item:focus { outline: 0 !important; box-shadow: none !important }
+.skt-selo-item:disabled { cursor: progress; opacity: .6 }
+.skt-selo-rodape {
+  display: flex; align-items: center; gap: 7px; margin: 0; padding: 9px 14px;
+  border-top: 1px solid #21262d; background: #0d1117; color: #6e7681; font-size: 11.5px;
+}
+@media (prefers-reduced-motion: reduce) { .skt-selo { transition: none } }
+
+/* ---------- Filtros padrão › Idade do card: cada faixa com a sua cor ----------
+   bolinha no lugar do relógio e contador tingido da mesma cor (verde, amarelo, laranja, vermelho);
+   a faixa escolhida fica marcada com um fundo leve da cor */
+html:has(header.skt-cab) #dropdown .card-age-filter-option { --skt-idade: #8b949e; align-items: center !important; border-radius: 8px }
+html:has(header.skt-cab) #dropdown .card-age-filter-option:has(.card-age-color-green) { --skt-idade: #3fb950 }
+html:has(header.skt-cab) #dropdown .card-age-filter-option:has(.card-age-color-yellow) { --skt-idade: #d29922 }
+html:has(header.skt-cab) #dropdown .card-age-filter-option:has(.card-age-color-orange) { --skt-idade: #f0883e }
+html:has(header.skt-cab) #dropdown .card-age-filter-option:has(.card-age-color-red) { --skt-idade: #f85149 }
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li > a.card-age-filter-option > i.fa {
+  display: block !important; flex: none; width: 8px !important; height: 8px; margin: 0 4px 0 2px; padding: 0;
+  border-radius: 50%; background: var(--skt-idade); font-size: 0 !important; color: transparent !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--skt-idade) 22%, transparent);
+}
+html:has(header.skt-cab) #dropdown .card-age-filter-option .card-age-filter-count {
+  display: inline-flex !important; align-items: center; justify-content: center; box-sizing: border-box;
+  min-width: 24px; height: 20px !important; margin-left: auto; padding: 0 7px !important; border-radius: 10px !important;
+  background: color-mix(in srgb, var(--skt-idade) 16%, transparent) !important; color: var(--skt-idade) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--skt-idade) 30%, transparent);
+  font: 700 11.5px/1 'Segoe UI', system-ui, -apple-system, sans-serif !important; font-variant-numeric: tabular-nums;
+}
+html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li:not(.no-hover):hover > a.card-age-filter-option .card-age-filter-count {
+  background: color-mix(in srgb, var(--skt-idade) 26%, transparent) !important;
+}
+html:has(header.skt-cab) #dropdown .card-age-filter-option[aria-checked="true"] {
+  background: color-mix(in srgb, var(--skt-idade) 12%, transparent) !important;
+  box-shadow: inset 3px 0 0 var(--skt-idade);
+}
+html:has(header.skt-cab) #dropdown .card-age-filter-option[aria-checked="true"] .card-age-filter-name { color: #fff !important }
+/* faixa sem nenhum card: contador apagado (marcado pelo script, que lê o número) */
+html:has(header.skt-cab) #dropdown .card-age-filter-option.skt-idade-zero .card-age-filter-count {
+  background: transparent !important; color: #6e7681 !important; box-shadow: inset 0 0 0 1px #30363d;
+}
+html:has(header.skt-cab) #dropdown .card-age-filter-option.skt-idade-zero > i.fa { opacity: .4 }

@@ -1,0 +1,82 @@
+/* Menu lateral do card (content/menu.js). Os nomes, a ordem e os links continuam os do Kanboard:
+   só a apresentação muda. Entra antes do primeiro desenho da página. */
+#task-view .sidebar{--skt-m-linha:color-mix(in srgb,currentColor 12%,transparent);--skt-m-fundo:color-mix(in srgb,currentColor 7%,transparent);--skt-m-perigo:#ff6b6b;--skt-m-acc:#5b8def}
+
+/* coluna: rola sozinha quando o menu não cabe na altura da tela (antes o fim ficava inalcançável) */
+/* align-self: a coluna tem a altura do menu (e não a da página), e a altura máxima deixa folga
+   para o fim da página: assim o "sticky" nunca é empurrado para cima ao rolar até o final */
+#task-view .sidebar{align-self:flex-start;max-height:calc(100vh - var(--skt-menu-topo,145px) - 48px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--skt-m-linha) transparent}
+#task-view .sidebar::-webkit-scrollbar{width:6px}
+#task-view .sidebar::-webkit-scrollbar-thumb{background:var(--skt-m-linha);border-radius:6px}
+
+/* títulos: o do card em destaque; "Gerenciar" como rótulo de grupo */
+#task-view .sidebar .sidebar-title h2{margin:0 0 8px!important;padding:0 10px;font-size:15px!important;font-weight:600!important;line-height:1.3;letter-spacing:0}
+#task-view .sidebar .sidebar-title~.sidebar-title{margin-top:14px;padding-top:12px;border-top:1px solid var(--skt-m-linha)}
+#task-view .sidebar .sidebar-title~.sidebar-title h2{margin-bottom:6px!important;font-size:11px!important;font-weight:700!important;letter-spacing:.07em;text-transform:uppercase;opacity:.55}
+
+/* itens: ícone do próprio Kanboard + texto, com recuo certo quando o nome quebra */
+#task-view .sidebar ul.sidebar-nav-scroll{margin:0!important;padding:0!important;list-style:none}
+#task-view .sidebar ul.sidebar-nav-scroll>li{margin:1px 0!important;padding:0!important;border:0!important;background:none!important}
+#task-view .sidebar ul.sidebar-nav-scroll>li>a{display:grid!important;grid-template-columns:18px minmax(0,1fr);align-items:start;column-gap:10px;padding:7px 10px!important;border-radius:8px;background:none!important;color:inherit!important;font-size:13.5px!important;font-weight:500;line-height:1.35!important;text-decoration:none!important;opacity:.82;transition:background .12s,opacity .12s,box-shadow .12s}
+#task-view .sidebar ul.sidebar-nav-scroll>li>a>i.fa{display:inline-block!important;width:18px;margin:2px 0 0!important;text-align:center;font-size:13px;opacity:.7}
+#task-view .sidebar ul.sidebar-nav-scroll>li>a:hover{opacity:1;background:var(--skt-m-fundo)!important}
+#task-view .sidebar ul.sidebar-nav-scroll>li>a:hover>i.fa{opacity:1}
+#task-view .sidebar ul.sidebar-nav-scroll>li>a:focus-visible{outline:2px solid var(--skt-m-acc);outline-offset:-2px;opacity:1}
+/* página atual: só fundo e peso, sem marca lateral */
+#task-view .sidebar ul.sidebar-nav-scroll>li.active>a{opacity:1;font-weight:600;background:color-mix(in srgb,currentColor 12%,transparent)!important}
+#task-view .sidebar ul.sidebar-nav-scroll>li.active>a>i.fa{opacity:1}
+/* ícones que dizem o que a ação faz (os do Kanboard repetiam "×" e lixeira para ações diferentes) */
+#task-view .sidebar ul.sidebar-nav-scroll>li>a[href*="TaskDuplicationController"][href*="action=move"]>i.fa::before{content:"\f045"}
+#task-view .sidebar ul.sidebar-nav-scroll>li>a[href*="action=showClose"]:not([href*="showCloseSpecial"])>i.fa::before{content:"\f135"}
+#task-view .sidebar ul.sidebar-nav-scroll>li>a[href*="action=showCloseSpecial"]>i.fa::before{content:"\f126"}
+#task-view .sidebar ul.sidebar-nav-scroll>li>a[href*="ToInDevelopment"]>i.fa::before{content:"\f121"}
+#task-view .sidebar ul.sidebar-nav-scroll>li>a[href*="action=showCancel"]>i.fa::before{content:"\f05e"}
+/* cancelar: separado e em vermelho, para não ser clicado por engano. Pelo link (showCancel) já
+   no CSS, antes do script, para não aparecer branco e depois ficar vermelho; a classe do script
+   cobre o caso de o Kanboard mudar o link. */
+#task-view .sidebar ul.sidebar-nav-scroll>li:has(>a[href*="showCancel"]){margin-top:8px!important;padding-top:8px!important;border-top:1px solid var(--skt-m-linha)!important}
+#task-view .sidebar ul.sidebar-nav-scroll>li:has(>a[href*="showCancel"])>a{color:var(--skt-m-perigo)!important;opacity:.9}
+#task-view .sidebar ul.sidebar-nav-scroll>li.skt-perigo{margin-top:8px!important;padding-top:8px!important;border-top:1px solid var(--skt-m-linha)!important}
+#task-view .sidebar ul.sidebar-nav-scroll>li.skt-perigo>a{color:var(--skt-m-perigo)!important;opacity:.9}
+#task-view .sidebar ul.sidebar-nav-scroll>li.skt-perigo>a:hover{opacity:1;background:color-mix(in srgb,var(--skt-m-perigo) 12%,transparent)!important}
+
+/* progresso dos requisitos: rótulo de grupo (como "Gerenciar") com a contagem à direita e uma
+   barra fina; verde porque mede aprovação. O texto que o Kanboard põe dentro da barra sai (a
+   contagem já está no título). */
+#task-view .sidebar .sidebar-progress-bars{margin-top:14px;padding:12px 10px 4px;border-top:1px solid var(--skt-m-linha)}
+#task-view .sidebar .test-checklist-progress__title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 8px!important;font-size:11px!important;font-weight:700!important;letter-spacing:.07em;text-transform:uppercase}
+#task-view .sidebar .skt-prog-rot{opacity:.55}
+.skt-prog-cont{flex-shrink:0;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
+#task-view .sidebar .test-checklist-progress_bar-sidebar{position:relative;height:6px!important;min-height:0!important;border-radius:999px!important;background:color-mix(in srgb,currentColor 12%,transparent)!important;overflow:hidden}
+#task-view .sidebar .test-checklist-progress_fill-sidebar{height:100%!important;border-radius:999px!important;background:#3fb950!important;transition:width .3s ease}
+#task-view .sidebar .test-checklist-progress__bar-text{display:none!important}
+#task-view .sidebar .skt-prog-completo .skt-prog-cont{color:#3fb950}
+#task-view .sidebar .skt-prog-completo .skt-prog-cont::before{content:'✓ '}
+@media (prefers-reduced-motion:reduce){#task-view .sidebar .test-checklist-progress_fill-sidebar{transition:none}}
+
+/* telas médias: coluna mais estreita */
+@media (max-width:1280px){
+  #task-view .sidebar{flex:0 0 250px;width:250px;max-width:250px}
+  #task-view .sidebar ul.sidebar-nav-scroll>li>a{font-size:13px!important}
+}
+/* telas estreitas: o menu sobe para cima do conteúdo, em blocos que quebram em linhas */
+@media (max-width:900px){
+  #task-view{flex-direction:column!important}
+  #task-view .sidebar{position:static!important;flex:none;width:auto!important;max-width:none!important;max-height:none;overflow:visible;margin-bottom:12px}
+  #task-view .sidebar .sidebar-nav-container{width:auto!important}
+  #task-view .sidebar ul.sidebar-nav-scroll{display:flex!important;flex-wrap:wrap;gap:4px}
+  #task-view .sidebar ul.sidebar-nav-scroll>li{margin:0!important}
+  #task-view .sidebar ul.sidebar-nav-scroll>li>a{display:inline-grid!important;padding:6px 10px!important;border:1px solid var(--skt-m-linha)}
+  #task-view .sidebar ul.sidebar-nav-scroll>li.skt-perigo,#task-view .sidebar ul.sidebar-nav-scroll>li:has(>a[href*="showCancel"]){margin:0!important;padding:0!important;border:0!important}
+  #task-view .sidebar ul.sidebar-nav-scroll>li.skt-perigo>a,#task-view .sidebar ul.sidebar-nav-scroll>li:has(>a[href*="showCancel"])>a{border-color:color-mix(in srgb,var(--skt-m-perigo) 45%,transparent)}
+  #task-view .sidebar-content{width:auto!important;max-width:none!important}
+}
+@media (prefers-reduced-motion:reduce){#task-view .sidebar ul.sidebar-nav-scroll>li>a{transition:none}}
+
+/* qualquer modal do Kanboard aberto: a página de trás não rola (mesma regra de content/teste.css,
+   para valer também com a tela de teste desligada) */
+html:has(#modal-overlay){overflow:hidden!important;scrollbar-gutter:stable}
+/* no quadro a página já não rola: reservar a faixa da barra só deixava 15px descobertos ao lado do modal */
+html:has(#modal-overlay):has(#board-container #board){scrollbar-gutter:auto}
+/* a camada escura cobre também a faixa reservada (vw inclui a barra) */
+#modal-overlay{overscroll-behavior:contain;width:100vw!important;right:auto!important}

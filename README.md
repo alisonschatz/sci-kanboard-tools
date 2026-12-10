@@ -146,6 +146,19 @@ extensão reorganiza a tela sem trocar os campos do Kanboard:
 - análise de sistema e tempo gasto recolhidos; designação e estimativas numa linha;
 - Salvar fixo no rodapé, rolagem discreta.
 
+## Visual do Kanboard
+
+Em **Configurações › Visual do Kanboard** (ou na aba Atalhos do popup) a pessoa escolhe
+entre o visual **Otimizado** e o **Original** do Kanboard, e pode ligar cada tela à parte
+(Cabeçalho e seletor de sprint, Quadro, Resumo, Atividades, Teste do requisito, Menu lateral e Novo requisito).
+No cabeçalho, o selo **SKT otimizado** mostra que o visual está ligado e abre essas opções;
+o seletor de sprint (título, botão de busca, tecla B ou Ctrl+K) agrupa as sprints por time. As telas ficam em `shared/visual.js`.
+
+Elas não entram pelo `manifest.json`: o `service/visual-kanboard.js` registra os scripts
+e o CSS de cada tela ligada (`chrome.scripting.registerContentScripts`). No modo original
+nada é injetado nelas. Ao trocar, as abas abertas recebem a tela na hora; ao desligar, o
+script para de agir e a aba que já foi ajustada aparece em "Recarregar agora".
+
 ## Pastas
 
 ```text

@@ -1,6 +1,7 @@
 import "../shared/messages.js";
 import { DEFAULTS, SETTINGS_KEY, normalizeSettings } from '../shared/settings.js';
 import { initLibrary } from './library.js';
+import { VISUAL_KEY, VISUAL_AREAS, VISUAL_GRUPOS, normalizarVisual } from '../shared/visual.js';
 
 const Message = globalThis.SKTMessage;
 
@@ -188,6 +189,7 @@ async function init() {
   } catch (e) { /* sem cache: chips mostram só o id até a próxima busca */ }
   libraryApi = await initLibrary({ $, Dialog, Toast, relativeTime: UI.relativeTime, onChange: () => renderChecklist() });
   bindEvents();
+  initVisual();
   setupNav();
   renderPermissions();
   renderCloud();
@@ -213,8 +215,8 @@ async function renderCloud() {
   const s = await send({ action: Message.cloudStatus });
   const available = !!s?.available;
   $('kbLead').textContent = available
-    ? 'Usada pelo controle de horas e pela Nova solicitação. Suas configurações ficam na conta e voltam em qualquer navegador.'
-    : 'Usada pelo controle de horas e pela Nova solicitação.';
+    ? 'Necessária para o controle de horas e a Nova solicitação. Suas configurações ficam na conta, em qualquer navegador.'
+    : 'Necessária para o controle de horas e a Nova solicitação.';
   const el = $('cloudStatus');
   const { kind, text } = available ? cloudText(s) : { kind: '', text: '' };
   el.className = `cloud-status ${kind}`;
@@ -257,16 +259,16 @@ const OPCIONAIS = [
 
 const SETUP_STEPS = [
   { anchor: 'kanboard', title: 'Kanboard',
-    desc: 'Controle de horas e Nova solicitação. Configurações salvas voltam junto.',
+    desc: 'Para o controle de horas e a Nova solicitação.',
     done: () => travada('kanboard') },
   { anchor: 'intranet', title: 'Intranet',
-    desc: 'Registro da Nova solicitação.',
+    desc: 'Para registrar a Nova solicitação.',
     done: () => travada('intranet') },
   { anchor: 'painel', title: 'Painel de erros SQL',
-    desc: 'Aba Erros e avisos de erro que voltou.',
+    desc: 'Para a aba Erros e os avisos de erro que voltou.',
     done: () => travada('painel') },
   { anchor: 'cronometro', title: 'Sprints acompanhadas',
-    desc: 'As sprints dos seus cards, no Controle de horas.',
+    desc: 'Quais sprints o controle de horas acompanha.',
     // só conta com o controle de horas ligado
     done: () => !$('monitorEnabled').checked || sprintIdsList().length > 0 },
 ];
@@ -662,7 +664,7 @@ function bindEvents() {
 }
 
 function onChange(e) {
-  if (e.target.closest?.('#library')) return;
+  if (e.target.closest?.('#library, #visual')) return;
   // Contas: só gravam pelo Conectar, depois da entrada conferida.
   const conta = CAMPOS_CONEXAO[e.target.id];
   if (conta) {
@@ -868,4 +870,134 @@ async function testPainel({ silencioso = false } = {}) {
     setPainelStatus('ok', `Conectado como ${r.usuario}`);
     if (contaSalva.painel && !travada('painel')) marcarValidada('painel', r.usuario);
   } else setPainelStatus('error', r?.erro || 'Sem conexão com o painel de erros SQL.');
+}
+
+// ── Visual do Kanboard ───────────────────────────────────────────────────
+// Escolha discreta: salva na hora (sem a espera do salvamento automático) e o
+// service worker aplica nas abas abertas do Kanboard.
+
+let visual = normalizarVisual();
+let visualOpcoes = {}; // ajustes dentro das telas (chaves próprias no storage.sync)
+const OPCOES = VISUAL_AREAS.flatMap((a) => (a.opcoes || []).map((o) => ({ ...o, area: a.id })));
+
+function plural(n, um, varios) { return `${n} ${n === 1 ? um : varios}`; }
+
+function renderVisual() {
+  document.querySelectorAll('input[name="visualModo"]').forEach((r) => {
+    r.checked = r.value === (visual.otimizado ? 'otimizado' : 'original');
+  });
+  const original = !visual.otimizado;
+  $('visualAreas').classList.toggle('disabled-block', original);
+  $('visualAreas').setAttribute('aria-disabled', String(original));
+  document.querySelectorAll('[data-visual-area]').forEach((cb) => {
+    cb.checked = !!visual.areas[cb.dataset.visualArea];
+    cb.disabled = original;
+  });
+  // ajustes de uma tela só valem com ela ligada
+  document.querySelectorAll('[data-visual-opcao]').forEach((cb) => {
+    const ligada = !original && !!visual.areas[cb.dataset.area];
+    cb.checked = !!visualOpcoes[cb.dataset.visualOpcao];
+    cb.disabled = !ligada;
+    cb.closest('.visual-sub').classList.toggle('desligada', !ligada);
+  });
+  $('visualVazio').hidden = original || VISUAL_AREAS.some((a) => visual.areas[a.id]);
+}
+
+function renderVisualAviso(n) {
+  $('visualAviso').hidden = !n;
+  if (!n) return;
+  $('visualAvisoTxt').textContent = n === 1
+    ? 'Uma aba aberta do Kanboard está com o visual anterior.'
+    : `${plural(n, 'aba aberta', 'abas abertas')} do Kanboard estão com o visual anterior.`;
+}
+
+let visualSalvando = 0;
+let visualEmVoo = 0; // gravações nossas ainda chegando pelo storage.onChanged
+async function salvarVisual() {
+  const pedido = ++visualSalvando;
+  setSaveState('saving', 'Salvando…');
+  visualEmVoo++;
+  let r = await send({ action: Message.visualSalvar, cfg: visual });
+  setTimeout(() => { visualEmVoo--; }, 300);
+  if (!r || r.erro) {
+    // service worker indisponível: grava direto; o registro é refeito quando ele acordar
+    try { await chrome.storage.sync.set({ [VISUAL_KEY]: visual }); r = { recarregar: 0 }; }
+    catch (e) { setSaveState('warn', 'Não foi possível salvar'); return; }
+  }
+  if (pedido !== visualSalvando) return; // chegou outra troca depois desta
+  setSaveState('ok', 'Tudo salvo');
+  renderVisualAviso(r.recarregar || 0);
+}
+
+async function initVisual() {
+  const linha = (a) => `
+    <label class="option visual-area">
+      <span>
+        <span class="label">${escapeHtml(a.titulo)}</span>
+        <span class="help">${escapeHtml(a.descricao)}</span>
+      </span>
+      <span class="switch"><input type="checkbox" data-visual-area="${a.id}" aria-label="${escapeHtml(a.titulo)}"><span class="track"></span></span>
+    </label>${(a.opcoes || []).map((o) => `
+    <label class="option visual-sub">
+      <span>
+        <span class="label">${escapeHtml(o.titulo)}</span>
+        <span class="help">${escapeHtml(o.descricao)}</span>
+      </span>
+      <span class="switch"><input type="checkbox" data-visual-opcao="${o.chave}" data-area="${a.id}" aria-label="${escapeHtml(o.titulo)}"><span class="track"></span></span>
+    </label>`).join('')}`;
+  $('visualAreasLista').innerHTML = VISUAL_GRUPOS.map((g) => `
+    <div class="visual-grupo" role="group" aria-label="${escapeHtml(g)}">
+      <h4 class="visual-grupo-tit">${escapeHtml(g)}</h4>
+      ${VISUAL_AREAS.filter((a) => a.grupo === g).map(linha).join('')}
+    </div>`).join('');
+
+  const salvas = await chrome.storage.sync.get(OPCOES.map((o) => o.chave)).catch(() => ({}));
+  visualOpcoes = Object.fromEntries(OPCOES.map((o) => [o.chave, typeof salvas[o.chave] === 'boolean' ? salvas[o.chave] : o.padrao]));
+
+  const r = await send({ action: Message.visualEstado });
+  if (r?.cfg) visual = normalizarVisual(r.cfg);
+  else visual = normalizarVisual((await chrome.storage.sync.get(VISUAL_KEY))[VISUAL_KEY]);
+  renderVisual();
+  renderVisualAviso(r?.recarregar || 0);
+
+  $('visual').addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.visualOpcao) {
+      // ajuste dentro da tela: grava direto; a aba aberta acompanha sem recarregar
+      visualOpcoes = { ...visualOpcoes, [t.dataset.visualOpcao]: t.checked };
+      chrome.storage.sync.set({ [t.dataset.visualOpcao]: t.checked })
+        .then(() => setSaveState('ok', 'Tudo salvo'), () => setSaveState('warn', 'Não foi possível salvar'));
+      return;
+    }
+    if (t.name === 'visualModo') visual = { ...visual, otimizado: t.value === 'otimizado' };
+    else if (t.dataset.visualArea) visual = { ...visual, areas: { ...visual.areas, [t.dataset.visualArea]: t.checked } };
+    else return;
+    renderVisual();
+    salvarVisual();
+  });
+
+  $('visualRecarregar').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const res = await send({ action: Message.visualRecarregar });
+    btn.disabled = false;
+    renderVisualAviso(0);
+    if (res?.recarregadas) Toast.fire({ icon: 'success', title: res.recarregadas === 1 ? 'Aba do Kanboard recarregada' : `${res.recarregadas} abas do Kanboard recarregadas` });
+  });
+
+  // trocado pelo popup (ou por outro navegador) com esta página aberta
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'sync') return;
+    const mudou = OPCOES.filter((o) => changes[o.chave]);
+    if (mudou.length) {
+      mudou.forEach((o) => { visualOpcoes[o.chave] = typeof changes[o.chave].newValue === 'boolean' ? changes[o.chave].newValue : o.padrao; });
+      renderVisual();
+    }
+    if (!changes[VISUAL_KEY] || visualEmVoo) return;
+    const novo = normalizarVisual(changes[VISUAL_KEY].newValue);
+    if (JSON.stringify(novo) === JSON.stringify(visual)) return;
+    visual = novo;
+    renderVisual();
+    send({ action: Message.visualEstado }).then((x) => renderVisualAviso(x?.recarregar || 0));
+  });
 }

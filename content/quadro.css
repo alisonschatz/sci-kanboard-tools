@@ -1,0 +1,288 @@
+/* Quadro (board) do Kanboard: só o que fica fora dos cards (content/quadro.js).
+ * - O quadro ocupa exatamente a tela: a página não rola; cada coluna rola sozinha até a barra de
+ *   navegação no rodapé (sem colunas acabando no meio do nada).
+ * - Colunas mais largas e com respiro; colunas sem nenhuma solicitação ficam estreitas, com o nome na
+ *   vertical; arrastando um card, elas se destacam como destino.
+ * - Navegação lateral pela barra no rodapé (‹ colunas › e colunas vazias), setas do teclado,
+ *   arrastar o fundo e roda do mouse sobre os títulos. Sem barra de rolagem lateral nativa.
+ * - Barra de rolagem das colunas própria (fina, arredondada, só com o mouse em cima).
+ * O encaixe na tela é só CSS (vale desde a 1ª pintura); o script mede o topo, marca as colunas
+ * vazias, monta a barra e remarca quando o Kanboard redesenha o quadro (mudança de outra pessoa).
+ */
+@media screen {
+
+/* ---------- o quadro cabe na tela ---------- */
+html:has(#board-container #board) { overflow: hidden !important }
+html:has(#board-container #board) { --skt-doca: 48px }
+#board-container:has(#board) {
+  position: fixed !important; top: var(--skt-quadro-topo, 127px); left: 0; right: 0; bottom: var(--skt-doca, 48px);
+  margin: 0 !important; padding: 12px 10px 0 !important;
+  overflow-x: auto !important; overflow-y: hidden !important; overscroll-behavior: contain;
+  scrollbar-width: none; /* a navegação lateral é a barra do rodapé */
+}
+#board-container:has(#board)::-webkit-scrollbar { display: none }
+/* várias raias: o quadro rola na vertical (um scroll só), as colunas crescem com os cards */
+#board-container:has(tr.board-swimlane ~ tr.board-swimlane) { overflow-y: auto !important }
+
+/* faixa que o tema fixava no topo para cobrir o scroll da página: o quadro não rola mais por baixo */
+#board-container table .board-column-header::before { content: none !important }
+#board-container #board th.board-column-header { top: 0 !important }
+
+/* colunas de largura fixa, desde a 1ª pintura: 260px (20 de respiro de cada lado = card de 220, a largura
+   do Kanboard), 12 de espaço entre elas. O Kanboard deixa a tabela com 100% da tela, o que espremeria as
+   colunas: a tabela passa a ter a largura delas e o quadro rola para os lados. */
+#board-container #board { width: max-content !important; min-width: 100%; table-layout: auto !important; border-spacing: 12px 0 !important }
+#board th.board-column-header:not(.board-column-header-collapsed) { box-sizing: border-box; width: 260px !important; min-width: 260px; padding: 10px 20px !important }
+#board tr.board-swimlane > td:not(.board-column-task-collapsed) { box-sizing: border-box; width: 260px; min-width: 260px; padding: 0 14px 0 20px !important }
+/* cabeçalho padronizado: contador sempre do mesmo tamanho (círculo de 20px; pílula só com 2+ dígitos,
+   algarismos tabulares) e o ⋮ fixo em 28px — os mesmos tamanhos que o esqueleto desenha */
+#board th .board-column-expanded .task-count {
+  display: inline-flex !important; align-items: center; justify-content: center; flex: none; box-sizing: border-box;
+  height: 20px; min-width: 20px; margin: 0 8px !important; padding: 0 6px !important; border-radius: 10px !important;
+  font: 600 12px/1 'Segoe UI', system-ui, -apple-system, sans-serif !important; font-variant-numeric: tabular-nums; letter-spacing: 0
+}
+#board th .action-container { flex: none; width: 28px; height: 28px; margin-left: auto }
+#board th .action-container .btn-circle { width: 28px !important; height: 28px !important; margin: 0 !important; border-radius: 50% !important }
+
+/* uma raia: cada coluna rola sozinha e termina encostada no rodapé */
+#board:not(:has(tr.board-swimlane ~ tr.board-swimlane)) .board-task-list.board-column-expanded {
+  min-height: 0 !important; max-height: none !important;
+  height: calc(100vh - var(--skt-quadro-topo, 127px) - var(--skt-doca, 48px) - 12px - var(--skt-col-cab, 54px)) !important;
+  overflow-y: auto !important; overscroll-behavior: contain;
+  /* margens iguais dos dois lados do card (20px até a borda da coluna), tenha a coluna rolagem ou não:
+     à direita, 8px de folga + 6px reservados para a barra (sempre, mesmo sem rolagem) + 6px até a borda.
+     A lista avança 8px sobre o respiro direito da coluna para a barra ficar perto da borda. */
+  box-sizing: border-box !important; margin-right: -8px !important; padding: 2px 8px 18px 0 !important; scrollbar-gutter: stable;
+}
+#board:has(tr.board-swimlane ~ tr.board-swimlane) .board-task-list.board-column-expanded {
+  min-height: 80px !important; max-height: none !important; height: auto !important; overflow: visible !important;
+}
+
+/* fim da coluna: 18px de folga depois do último card (ele nunca encosta no rodapé) e, enquanto houver
+   mais cards abaixo, os últimos 28px esmaecem (fica claro que continua, sem corte seco) */
+#board .board-task-list.board-column-expanded.skt-mais-abaixo {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
+/* "↑ N acima" / "↓ N abaixo": nas pontas da coluna, aparecem sozinhos quando há cards fora da vista;
+   discretos, e mais fortes com o mouse na coluna */
+#board tr.board-swimlane > td { position: relative }
+.skt-col-ir {
+  position: absolute; left: 50%; z-index: 3; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 11px; margin: 0;
+  border: 1px solid #30363d; border-radius: 999px; background: rgba(22, 27, 34, .92); color: #8b949e;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .45); font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums;
+  white-space: nowrap; cursor: pointer;
+}
+.skt-col-ir.topo { top: 6px }
+.skt-col-ir.fim { bottom: 10px }
+.skt-col-ir[hidden] { display: none }
+#board td:hover > .skt-col-ir { color: #e6edf3; border-color: #484f58 }
+.skt-col-ir:hover { background: #21262d !important; color: #fff !important }
+.skt-col-ir:focus { outline: 0 }
+.skt-col-ir:focus-visible { box-shadow: 0 0 0 1px #58a6ff }
+.skt-col-ir .fa { font-size: 10px; opacity: .85 }
+@keyframes skt-col-ir-entra { from { opacity: 0 } }
+html.skt-arrastando .skt-col-ir { display: none }
+/* no alto também esmaece o card que passa por baixo do aviso */
+#board .board-task-list.board-column-expanded.skt-mais-acima {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px);
+  mask-image: linear-gradient(to bottom, transparent, #000 28px);
+}
+#board .board-task-list.board-column-expanded.skt-mais-acima.skt-mais-abaixo {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+
+/* arrastando um card: nada de esmaecido. O Kanboard arrasta o card por dentro da coluna de origem, e a
+   máscara recortaria o card assim que ele saísse dela (o card "preso" na coluna). */
+html.skt-arrastando #board .board-task-list { -webkit-mask-image: none !important; mask-image: none !important }
+
+/* ---------- barra de rolagem das colunas ----------
+   Chrome/Edge desenham a barra padrão se houver scrollbar-color/width em vigor — e o tema do Kanboard
+   define a cor na página toda (a propriedade é herdada). Por isso as listas voltam para "auto" e
+   recebem a barra própria via ::-webkit-scrollbar: 4px de traço arredondado, sem setas, quase
+   invisível parada, mais clara com o mouse na coluna e na própria barra.
+   Firefox (sem ::-webkit-scrollbar): as propriedades padrão, no @supports abaixo. */
+#board .board-task-list.board-column-expanded { scrollbar-width: auto !important; scrollbar-color: auto !important }
+#board .board-task-list::-webkit-scrollbar { width: 6px; height: 6px; background: transparent }
+#board .board-task-list::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important }
+#board .board-task-list::-webkit-scrollbar-track, #board .board-task-list::-webkit-scrollbar-corner { background: transparent; border: 0 }
+/* a barra para antes do fim da coluna (na altura da folga do último card), sem encostar no rodapé */
+#board .board-task-list::-webkit-scrollbar-track { margin-top: 2px; margin-bottom: 18px }
+#board .board-task-list::-webkit-scrollbar-thumb {
+  min-height: 40px; border: 1px solid transparent; border-radius: 999px;
+  background: rgba(255, 255, 255, .07) padding-box;
+}
+#board .board-task-list:hover::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, .2) }
+#board .board-task-list::-webkit-scrollbar-thumb:hover, #board .board-task-list::-webkit-scrollbar-thumb:active { border-width: 0; background-color: rgba(255, 255, 255, .34) }
+@supports (-moz-appearance: none) {
+  #board .board-task-list.board-column-expanded { scrollbar-width: thin !important; scrollbar-color: rgba(255, 255, 255, .1) transparent !important }
+  #board .board-task-list.board-column-expanded:hover { scrollbar-color: rgba(255, 255, 255, .25) transparent !important }
+  #board-container:has(tr.board-swimlane ~ tr.board-swimlane) { scrollbar-width: thin; scrollbar-color: #3d444d transparent }
+}
+
+/* ---------- coluna vazia: aviso no lugar do vazio ---------- */
+#board .board-task-list.board-column-expanded:not(:has(.task-board, .draggable-placeholder))::before {
+  content: 'Nenhuma solicitação'; display: block; margin: 2px 0 0; padding: 14px 8px;
+  border: 1px dashed #30363d; border-radius: 8px; color: #6e7681; font-size: 12px; text-align: center;
+}
+
+/* ---------- carregamento: uma camada de esqueleto por cima do quadro ----------
+   Desde a 1ª pintura (só CSS), uma camada opaca cobre a área do quadro com o desenho dele no lugar exato
+   — colunas de 260px, título, cards com número, etiqueta, título, tags e responsáveis — e um brilho
+   passando. Por baixo, o Kanboard monta o quadro e o script acrescenta o resto (avisos, esmaecidos,
+   rodapé) sem ninguém ver. Pronto, a camada some num fade único (no compositor: não trava nem se a
+   página estiver ocupada) e o quadro aparece inteiro, de uma vez. Ela nunca volta: um redesenho do
+   Kanboard depois já nasce sem a camada. Se o script falhar, ela sai sozinha em 3 s. */
+@keyframes skt-esq-sai { to { opacity: 0; visibility: hidden } }
+#board-container::before,
+#board-container::after {
+  content: ''; position: fixed; z-index: 30; pointer-events: none;
+  top: var(--skt-quadro-topo, 127px); bottom: var(--skt-doca, 48px); left: 0; right: 0;
+  animation: skt-esq-sai .3s ease 3s forwards;
+}
+/* 1ª camada (opaca): fundo da página, painéis das colunas e cabeçalho — título, contador e ⋮ */
+#board-container::before {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='272' height='54'%3E%3Crect x='20' y='21' width='120' height='12' rx='6' fill='%23161b22'/%3E%3Crect x='148' y='17' width='20' height='20' rx='10' fill='%23161b22'/%3E%3Ccircle cx='226' cy='27' r='14' fill='%230f1619'/%3E%3C/svg%3E") 22px 12px / 272px 54px repeat-x,
+    repeating-linear-gradient(to right, #000 0 260px, transparent 260px 272px) 22px 12px / 100% 100% no-repeat,
+    #0d1117;
+}
+/* 2ª: o brilho — uma faixa que atravessa a tela animada só com transform: roda no compositor, lisa mesmo
+   com a página ocupada montando o quadro (antes era background-position, que repintava a tela inteira a
+   cada quadro da animação e engasgava justo no carregamento). Mora no #board porque o #board-container é
+   fixo (um contexto de empilhamento próprio): só assim fica entre a 1ª e a 3ª camadas */
+@keyframes skt-esq-faixa { from { transform: translate3d(-45vw, 0, 0) } to { transform: translate3d(110vw, 0, 0) } }
+html:not(.skt-quadro-ok) #board-container > #board::before {
+  content: ''; position: fixed; z-index: 31; pointer-events: none; will-change: transform;
+  top: calc(var(--skt-quadro-topo, 127px) + 12px + var(--skt-col-cab, 54px) + 2px); bottom: var(--skt-doca, 48px); left: 0; width: 45vw;
+  background: linear-gradient(100deg, transparent 0, rgba(255, 255, 255, .4) 50%, transparent 100%);
+  animation: skt-esq-faixa 1.6s cubic-bezier(.45, 0, .25, 1) infinite, skt-esq-sai .3s ease 3s forwards;
+}
+/* 3ª: painéis e vãos opacos de novo, com os cards recortados e levemente translúcidos (86%) por cima da
+   1ª — a faixa só aparece através dos cards, e nada do quadro de verdade vaza por baixo */
+#board-container::after {
+  z-index: 32; top: calc(var(--skt-quadro-topo, 127px) + 12px + var(--skt-col-cab, 54px) + 2px);
+  background: linear-gradient(#0d1117, #0d1117) 0 0 / 22px 100% no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='272' height='294'%3E%3Cmask id='h'%3E%3Crect width='272' height='294' fill='%23fff'/%3E%3Crect x='20' width='220' height='150' rx='6'/%3E%3Crect x='20' y='162' width='220' height='120' rx='6'/%3E%3C/mask%3E%3Crect width='260' height='294' fill='%23000' mask='url(%23h)'/%3E%3Crect x='260' width='12' height='294' fill='%230d1117'/%3E%3Cg opacity='.86'%3E%3Crect x='20' y='0' width='220' height='150' rx='6' fill='%23161d27'/%3E%3Crect x='20' y='0' width='220' height='4' rx='2' fill='%23263040'/%3E%3Crect x='30' y='15' width='56' height='9' rx='4' fill='%23222b38'/%3E%3Crect x='176' y='14' width='54' height='12' rx='3' fill='%23222b38'/%3E%3Crect x='30' y='36' width='186' height='9' rx='4' fill='%23222b38'/%3E%3Crect x='30' y='52' width='132' height='9' rx='4' fill='%23222b38'/%3E%3Crect x='30' y='72' width='44' height='14' rx='3' fill='%231d2531'/%3E%3Crect x='80' y='72' width='58' height='14' rx='3' fill='%231d2531'/%3E%3Crect x='20' y='100' width='220' height='1' fill='%231f2733'/%3E%3Crect x='30' y='111' width='82' height='8' rx='4' fill='%231d2531'/%3E%3Ccircle cx='39' cy='134' r='8' fill='%231d2531'/%3E%3Ccircle cx='64' cy='134' r='8' fill='%231d2531'/%3E%3Ccircle cx='89' cy='134' r='8' fill='%231d2531'/%3E%3Ccircle cx='114' cy='134' r='8' fill='%231d2531'/%3E%3Cg transform='translate%280 162%29'%3E%3Crect x='20' y='0' width='220' height='120' rx='6' fill='%23161d27'/%3E%3Crect x='20' y='0' width='220' height='4' rx='2' fill='%23263040'/%3E%3Crect x='30' y='15' width='56' height='9' rx='4' fill='%23222b38'/%3E%3Crect x='176' y='14' width='54' height='12' rx='3' fill='%23222b38'/%3E%3Crect x='30' y='36' width='160' height='9' rx='4' fill='%23222b38'/%3E%3Crect x='30' y='56' width='52' height='14' rx='3' fill='%231d2531'/%3E%3Crect x='20' y='82' width='220' height='1' fill='%231f2733'/%3E%3Crect x='30' y='92' width='82' height='8' rx='4' fill='%231d2531'/%3E%3Ccircle cx='39' cy='108' r='0' fill='%231d2531'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") 22px 0 / 272px 294px repeat;
+}
+/* pronto: a faixa sai na hora (através dos cards ela aparece a ~6%: troca invisível) e as camadas se
+   desfazem numa varredura suave da esquerda para a direita — uma borda de 280px que vai do esqueleto
+   para os cards de verdade, coluna após coluna (0,75 s) */
+@property --skt-p { syntax: '<length>'; inherits: false; initial-value: -300px }
+@keyframes skt-esq-varre { from { --skt-p: -300px } to { --skt-p: 110vw } }
+#board-container.skt-quadro-pronto::before {
+  -webkit-mask: linear-gradient(to right, transparent var(--skt-p), #000 calc(var(--skt-p) + 280px));
+  mask: linear-gradient(to right, transparent var(--skt-p), #000 calc(var(--skt-p) + 280px));
+  animation: skt-esq-varre .75s cubic-bezier(.45, 0, .2, 1) forwards;
+}
+#board-container.skt-quadro-pronto::after {
+  -webkit-mask: linear-gradient(to right, transparent var(--skt-p), #000 calc(var(--skt-p) + 280px));
+  mask: linear-gradient(to right, transparent var(--skt-p), #000 calc(var(--skt-p) + 280px));
+  animation: skt-esq-varre .75s cubic-bezier(.45, 0, .2, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not(.skt-quadro-ok) #board-container > #board::before { content: none }
+  #board-container.skt-quadro-pronto::before, #board-container.skt-quadro-pronto::after { animation: none; opacity: 0; transition: opacity .2s ease }
+}
+/* depois do fade (ou num redesenho do Kanboard): sem camada nenhuma */
+#board-container.skt-quadro-limpo::before, #board-container.skt-quadro-limpo::after { content: none }
+/* o rodapé entra junto: as pílulas aparecem quando a camada sai */
+html:not(.skt-quadro-ok) .skt-doca-nav { opacity: 0 }
+.skt-doca-nav { transition: opacity .5s ease .15s }
+
+/* o rodapé de navegação já existe antes do script (a faixa vazia, no lugar certo); as pílulas entram depois */
+html:has(#board-container #board):not(:has(.skt-doca)) body::after {
+  content: ''; position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; height: var(--skt-doca, 48px);
+  border-top: 1px solid #21262d; background: #0b0f14;
+}
+
+/* ---------- arrastar o fundo para os lados ---------- */
+#board-container.skt-quadro-pan { cursor: grabbing !important; user-select: none }
+#board-container.skt-quadro-pan * { cursor: grabbing !important }
+
+/* ---------- sombras nas bordas: tem mais colunas para lá ---------- */
+.skt-quadro-borda {
+  position: fixed; z-index: 9; top: var(--skt-quadro-topo, 127px); bottom: var(--skt-doca, 48px); width: 40px; pointer-events: none;
+  opacity: 0; transition: opacity .2s ease;
+}
+.skt-quadro-borda.esq { left: 0; background: linear-gradient(to right, rgba(13, 17, 23, .95), rgba(13, 17, 23, 0)) }
+.skt-quadro-borda.dir { right: 0; background: linear-gradient(to left, rgba(13, 17, 23, .95), rgba(13, 17, 23, 0)) }
+.skt-quadro-borda.on { opacity: 1 }
+
+/* ---------- rodapé de navegação ----------
+   Faixa fixa, de ponta a ponta, espelhando a barra de cima do quadro (mesmo fundo e borda):
+   as colunas descem até encostar nela. À esquerda as colunas, à direita as ações do quadro. */
+.skt-doca {
+  position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; height: var(--skt-doca, 48px);
+  /* três faixas iguais nas laterais: as colunas ficam no centro da tela */
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  align-items: center; gap: 8px; padding: 0 12px;
+  border-top: 1px solid #21262d; background: #0b0f14; color: #c9d1d9;
+  font-size: 12.5px; box-sizing: border-box;
+}
+.skt-doca[hidden] { display: none }
+.skt-doca button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0;
+  height: 30px; padding: 0 10px; margin: 0; border: 0; border-radius: 6px;
+  background: transparent; color: inherit; font: inherit; line-height: 1; cursor: pointer; white-space: nowrap;
+}
+/* só no hover/foco: acender a coluna da tela é instantâneo (com transição, piscava ao rolar) */
+.skt-doca button:hover { transition: background-color .12s ease, color .12s ease }
+.skt-doca button:hover { background: #161b22; color: #fff }
+.skt-doca button:focus { outline: 0 }
+.skt-doca button:focus-visible { box-shadow: inset 0 0 0 1px #58a6ff }
+.skt-doca button:disabled { opacity: .3; cursor: default; background: transparent }
+/* grupo das colunas: mesmo "trilho" escuro dos botões Visão global / Quadro / Lista lá em cima */
+.skt-doca-nav { grid-column: 2; grid-row: 1; justify-self: center; max-width: 100%; display: flex; align-items: center; gap: 2px; min-width: 0; height: 36px; padding: 0 3px; border-radius: 8px; background: #000 }
+.skt-doca-seta { width: 30px; padding: 0 !important; font-size: 12px; color: #8b949e !important }
+.skt-doca-trilho {
+  display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none;
+  mask-image: linear-gradient(to right, transparent, #000 6px, #000 calc(100% - 6px), transparent);
+}
+.skt-doca-trilho::-webkit-scrollbar { display: none }
+.skt-doca-col { color: #8b949e !important; font-size: 12px !important }
+.skt-doca-col .skt-doca-nome { max-width: 140px; overflow: hidden; text-overflow: ellipsis }
+.skt-doca-col .skt-doca-n {
+  min-width: 18px; padding: 2px 5px; border-radius: 999px; background: #21262d; color: #8b949e;
+  font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center;
+}
+/* coluna na tela: acesa, como a aba ativa lá em cima */
+.skt-doca-col.skt-visivel { background: #1b2433 !important; color: #e6edf3 !important }
+.skt-doca-col.skt-visivel .skt-doca-n { background: rgba(88, 166, 255, .25); color: #cfe3ff }
+/* coluna vazia: só um tracinho (o nome aparece no hover) */
+.skt-doca-col.skt-doca-vazia { width: 12px; padding: 0 !important }
+.skt-doca-col.skt-doca-vazia::before { content: ''; width: 2px; height: 12px; border-radius: 2px; background: #30363d }
+.skt-doca-col.skt-doca-vazia.skt-visivel { background: transparent !important }
+.skt-doca-col.skt-doca-vazia.skt-visivel::before { background: #58a6ff }
+.skt-doca-sep { display: none }
+/* pouco espaço: só a contagem nas colunas */
+.skt-doca.skt-doca-media .skt-doca-nome { max-width: 72px }
+.skt-doca.skt-doca-compacta .skt-doca-nome { display: none }
+
+/* (a barra de cima — visões, filtro, Nova solicitação — está em content/cabecalho.css: vale desde a
+   1ª pintura e em todas as páginas que têm essa barra) */
+
+/* interruptor "Rolar para os lados" (ao lado das visões): o que faz escrito nele, um clique liga/desliga */
+.skt-barra-roda {
+  display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; height: 36px; padding: 0 10px 0 12px; margin: 0;
+  border: 0; border-radius: 8px; background: #000; color: #8b949e; font: inherit; font-size: 13px; cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.skt-barra-roda:hover { background: #161b22; color: #e6edf3 }
+.skt-barra-roda:focus { outline: 0 }
+.skt-barra-roda:focus-visible { box-shadow: inset 0 0 0 1px #58a6ff }
+.skt-barra-roda[aria-checked="true"] { color: #e6edf3 }
+.skt-barra-roda[aria-checked="true"] .fa { color: #58a6ff }
+.skt-barra-roda-chave { position: relative; flex-shrink: 0; width: 26px; height: 15px; border-radius: 999px; background: #30363d; transition: background-color .15s ease }
+.skt-barra-roda-chave::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #8b949e;
+  transition: transform .15s ease, background-color .15s ease;
+}
+.skt-barra-roda[aria-checked="true"] .skt-barra-roda-chave { background: #1f6feb }
+.skt-barra-roda[aria-checked="true"] .skt-barra-roda-chave::after { transform: translateX(11px); background: #fff }
+@media (max-width: 1100px) { .skt-barra-roda-txt { display: none } }
+
+}
+@media (prefers-reduced-motion: reduce) { .skt-doca-nav { animation: none } .skt-col-ir, .skt-quadro-borda, .skt-doca button, .skt-barra-roda-chave, .skt-barra-roda-chave::after { transition: none } }

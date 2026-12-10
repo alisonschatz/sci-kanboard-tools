@@ -15,6 +15,8 @@
 
   const SECOES_KEY = 'resumoSecoes';
   const CAMPOS_KEY = 'resumoTodosCampos';
+  // as preferências são lidas uma vez, já no início: o conteúdo fica pronto (e aparece) mais cedo
+  const prefsP = (async () => { try { return await chrome.storage.local.get([SECOES_KEY, CAMPOS_KEY]); } catch (e) { return {}; } })();
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const limpo = (t) => String(t || '').replace(/\s+/g, ' ').trim();
@@ -67,7 +69,7 @@
     });
     if (!ocultos) return;
     let todos = false;
-    try { todos = !!(await chrome.storage.local.get(CAMPOS_KEY))[CAMPOS_KEY]; } catch (e) { /* padrão */ }
+    todos = !!(await prefsP)[CAMPOS_KEY];
     const btn = el('button', 'skt-campos-btn');
     btn.type = 'button';
     const pintar = () => {
@@ -178,7 +180,7 @@
     const lista = [...document.querySelectorAll('#task-view .sidebar-content > details.accordion-section')];
     if (!lista.length) return;
     let guardado = {};
-    try { guardado = (await chrome.storage.local.get(SECOES_KEY))[SECOES_KEY] || {}; } catch (e) { /* padrão */ }
+    guardado = { ...((await prefsP)[SECOES_KEY] || {}) };
 
     const itens = lista.map((sec, i) => {
       const sum = sec.querySelector(':scope > summary');
@@ -212,10 +214,15 @@
     indice.setAttribute('aria-label', 'Seções do card');
     indice.innerHTML = `<div class="skt-indice-itens">${itens.map((it, i) => `
       <a href="#${esc(it.sec.id)}" data-i="${i}" class="${it.vazia ? 'skt-indice-vazio' : ''}">${esc(curto(it.titulo))}${it.c.texto && !it.vazia ? ` <span class="skt-cont">${esc(it.c.texto)}</span>` : ''}</a>`).join('')}</div>
-      <span class="skt-indice-acoes"><button type="button" data-todas="1">Abrir tudo</button><button type="button" data-todas="0">Recolher tudo</button></span>`;
+      <span class="skt-indice-acoes">
+        <button type="button" data-todas="1" title="Abrir todas as seções">${ICO_ABRIR}<span>Abrir tudo</span></button>
+        <button type="button" data-todas="0" title="Recolher todas as seções">${ICO_RECOLHER}<span>Recolher tudo</span></button>
+      </span>`;
     summary.after(indice);
-    indice.style.background = fundoDe(indice.parentElement);
-    prenderAbaixoDoTopo(indice);
+    indice.style.setProperty('--skt-indice-bg', fundoDe(indice.parentElement));
+    const faixa = indice.querySelector('.skt-indice-itens');
+    const links = [...faixa.querySelectorAll('a[data-i]')];
+
     indice.addEventListener('click', (e) => {
       const a = e.target.closest('a[data-i]');
       if (a) {
@@ -230,8 +237,47 @@
       if (b) itens.forEach((it) => { if (!it.vazia) { it.sec.open = b.dataset.todas === '1'; guardar(it.chave, it.sec.open); } });
     });
     function pintar() {
-      indice.querySelectorAll('a[data-i]').forEach((a) => a.classList.toggle('skt-indice-aberto', itens[a.dataset.i].sec.open));
+      links.forEach((a) => a.classList.toggle('skt-indice-aberto', itens[a.dataset.i].sec.open));
+      quadro();
     }
+
+    // ── preso no topo, seção atual e bordas da lista ──
+    // Tudo num único quadro por rolagem: lê as posições, depois escreve as classes.
+    let topoFixo = alturaTopo();
+    let atual = -1;
+    let pedido = 0;
+    function quadro() {
+      if (pedido) return;
+      pedido = requestAnimationFrame(() => {
+        pedido = 0;
+        const rIndice = indice.getBoundingClientRect();
+        const preso = scrollY > 0 && rIndice.top <= topoFixo + 0.5;
+        // seção atual: a última aberta ou fechada cujo topo já passou da linha do índice
+        const linha = topoFixo + rIndice.height + 24;
+        let novo = -1;
+        itens.forEach((it, i) => { if (it.sec.getBoundingClientRect().top <= linha) novo = i; });
+        if (!preso) novo = -1;
+        const { scrollLeft, scrollWidth, clientWidth } = faixa;
+        indice.classList.toggle('skt-preso', preso);
+        faixa.classList.toggle('skt-fade-ini', scrollLeft > 2);
+        faixa.classList.toggle('skt-fade-fim', scrollLeft + clientWidth < scrollWidth - 2);
+        if (novo !== atual) {
+          atual = novo;
+          links.forEach((a, i) => { if (i === atual) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current'); });
+          const a = links[atual];
+          // a seção atual sempre visível na lista, sem mexer na rolagem da página
+          if (a && (a.offsetLeft < faixa.scrollLeft || a.offsetLeft + a.offsetWidth > faixa.scrollLeft + clientWidth)) {
+            faixa.scrollTo({ left: a.offsetLeft - 24, behavior: 'smooth' });
+          }
+        }
+      });
+    }
+    const ajustarTopo = () => { topoFixo = alturaTopo(); indice.style.top = `${topoFixo}px`; quadro(); };
+    ajustarTopo();
+    setTimeout(ajustarTopo, 800); // o tema termina de montar o cabeçalho depois
+    addEventListener('scroll', quadro, { passive: true });
+    addEventListener('resize', ajustarTopo, { passive: true });
+    faixa.addEventListener('scroll', quadro, { passive: true });
     pintar();
   }
 
@@ -244,13 +290,9 @@
     });
     return Math.round(h);
   }
-  /** Prende o elemento logo abaixo dessas barras, e não por cima delas. */
-  function prenderAbaixoDoTopo(alvo) {
-    const ajustar = () => { alvo.style.top = `${alturaTopo() + 6}px`; };
-    ajustar();
-    addEventListener('resize', ajustar, { passive: true });
-    setTimeout(ajustar, 800); // o tema termina de montar o cabeçalho depois
-  }
+
+  const ICO_ABRIR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg>';
+  const ICO_RECOLHER = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></svg>';
 
   /** Nome curto no índice: "Atividades de ANÁLISE, REVISÃO e DOCUMENTAÇÃO" vira "Atividades". */
   function curto(t) {
@@ -311,16 +353,40 @@
       a.insertAdjacentHTML('beforeend', ` <span class="skt-pr">${esc(g[1])} #${g[2]}</span>`);
     });
 
-    // vínculos: "(EM TESTE)" vira etiqueta
+    // vínculos: "(EM TESTE)" vira etiqueta colorida pelo status, à direita do título, sem quebrar
     document.querySelectorAll('#task-view .task-links-table td').forEach((td) => {
+      if (td.dataset.sktVinc) return;
       [...td.childNodes].forEach((n) => {
         const t = n.nodeType === 3 && /\(([^)]+)\)/.exec(n.textContent);
         if (!t) return;
-        const pil = el('span', 'skt-pilula', esc(t[1]));
+        const pil = el('span', 'skt-pilula skt-vinc-st', esc(t[1]));
+        pil.dataset.tom = tomVinculo(t[1]);
         n.textContent = n.textContent.replace(t[0], '');
         n.after(pil);
       });
+      const pil = td.querySelector(':scope > .skt-vinc-st');
+      const link = [...td.children].find((c) => c.tagName === 'A' && !c.closest('.dropdown'));
+      if (!pil || !link) return;
+      td.dataset.sktVinc = '1';
+      // "#251919 (Projeto) Título": número apagado, título com até 2 linhas e dica com o texto todo
+      const m = /^\s*(#\d+)\s*(.*)$/s.exec(link.textContent);
+      link.title = limpo(link.textContent);
+      if (m) link.innerHTML = `<span class="skt-vinc-num">${esc(m[1])}</span> ${esc(m[2])}`;
+      link.classList.add('skt-vinc-tit');
+      const linha = el('div', 'skt-vinc', '');
+      td.prepend(linha);
+      linha.append(...[...td.childNodes].filter((c) => c !== linha && !(c.nodeType === 3 && !c.textContent.trim())));
     });
+  }
+
+
+  function tomVinculo(t) {
+    const x = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (/cancel/.test(x)) return 'perigo';
+    if (/liberad|producao|conclu|fechad|finaliz/.test(x)) return 'ok';
+    if (/teste|homolog|valida/.test(x)) return 'teste';
+    if (/desenv|andamento|fazendo/.test(x)) return 'dev';
+    return '';
   }
 
 

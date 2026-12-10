@@ -1,0 +1,180 @@
+/* Teste do requisito (content/teste.js): ações na linha, modal ao lado da análise, editor no padrão do Novo requisito. */
+:root{--skt-t-ok:#3fb950;--skt-t-erro:#e5484d;--skt-t-acc:#5b8def}
+
+/* ── Badge de status como gatilho das ações ──
+   A linha mostra só o status. A setinha dentro do badge avisa que ele tem opções; ao passar o
+   mouse, clicar ou apertar Enter, abre o menu de ações logo abaixo. Nada ocupa espaço na linha. */
+.skt-st{position:relative;padding-right:22px!important;cursor:pointer;white-space:nowrap;transition:box-shadow .12s,filter .12s}
+.skt-st::after{content:'';position:absolute;right:9px;top:50%;width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-70%) rotate(45deg);opacity:.55;transition:opacity .12s,transform .12s}
+.skt-st:hover,.skt-st.skt-st-aberto{box-shadow:0 0 0 1px color-mix(in srgb,currentColor 50%,transparent);filter:brightness(1.12)}
+.skt-st:hover::after,.skt-st.skt-st-aberto::after{opacity:1}
+.skt-st.skt-st-aberto::after{transform:translateY(-30%) rotate(-135deg)}
+.skt-st:focus{outline:none}
+.skt-st:focus-visible{box-shadow:0 0 0 2px var(--skt-t-acc)}
+/* a setinha do Kanboard sai: as opções dela estão todas no menu novo */
+.skt-teste-sem-seta .dropdown{display:none!important}
+/* antes do script: o badge já reserva o espaço da setinha e a setinha do Kanboard já não
+   aparece, para nada mudar de lugar quando o script chegar. Se o script falhar, a setinha
+   do Kanboard volta em 2 s (o menu dela nunca fica inacessível). */
+#task-view tr[data-subtask-id]:not([data-skt-teste]) .subtask-table-td>strong>[class*="subtask-status-"]{padding-right:22px!important}
+#task-view tr[data-subtask-id]:not([data-skt-teste]) .subtask-table-td>.dropdown{visibility:hidden;animation:skt-seta-volta 0s linear 2s forwards}
+@keyframes skt-seta-volta{to{visibility:visible}}
+
+/* menu flutuante */
+.skt-st-menu{position:fixed;z-index:2147482000;min-width:220px;max-width:320px;padding:4px;border:1px solid var(--skt-borda2);border-radius:10px;background:var(--skt-campo);color:var(--skt-txt);box-shadow:0 14px 36px rgba(0,0,0,.45);font-size:13px;line-height:1.2;animation:skt-st-entra .12s ease-out;transform-origin:top left}
+.skt-st-menu.skt-st-acima{transform-origin:bottom left}
+@keyframes skt-st-entra{from{opacity:0;transform:translateY(-3px) scale(.98)}}
+.skt-st-item{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;margin:0;padding:7px 12px 7px 10px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;text-align:left;white-space:nowrap;cursor:pointer}
+.skt-st-item:hover,.skt-st-item:focus{background:var(--skt-borda);outline:none}
+.skt-st-item:focus-visible{box-shadow:inset 0 0 0 2px var(--skt-acc)}
+.skt-st-ico{flex-shrink:0;display:grid;place-items:center;width:16px;color:var(--skt-mut)}
+.skt-st-pri{font-weight:600}
+.skt-st-aprovar .skt-st-ico,.skt-st-finalizar .skt-st-ico{color:var(--skt-t-ok)}
+.skt-st-reprovar .skt-st-ico,.skt-st-reprovar{color:var(--skt-t-erro)}
+.skt-st-testar .skt-st-ico,.skt-st-iniciar .skt-st-ico{color:var(--skt-t-acc)}
+@media (prefers-reduced-motion:reduce){.skt-st,.skt-st::after{transition:none}.skt-st-menu{animation:none}}
+
+/* ── Paleta: a mesma do Novo requisito ── */
+.skt-teste-box.skt-dark,.skt-teste-form.skt-dark,.skt-st-menu.skt-dark{--skt-campo:#1b1e24;--skt-card:#262a32;--skt-borda:#3a3f4a;--skt-borda2:#4a505c;--skt-txt:#e6e8eb;--skt-txt2:#c3c9d4;--skt-mut:#8d95a4;--skt-acc:#5b7bb5;--skt-link:#8fb4e8;--skt-sb:#4a505c}
+.skt-teste-box.skt-light,.skt-teste-form.skt-light,.skt-st-menu.skt-light{--skt-campo:#fff;--skt-card:#f6f8fb;--skt-borda:#e1e5ec;--skt-borda2:#cdd3de;--skt-txt:#1f2a44;--skt-txt2:#3d4863;--skt-mut:#667089;--skt-acc:#38486c;--skt-link:#38486c;--skt-sb:#c5ccd8}
+.skt-teste-box *{scrollbar-width:thin;scrollbar-color:var(--skt-sb) transparent}
+.skt-teste-box ::-webkit-scrollbar{width:8px;height:8px}
+.skt-teste-box ::-webkit-scrollbar-thumb{background:var(--skt-sb);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+.skt-teste-box ::-webkit-scrollbar-track{background:transparent}
+
+/* ── Caixa: tela cheia; com a análise, duas colunas ── */
+#modal-box.skt-teste-box{position:fixed!important;top:16px!important;bottom:16px!important;left:0!important;right:0!important;width:min(820px,calc(100vw - 32px))!important;max-width:none!important;height:auto!important;max-height:none!important;margin:0 auto!important;padding:0!important;transform:none!important;display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);overflow:hidden!important;border-radius:12px!important;box-shadow:0 24px 64px rgba(0,0,0,.45)!important}
+#modal-box.skt-teste-box.skt-teste-com-lado{width:min(1760px,calc(100vw - 32px))!important;grid-template-columns:minmax(0,1fr) minmax(520px,46%)}
+#modal-box.skt-teste-box #modal-header{display:none!important}
+#modal-box.skt-teste-box>#modal-content{grid-column:-2;grid-row:1;min-height:0;max-height:none!important;display:flex;flex-direction:column;overflow:hidden!important;padding:0!important}
+#modal-box.skt-teste-box .page-header{flex-shrink:0;display:flex;align-items:center;margin:0!important;padding:12px 12px 8px 20px!important;border:0!important}
+
+/* pausar: caixa compacta, centralizada, da altura do conteúdo */
+#modal-box.skt-teste-box.skt-teste-compacto{top:50%!important;bottom:auto!important;transform:translateY(-50%)!important;width:min(560px,calc(100vw - 32px))!important;max-height:calc(100vh - 32px)!important;grid-template-rows:auto}
+#modal-box.skt-teste-compacto .skt-t-corpo{flex:none;padding-bottom:18px}
+
+/* análise do requisito */
+#modal-box.skt-teste-box>.skt-teste-lado{grid-column:1;grid-row:1;display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--skt-borda);background:color-mix(in srgb,currentColor 3%,transparent)}
+.skt-teste-lado-topo{flex-shrink:0;display:flex;flex-direction:column;gap:3px;padding:16px 22px 12px;border-bottom:1px solid var(--skt-borda)}
+.skt-teste-kicker{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--skt-mut)}
+.skt-teste-lado-topo strong{font-size:15px;line-height:1.35;color:var(--skt-txt)}
+.skt-teste-lado-corpo{flex:1;min-height:0;overflow:auto;padding:14px 22px 28px;font-size:13px;line-height:1.55}
+.skt-teste-lado-corpo:focus-visible{outline:2px solid var(--skt-acc);outline-offset:-2px}
+.skt-teste-lado-corpo img{max-width:100%;height:auto}
+.skt-teste-lado-corpo table{max-width:100%}
+
+/* ── Formulário ── */
+.skt-teste-oculto{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;opacity:0!important;pointer-events:none!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;border:0!important}
+form.skt-teste-form,form.skt-teste-form *{box-sizing:border-box}
+form.skt-teste-form{flex:1;min-height:0;display:flex;flex-direction:column;margin:0!important;padding:0!important;font-size:13px;color:var(--skt-txt)}
+form.skt-teste-form label{margin:0!important;font-size:12px!important;font-weight:600!important;color:var(--skt-txt2)!important}
+.skt-t-topo{flex:1;display:flex;align-items:center;gap:12px;min-width:0}
+.skt-t-h{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--skt-txt);white-space:nowrap}
+.skt-t-h svg{width:15px;height:15px}
+.skt-t-h-aprovar svg{color:var(--skt-t-ok)}
+.skt-t-h-reprovar svg{color:var(--skt-t-erro)}
+.skt-t-h-pausar svg{color:var(--skt-acc)}
+.skt-t-sub{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--skt-mut)}
+.skt-t-fechar{margin:0 0 0 auto;display:inline-grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:var(--skt-mut);cursor:pointer;transition:background .12s,color .12s}
+.skt-t-fechar:hover{background:var(--skt-borda);color:var(--skt-txt)}
+.skt-t-fechar:focus-visible{outline:2px solid var(--skt-acc);outline-offset:1px}
+
+.skt-t-corpo{flex:1;min-height:0;display:flex;flex-direction:column;gap:14px;padding:4px 20px 14px;overflow:auto}
+.skt-t-tempo{flex-shrink:0;display:flex;align-items:center;gap:10px}
+form.skt-teste-form .skt-t-tempo input{width:88px!important;max-width:none!important;height:32px!important;min-height:32px;margin:0!important;padding:0 10px!important;border:1px solid var(--skt-borda2)!important;border-radius:7px!important;background:var(--skt-campo)!important;color:var(--skt-txt)!important;font-size:13px!important;box-shadow:none!important}
+form.skt-teste-form .skt-t-tempo input:focus{border-color:var(--skt-acc)!important;outline:none}
+.skt-t-sufixo{font-size:12.5px;color:var(--skt-mut)}
+
+/* motivo da reprovação */
+.skt-t-motivo{flex-shrink:0;display:flex;flex-direction:column;gap:8px}
+.skt-t-motivo:empty{display:none}
+.skt-teste-obrig{color:var(--skt-t-erro)}
+.skt-teste-motivos{display:flex;flex-wrap:wrap;gap:6px}
+.skt-teste-motivo{height:32px;margin:0;padding:0 12px;border:1px solid var(--skt-borda2);border-radius:8px;background:var(--skt-campo);color:var(--skt-txt2);font:inherit;font-size:13px;line-height:1;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+.skt-teste-motivo:hover{border-color:var(--skt-t-erro);color:var(--skt-txt)}
+.skt-teste-motivo[aria-checked="true"]{border-color:var(--skt-t-erro);background:color-mix(in srgb,var(--skt-t-erro) 16%,var(--skt-campo));color:var(--skt-txt);font-weight:600}
+.skt-teste-motivo:focus-visible{outline:2px solid var(--skt-acc);outline-offset:2px}
+.skt-teste-erro{margin:0;color:var(--skt-t-erro);font-size:12.5px;font-weight:600}
+
+/* pausar: motivos do popup da extensão */
+.skt-t-rotulo-solto{font-size:12px;font-weight:600;color:var(--skt-txt2)}
+.skt-t-chips{display:flex;flex-wrap:wrap;gap:6px}
+.skt-t-chips button{height:32px;margin:0;padding:0 14px;border:1px solid var(--skt-borda2);border-radius:999px;background:var(--skt-campo);color:var(--skt-txt2);font:inherit;font-size:13px;line-height:1;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+.skt-t-chips button:hover{border-color:var(--skt-acc);color:var(--skt-txt)}
+.skt-t-chips button[aria-checked="true"]{border-color:#3b6fd4;background:#3b6fd4;color:#fff;font-weight:600}
+.skt-t-chips button.skt-t-chip-quieto{border-style:dashed}
+.skt-t-chips button:focus-visible{outline:2px solid var(--skt-acc);outline-offset:2px}
+form.skt-teste-form .skt-t-obs{width:100%!important;max-width:none!important;height:36px!important;margin:4px 0 0!important;padding:0 12px!important;border:1px solid var(--skt-borda2)!important;border-radius:8px!important;background:var(--skt-campo)!important;color:var(--skt-txt)!important;font:inherit!important;font-size:13px!important;box-shadow:none!important}
+form.skt-teste-form .skt-t-obs:focus{border-color:var(--skt-acc)!important;outline:none}
+form.skt-teste-form .skt-t-obs::placeholder{color:var(--skt-mut)}
+.skt-t-previa{min-height:16px;margin:0;font-size:12px;color:var(--skt-mut)}
+
+/* comentário: o foco da tela */
+.skt-t-com{flex:1;min-height:300px;display:flex;flex-direction:column;gap:8px}
+.skt-t-secoes{flex-shrink:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.skt-t-secoes .skt-t-rotulo{margin-right:6px!important}
+.skt-t-secoes button{min-height:26px;padding:0 10px;border:1px solid var(--skt-borda2);border-radius:999px;background:none;color:var(--skt-txt2);font-size:12px;font-family:inherit;cursor:pointer;transition:border-color .12s,color .12s,background .12s}
+.skt-t-secoes button:hover{border-color:var(--skt-acc);color:var(--skt-txt);background:color-mix(in srgb,var(--skt-acc) 12%,transparent)}
+.skt-t-secoes button::before{content:'+ '}
+.skt-t-secoes button.skt-usada{border-color:color-mix(in srgb,var(--skt-acc) 55%,var(--skt-borda2));color:var(--skt-link);background:color-mix(in srgb,var(--skt-acc) 10%,transparent)}
+.skt-t-secoes button.skt-usada::before{content:'✓ '}
+.skt-t-secoes button:focus-visible{outline:2px solid var(--skt-acc);outline-offset:1px}
+form.skt-teste-form .skt-t-editor{flex:1;min-height:0;display:flex;flex-direction:column}
+form.skt-teste-form .skt-t-editor .text-editor{flex:1;min-height:0;display:flex;flex-direction:column;border:1px solid var(--skt-borda2);border-radius:8px;background:var(--skt-campo);overflow:hidden}
+form.skt-teste-form .skt-t-editor .text-editor-write-mode,form.skt-teste-form .skt-t-editor .text-editor-view-mode{flex:1;min-height:0;flex-direction:column}
+form.skt-teste-form .skt-t-editor .text-editor-write-mode:not([style*="none"]),form.skt-teste-form .skt-t-editor .text-editor-view-mode:not([style*="none"]){display:flex!important}
+form.skt-teste-form .skt-t-editor .text-editor:focus-within{border-color:var(--skt-acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--skt-acc) 25%,transparent)}
+form.skt-teste-form .skt-t-editor .text-editor-toolbar{flex-shrink:0;display:flex!important;align-items:center;gap:2px;padding:3px 6px!important;border-bottom:1px solid var(--skt-borda)!important;background:var(--skt-card)!important}
+form.skt-teste-form .skt-t-editor .text-editor-toolbar a{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:28px;height:26px;padding:0 6px;border-radius:6px;color:var(--skt-mut)!important;text-decoration:none!important;font-size:12px}
+form.skt-teste-form .skt-t-editor .text-editor-toolbar a:hover{background:var(--skt-borda);color:var(--skt-txt)!important}
+form.skt-teste-form .skt-t-editor .text-editor-toolbar a:first-child{margin-left:auto;order:99}
+form.skt-teste-form .skt-t-editor textarea{flex:1;display:block;width:100%!important;max-width:none!important;min-height:0;height:auto!important;margin:0!important;padding:14px 16px!important;border:0!important;box-shadow:none!important;background:none!important;color:var(--skt-txt)!important;font:13.5px/1.6 Consolas,'Cascadia Mono',monospace!important;resize:none!important;outline:none}
+form.skt-teste-form .skt-t-editor textarea::placeholder{color:var(--skt-mut);font-family:inherit}
+form.skt-teste-form .skt-t-editor .text-editor-preview-area{flex:1;overflow:auto;padding:14px 16px;min-height:120px}
+
+/* rascunho guardado */
+.skt-teste-rasc{flex-shrink:0;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 12px;border:1px solid color-mix(in srgb,var(--skt-acc) 45%,var(--skt-borda));border-radius:8px;background:color-mix(in srgb,var(--skt-acc) 12%,var(--skt-campo))}
+.skt-teste-rasc-ico{display:grid;place-items:center;color:var(--skt-link)}
+.skt-teste-rasc-txt{flex:1;min-width:0;display:flex;gap:10px;align-items:baseline;font-size:12.5px}
+.skt-teste-rasc-txt strong{flex-shrink:0;color:var(--skt-txt);font-weight:600}
+.skt-teste-rasc-txt span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--skt-mut)}
+.skt-teste-rasc-btn{flex-shrink:0;height:28px;margin:0;padding:0 12px;border:1px solid transparent;border-radius:6px;background:none;color:var(--skt-txt2);font:600 12.5px/1 inherit;font-family:inherit;cursor:pointer}
+.skt-teste-rasc-btn:hover{background:var(--skt-borda)}
+.skt-teste-rasc-btn[data-r="usar"]{border-color:var(--skt-acc);background:var(--skt-acc);color:#fff}
+.skt-teste-rasc-btn:focus-visible{outline:2px solid var(--skt-acc);outline-offset:1px}
+
+/* modal aberto: o botão flutuante da Nova solicitação sai da frente, como no Novo requisito */
+html.skt-teste-aberto #skt-request-fab,html.skt-teste-aberto #skt-request-menu{display:none!important}
+
+/* rodapé fixo: estado do rascunho e as ações (as do Kanboard ficam escondidas) */
+.skt-t-kb-acoes{display:none!important}
+.skt-t-rodape{flex-shrink:0;display:flex;align-items:center;gap:16px;min-height:56px;padding:10px 16px 10px 20px;border-top:1px solid var(--skt-borda)}
+.skt-t-estado{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--skt-mut)}
+.skt-t-rodape-dir{margin-left:auto;display:flex;align-items:center;gap:10px;flex-shrink:0}
+form.skt-teste-form .skt-t-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:8px;height:34px!important;min-height:34px;margin:0!important;padding:0 16px!important;border-radius:7px!important;font:600 13px/1 inherit!important;font-family:inherit!important;text-decoration:none!important;box-shadow:none!important;cursor:pointer;transition:background .12s,border-color .12s,filter .12s}
+form.skt-teste-form .skt-t-btn-sec{border:1px solid var(--skt-borda2)!important;background:transparent!important;color:var(--skt-txt2)!important}
+form.skt-teste-form .skt-t-btn-sec:hover{background:var(--skt-borda)!important;color:var(--skt-txt)!important}
+form.skt-teste-form .skt-t-btn-aprovar,form.skt-teste-form .skt-t-btn-reprovar{min-width:112px;color:#fff!important}
+form.skt-teste-form .skt-t-btn-aprovar{border:1px solid #238636!important;background:#238636!important}
+form.skt-teste-form .skt-t-btn-reprovar{border:1px solid #c9353a!important;background:#c9353a!important}
+form.skt-teste-form .skt-t-btn-pausar{min-width:150px;border:1px solid #3b6fd4!important;background:#3b6fd4!important;color:#fff!important}
+form.skt-teste-form .skt-t-btn-pausar:hover:not(:disabled){filter:brightness(1.12)}
+form.skt-teste-form .skt-t-btn-aprovar:hover:not(:disabled),form.skt-teste-form .skt-t-btn-reprovar:hover:not(:disabled){filter:brightness(1.12)}
+form.skt-teste-form .skt-t-btn:focus-visible{outline:2px solid var(--skt-acc);outline-offset:2px}
+form.skt-teste-form .skt-t-btn:disabled{opacity:.6;cursor:default}
+.skt-t-spin{display:none;width:12px;height:12px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:skt-t-gira .7s linear infinite}
+.skt-t-enviando .skt-t-spin{display:inline-block}
+@keyframes skt-t-gira{to{transform:rotate(360deg)}}
+
+@media (max-height:640px){.skt-t-com{min-height:200px}}
+@media (prefers-reduced-motion:reduce){.skt-teste-btn,.skt-teste-motivo,.skt-t-secoes button,.skt-t-btn{transition:none}}
+
+/* ── Qualquer modal do Kanboard aberto: a página de trás não rola ──
+   (sem isso, a roda do mouse no fundo escuro rolava o card). O espaço da barra de rolagem
+   fica reservado, para a página não pular de lado ao abrir e fechar. */
+html:has(#modal-overlay){overflow:hidden!important;scrollbar-gutter:stable}
+/* no quadro a página já não rola: reservar a faixa da barra só deixava 15px descobertos ao lado do modal */
+html:has(#modal-overlay):has(#board-container #board){scrollbar-gutter:auto}
+/* a camada escura cobre também a faixa reservada (vw inclui a barra) */
+#modal-overlay{overscroll-behavior:contain;width:100vw!important;right:auto!important}
+#modal-box,#modal-content,.skt-t-corpo,.skt-teste-lado-corpo{overscroll-behavior:contain}

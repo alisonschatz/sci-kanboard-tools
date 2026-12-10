@@ -63,6 +63,7 @@
     // com o modal aberto, o botão flutuante da Nova solicitação sai da frente
     document.documentElement.classList.toggle('skt-req-aberto', !!form?.dataset.sktReq);
     if (!form || form.dataset.sktReq) return;
+    if (globalThis.__sktVisual?.requisito === false) return; // visual original escolhido com a aba aberta
     const titulo = form.querySelector('input[name="title"]');
     const analise = form.querySelector('textarea[name="business_analysis"]');
     if (!titulo || !analise) return; // o editor do Kanboard ainda está montando

@@ -6,6 +6,7 @@
  *  - Serviço da equipe (Cloudflare): pausa com o navegador fechado
  *  - Backlog de manutenção técnica
  *  - Controle de versão: aviso de versão nova e versão mínima exigida
+ *  - Visual do Kanboard: original ou otimizado pela extensão
  */
 
 import "./shared/messages.js";
@@ -22,6 +23,7 @@ import { registerPainelErros } from "./service/painel-erros.js";
 import { registerDescricaoCard } from "./service/descricao-card.js";
 import { registerContaKanboard } from "./service/conta-kanboard.js";
 import { registerVersao, scheduleVersao, aposAtualizar } from "./service/versao.js";
+import { registerVisualKanboard, sincronizarRegistro as sincronizarVisual } from "./service/visual-kanboard.js";
 
 const Message = globalThis.SKTMessage;
 
@@ -37,6 +39,7 @@ registerPainelErros();
 registerDescricaoCard();
 registerContaKanboard();
 registerVersao();
+registerVisualKanboard();
 
 async function boot({ firstRun = false } = {}) {
   if (firstRun) await limparPadroesAntigos();
@@ -45,6 +48,7 @@ async function boot({ firstRun = false } = {}) {
   await scheduleKeepAlive();
   await scheduleCloud();
   await scheduleVersao();
+  await sincronizarVisual().catch(console.error);
   check({ force: true }).catch(console.error);
 }
 

@@ -1,25 +1,79 @@
 /* Atividades Recentes do card (content/atividades.js). Entra pelo manifest, antes de a página ser desenhada. */
 /* Enquanto a extensão organiza os registros (e traz as páginas seguintes), a lista fica invisível,
    com o aviso "Organizando as atividades…" no topo. Se o script falhar, aparece sozinha em 4 s. */
-#task-view .sidebar-content:has(> .activity-event):not([data-skt-pronto]) > :is(.activity-event,.pagination){visibility:hidden;animation:skt-revela-ativ 0s linear 4s forwards}
+#task-view .sidebar-content:has(> .activity-event):not([data-skt-ativ-pronto]) > :is(.activity-event,.pagination){visibility:hidden;animation:skt-revela-ativ 0s linear 6s forwards}
 @keyframes skt-revela-ativ{to{visibility:visible}}
 .skt-ativ{--skt-linha:color-mix(in srgb,currentColor 14%,transparent);--skt-suave:color-mix(in srgb,currentColor 62%,transparent);--skt-fundo:color-mix(in srgb,currentColor 5%,transparent);--skt-acc:#5b8def}
-.skt-ativ-barra{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--skt-linha);border-radius:10px;font-size:13px;box-shadow:0 6px 16px -10px rgba(0,0,0,.6)}
+/* barra de filtros: cartão quando solta; presa, encaixa rente às barras do Kanboard (mesmo
+   acabamento do índice do Resumo), com vidro fosco e sombra só embaixo */
+.skt-ativ-barra{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 0 12px;padding:8px 10px;border:1px solid var(--skt-linha);border-radius:12px;background:color-mix(in srgb,var(--skt-barra-bg,#0d1117) 88%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(10px);backdrop-filter:saturate(1.4) blur(10px);font-size:13px;transition:border-radius .18s ease,box-shadow .18s ease,border-color .18s ease}
+.skt-ativ-barra.skt-preso{border-top-color:transparent;border-radius:0 0 12px 12px;box-shadow:0 10px 24px -14px rgba(0,0,0,.85),0 1px 0 var(--skt-linha)}
+@media (prefers-reduced-motion:reduce){.skt-ativ-barra{transition:none}}
 .skt-ativ-barra:has(.skt-ativ-carregando){position:static}
-.skt-ativ-carregando{color:var(--skt-suave)}
-.skt-ativ-chips{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--skt-linha);border-radius:8px}
-.skt-ativ-chips button{display:inline-flex;align-items:center;gap:6px;height:28px;margin:0;padding:0 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;font-weight:600;font-size:12.5px;cursor:pointer;opacity:.75}
+.skt-ativ-barra{flex-direction:column;align-items:stretch;gap:0;container-type:inline-size}
+/* ── Carregando: esqueleto só se demorar (200 ms); rápido, nada aparece além da tela pronta ── */
+.skt-esq-barra{display:flex;align-items:center;gap:8px;height:34px;opacity:0;animation:skt-esq-entra .2s linear .2s forwards,skt-esq-pulsa 1.2s ease-in-out .4s infinite}
+.skt-esq-barra i{display:block;height:30px;border-radius:8px;background:color-mix(in srgb,currentColor 8%,transparent)}
+.skt-esq-barra i:nth-child(1){width:290px}.skt-esq-barra i:nth-child(2){width:230px;margin-left:auto}.skt-esq-barra i:nth-child(3){width:200px}.skt-esq-barra i:nth-child(4){width:240px}
+.skt-esq-lista{display:flex;flex-direction:column;gap:12px;margin:4px 0 24px;opacity:0;animation:skt-esq-entra .2s linear .2s forwards,skt-esq-pulsa 1.2s ease-in-out .4s infinite}
+.skt-esq-lista i{display:block;height:180px;border:1px solid var(--skt-linha);border-radius:12px;background:linear-gradient(color-mix(in srgb,currentColor 7%,transparent),color-mix(in srgb,currentColor 7%,transparent)) 16px 16px/45% 22px no-repeat,linear-gradient(color-mix(in srgb,currentColor 5%,transparent),color-mix(in srgb,currentColor 5%,transparent)) 16px 50px/30% 14px no-repeat,linear-gradient(color-mix(in srgb,currentColor 5%,transparent),color-mix(in srgb,currentColor 5%,transparent)) 16px 92px/calc(100% - 32px) 70px no-repeat}
+.skt-esq-lista i:nth-child(2){height:120px}.skt-esq-lista i:nth-child(3){height:150px;opacity:.6}
+@keyframes skt-esq-entra{to{opacity:1}}
+@keyframes skt-esq-pulsa{50%{opacity:.55}}
+/* pronta: surge com um fade curto, sem pulo */
+.skt-res,.skt-ativ-linha,.skt-ativ-barra>.skt-ativ-chips{animation:skt-surge .16s ease-out}
+@keyframes skt-surge{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.skt-esq-barra,.skt-esq-lista{animation:none;opacity:1}.skt-res,.skt-ativ-linha,.skt-ativ-barra>.skt-ativ-chips{animation:none}}
+
+/* linha principal: visão à esquerda, filtros à direita, tudo na mesma altura (32px) e centrado */
+.skt-ativ-linha{display:flex;align-items:center;gap:10px}
+.skt-ativ-chips{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--skt-linha);border-radius:9px;overflow-x:auto;scrollbar-width:none}
+.skt-ativ-chips::-webkit-scrollbar{display:none}
+.skt-ativ-chips button{flex-shrink:0;display:inline-flex;align-items:center;gap:6px;height:28px;margin:0;padding:0 10px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;font-weight:600;font-size:12.5px;white-space:nowrap;cursor:pointer;opacity:.72;transition:background .12s,opacity .12s}
 .skt-ativ-chips button:hover{opacity:1;background:var(--skt-fundo)}
 .skt-ativ-chips button[aria-pressed="true"]{opacity:1;background:var(--skt-acc);color:#fff}
-.skt-n{font-weight:500;font-size:11.5px;opacity:.75;font-variant-numeric:tabular-nums}
-.skt-ativ-rf,.skt-ativ-busca input{height:32px!important;margin:0!important;padding:0 10px!important;border:1px solid var(--skt-linha)!important;border-radius:7px!important;background:transparent!important;color:inherit!important;font:inherit!important;font-size:12.5px!important;box-shadow:none!important}
-.skt-ativ-rf{max-width:280px}
-.skt-ativ-rf option{color:#1f2a44;background:#fff}
-.skt-ativ-busca input{width:220px!important}
-.skt-ativ-rf:focus,.skt-ativ-busca input:focus{border-color:var(--skt-acc)!important;outline:none}
-.skt-ativ-info{color:var(--skt-suave);font-size:12px}
-.skt-ativ-vazio{margin:8px 0 16px;color:var(--skt-suave)}
-.skt-dia{display:flex;align-items:center;gap:10px;margin:18px 0 8px;font-size:12px;font-weight:700;letter-spacing:.02em;color:var(--skt-suave)}
+.skt-n{min-width:14px;font-weight:500;font-size:11.5px;opacity:.75;font-variant-numeric:tabular-nums;text-align:center}
+.skt-ativ-chips .skt-chip-rotina{margin-left:5px;box-shadow:-6px 0 0 -5px var(--skt-linha)}
+.skt-ativ-filtros{flex:1 1 auto;display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0}
+.skt-ativ-sel{height:32px!important;max-width:240px;margin:0!important;padding:0 28px 0 10px!important;border:1px solid var(--skt-linha)!important;border-radius:8px!important;background-color:transparent!important;color:inherit!important;font:inherit!important;font-size:12.5px!important;box-shadow:none!important;cursor:pointer}
+.skt-ativ-sel option{color:#1f2a44;background:#fff}
+.skt-ativ-sel:hover{border-color:color-mix(in srgb,currentColor 30%,transparent)!important}
+.skt-ativ-sel:focus{border-color:var(--skt-acc)!important;outline:none}
+/* filtro em uso: o controle fica marcado, para se ver de longe o que está filtrando */
+.skt-ativ-sel:has(option:checked:not([value=""])){border-color:color-mix(in srgb,var(--skt-acc) 60%,transparent)!important;background-color:color-mix(in srgb,var(--skt-acc) 12%,transparent)!important}
+/* busca: ícone dentro, atalho "/" à direita; sem o label do Kanboard (que empurrava o campo para cima) */
+.skt-ativ-busca{position:relative;display:flex;align-items:center;width:260px;height:32px;margin:0!important}
+.skt-ativ-busca>svg{position:absolute;left:10px;opacity:.55;pointer-events:none}
+.skt-ativ-busca input{width:100%!important;max-width:none!important;height:32px!important;margin:0!important;padding:0 30px 0 32px!important;border:1px solid var(--skt-linha)!important;border-radius:8px!important;background:transparent!important;color:inherit!important;font:inherit!important;font-size:12.5px!important;box-shadow:none!important}
+.skt-ativ-busca input:hover{border-color:color-mix(in srgb,currentColor 30%,transparent)!important}
+.skt-ativ-busca input:focus{border-color:var(--skt-acc)!important;outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--skt-acc) 22%,transparent)!important}
+.skt-ativ-busca input::placeholder{color:var(--skt-suave);opacity:.85}
+.skt-ativ-busca kbd{position:absolute;right:8px;display:grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border:1px solid var(--skt-linha);border-radius:4px;background:none;color:var(--skt-suave);font:600 11px/1 inherit;font-family:inherit;pointer-events:none}
+.skt-ativ-busca input:focus~kbd,.skt-ativ-busca input:not(:placeholder-shown)~kbd{display:none}
+.skt-ativ-busca:has(input:not(:placeholder-shown))>svg{opacity:1;color:var(--skt-acc)}
+
+/* linha de contexto: resultados, novidades e limpar, só quando há o que dizer */
+.skt-ativ-contexto{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin-top:8px;padding:6px 4px 0;border-top:1px solid var(--skt-linha);font-size:12px}
+.skt-ativ-contexto[hidden]{display:none}
+.skt-ativ-info{color:var(--skt-suave)}
+.skt-ativ-info:empty{display:none}
+.skt-ativ-link{margin:0;padding:2px 0;border:0;background:none;color:var(--skt-acc);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.skt-ativ-link:hover{text-decoration:underline;text-underline-offset:2px}
+.skt-ativ-link[hidden]{display:none}
+.skt-ativ-link:focus-visible,.skt-ativ-chips button:focus-visible{outline:2px solid var(--skt-acc);outline-offset:1px}
+
+/* pouca largura: os filtros descem para uma linha própria, a busca ocupa o que sobrar */
+@container (max-width:900px){
+  .skt-ativ-linha{flex-wrap:wrap}
+  .skt-ativ-chips{flex:1 1 100%}
+  .skt-ativ-filtros{flex:1 1 100%;justify-content:flex-start}
+  .skt-ativ-busca{flex:1;width:auto;min-width:160px}
+  .skt-ativ-sel{flex:0 1 auto;min-width:0}
+}
+.skt-ativ-vazio{display:flex;align-items:center;gap:12px;margin:8px 0 16px;padding:14px 16px;border:1px dashed var(--skt-linha);border-radius:10px;color:var(--skt-suave)}
+.skt-ativ-vazio[hidden]{display:none}
+.skt-ativ-vazio p{margin:0}
+.skt-dia{position:sticky;top:var(--skt-dia-topo,0px);z-index:4;display:flex;align-items:center;gap:10px;margin:14px 0 6px;padding:6px 2px;background:color-mix(in srgb,var(--skt-barra-bg,#0d1117) 86%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:12px;font-weight:700;letter-spacing:.02em;color:var(--skt-suave)}
 .skt-dia::after{content:'';flex:1;height:1px;background:var(--skt-linha)}
 .skt-dia[hidden],.skt-ev[hidden]{display:none!important}
 .skt-oculto-li{display:none!important}
@@ -47,7 +101,6 @@
 .skt-dia-rotina:focus-visible{outline:2px solid var(--skt-acc);outline-offset:1px}
 .skt-chev{display:inline-block;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
 .skt-dia-rotina[aria-expanded="true"] .skt-chev{transform:rotate(45deg)}
-.skt-ativ-chips .skt-chip-rotina{margin-left:6px;box-shadow:-7px 0 0 -6px var(--skt-linha)}
 .skt-marco .activity-title{font-weight:600}
 .skt-coluna{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid var(--skt-linha);background:var(--skt-fundo);font-size:11.5px;font-weight:700;letter-spacing:.02em}
 .skt-novo-tag{display:inline-block;margin-right:8px;padding:1px 7px;border-radius:999px;background:var(--skt-acc);color:#fff;font-size:10.5px;font-weight:700;vertical-align:1px}
@@ -55,6 +108,115 @@
 .skt-longo.skt-aberto{max-height:none;-webkit-mask-image:none;mask-image:none}
 .skt-mostrar{margin:6px 0 0;padding:4px 10px;border:1px solid var(--skt-linha);border-radius:6px;background:none;color:inherit;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .skt-mostrar:hover{background:var(--skt-fundo)}
-.skt-ativ-chips button:focus-visible,.skt-mostrar:focus-visible{outline:2px solid var(--skt-acc);outline-offset:1px}
+.skt-mostrar:focus-visible{outline:2px solid var(--skt-acc);outline-offset:1px}
 .skt-ativ [id^="accordion-subtask-container-"] strong{font-size:13px!important;color:inherit!important;opacity:.75}
-@media (max-width:900px){.skt-ativ-busca input{width:160px!important}}
+
+/* ── Registros: mais leves e fáceis de varrer ──
+   Sem a barra preta do título (que pesava em todo registro), hora à direita, avatar menor
+   nos registros compactos e um realce leve ao passar o mouse. */
+.skt-ev{border-radius:8px;transition:background .12s}
+.skt-ev:hover{background:var(--skt-fundo)}
+.skt-ev .activity-content>p.activity-title{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;margin:0!important;padding:2px 0!important;border:0!important;border-radius:0!important;background:none!important;font-size:13px;line-height:1.45}
+.skt-ev .activity-content>p.activity-title .activity-date{order:9;margin-left:auto;float:none!important;font-size:12px;color:var(--skt-suave);font-variant-numeric:tabular-nums;white-space:nowrap}
+.skt-ev.skt-comentario .activity-content>p.activity-title{font-size:13.5px}
+.skt-ev .activity-content{min-width:0;flex:1}
+.skt-ev.skt-novo{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--skt-acc) 45%,transparent);background:color-mix(in srgb,var(--skt-acc) 7%,transparent)}
+.skt-ev.skt-piscar-ev{animation:skt-piscar-ev 1.8s ease}
+@keyframes skt-piscar-ev{0%,55%{background:color-mix(in srgb,var(--skt-acc) 24%,transparent)}}
+/* termo buscado */
+::highlight(skt-busca){background-color:rgba(245,217,10,.38);color:inherit}
+@media (prefers-reduced-motion:reduce){.skt-ev,.skt-ativ-chips button{transition:none}.skt-ev.skt-piscar-ev{animation:none}}
+
+/* ── Dois modos: Resultados de teste (padrão) e Todas as atividades ── */
+.skt-modo-resultados>.activity-event,.skt-modo-resultados>.skt-dia,.skt-modo-resultados>.pagination,.skt-modo-resultados .skt-so-todas{display:none!important}
+.skt-modo-todas>.skt-res,.skt-modo-todas .skt-so-resultados{display:none!important}
+.skt-ativ-seg button:focus-visible{outline:2px solid var(--skt-acc);outline-offset:1px}
+/* card sem nada ainda: só o aviso, com o link para o histórico (a barra vazia sai) */
+.skt-modo-resultados.skt-sem-resultados .skt-ativ-barra{display:none!important}
+/* histórico completo: desvio discreto, no fim da barra */
+.skt-ativ-historico{flex-shrink:0;margin:0 0 0 auto;padding:0 4px;border:0;background:none;color:var(--skt-suave);font:inherit;font-size:12px;font-weight:500;white-space:nowrap;cursor:pointer;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
+.skt-ativ-historico:hover{color:inherit;text-decoration-color:currentColor}
+/* no histórico: o caminho de volta aos resultados vem primeiro */
+.skt-ativ-voltar{flex-shrink:0;display:inline-flex;align-items:center;gap:6px;height:32px;margin:0;padding:0 12px;border:1px solid var(--skt-linha);border-radius:8px;background:none;color:inherit;font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+.skt-ativ-voltar:hover{background:var(--skt-fundo);border-color:color-mix(in srgb,currentColor 30%,transparent)}
+.skt-ativ-historico:focus-visible,.skt-ativ-voltar:focus-visible{outline:2px solid var(--skt-acc);outline-offset:2px}
+.skt-ativ-seg{display:flex;gap:2px;padding:2px;border:1px solid var(--skt-linha);border-radius:9px}
+.skt-ativ-seg button{display:inline-flex;align-items:center;gap:6px;height:26px;margin:0;padding:0 10px;border:0;border-radius:7px;background:none;color:inherit;font:inherit;font-weight:600;font-size:12.5px;white-space:nowrap;cursor:pointer;opacity:.72}
+.skt-ativ-seg button:hover{opacity:1;background:var(--skt-fundo)}
+.skt-ativ-seg button[aria-pressed="true"]{opacity:1;background:color-mix(in srgb,currentColor 14%,transparent)}
+/* tipos de registro (só em Todas as atividades): segunda linha, mais discreta */
+.skt-ativ-barra>.skt-ativ-chips{margin-top:8px;align-self:flex-start;max-width:100%}
+
+/* ── Cartão de resultado de teste ── */
+.skt-res{display:flex;flex-direction:column;gap:12px;margin:4px 0 24px}
+.skt-res-card{border:1px solid var(--skt-linha);border-radius:12px;background:var(--skt-fundo);overflow:hidden}
+.skt-res-card[hidden]{display:none}
+.skt-res-cab{padding:12px 16px;border-bottom:1px solid var(--skt-linha)}
+.skt-res-topo{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.skt-res-status{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.01em;white-space:nowrap}
+.skt-res-aprovado .skt-res-status{color:#3fb950;background:color-mix(in srgb,#3fb950 16%,transparent)}
+.skt-res-reprovado .skt-res-status{color:#ff6b6b;background:color-mix(in srgb,#ff6b6b 16%,transparent)}
+.skt-res-finalizado .skt-res-status{color:#b18cff;background:color-mix(in srgb,#b18cff 16%,transparent)}
+.skt-res-rf{min-width:0;font-size:14.5px;font-weight:600;line-height:1.35}
+.skt-res-anterior{font-size:11.5px;color:var(--skt-suave)}
+.skt-res-quando{margin-left:auto;font-size:12px;color:var(--skt-suave);white-space:nowrap;font-variant-numeric:tabular-nums}
+.skt-res-meta{display:flex;flex-wrap:wrap;gap:2px 0;margin-top:6px;font-size:12.5px;color:var(--skt-suave)}
+.skt-res-meta>span+span::before{content:'·';margin:0 8px;opacity:.6}
+.skt-res-motivo{color:inherit}
+.skt-res-motivo b{color:#ff8b8b;font-weight:600}
+/* o relatório: largura total, tipografia de leitura, sem itálico nem recuo herdado */
+.skt-res-corpo{padding:14px 18px 16px;font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}
+.skt-res-corpo article{display:block;margin:0!important;padding:0!important;border:0!important;background:none!important;font-style:normal!important}
+.skt-res-corpo :is(h1,h2,h3,h4){margin:18px 0 8px!important;font-size:14px!important;font-weight:700!important;font-style:normal!important;letter-spacing:.02em}
+.skt-res-corpo :is(h1,h2,h3,h4):first-child{margin-top:0!important}
+.skt-res-corpo p{margin:6px 0!important}
+.skt-res-corpo :is(ul,ol){margin:6px 0!important;padding-left:20px!important}
+.skt-res-corpo li{margin:2px 0}
+.skt-res-corpo hr{margin:14px 0!important;border:0!important;border-top:1px solid var(--skt-linha)!important}
+.skt-res-corpo img{display:block;max-width:min(100%,720px);height:auto;margin:8px 0;border:1px solid var(--skt-linha);border-radius:8px;cursor:zoom-in}
+.skt-res-corpo a{overflow-wrap:anywhere}
+.skt-res-sem{margin:0!important;color:var(--skt-suave);font-style:italic}
+.skt-res-card>.skt-mostrar{margin:0 18px 14px}
+.skt-longo-res{max-height:640px}
+/* resultados anteriores do mesmo requisito: só a linha do topo, abrem ao clicar */
+.skt-res-antigo{background:none}
+/* o cabeçalho inteiro (status e linha de quem testou) é a área de clique e de realce */
+.skt-res-antigo>.skt-res-cab{cursor:pointer;transition:background .12s}
+.skt-res-antigo>.skt-res-cab:hover{background:var(--skt-fundo)}
+.skt-res-antigo>.skt-res-cab:focus-visible{outline:2px solid var(--skt-acc);outline-offset:-2px}
+.skt-res-antigo:not(.skt-res-aberto)>.skt-res-cab{border-bottom:0}
+.skt-res-antigo:not(.skt-res-aberto)>:not(.skt-res-cab){display:none}
+.skt-res-antigo .skt-res-rf{font-weight:500;opacity:.85}
+
+/* Todas as atividades: relatório de teste dentro do status vira bloco, não uma frase espremida */
+.skt-ev.skt-compacto .activity-description>ul>li.skt-li-coment-bloco{flex-basis:100%;display:block;margin-top:6px!important}
+.skt-ev.skt-compacto .activity-description>ul>li.skt-li-coment-bloco::before{content:none!important}
+.skt-ev.skt-compacto .skt-li-coment-bloco article{display:block!important;padding:10px 14px!important;border:1px solid var(--skt-linha)!important;border-radius:8px!important;background:var(--skt-fundo)!important;font-style:normal!important}
+.skt-ev.skt-compacto .skt-li-coment-bloco article::before,.skt-ev.skt-compacto .skt-li-coment-bloco article::after{content:none!important}
+.skt-ev.skt-compacto .skt-li-coment-bloco article p{display:block!important}
+.skt-ev.skt-compacto .skt-li-coment-bloco article :is(h1,h2,h3,h4){font-size:13.5px!important;font-style:normal!important}
+
+@container (max-width:900px){
+  .skt-ativ-filtros{flex-wrap:wrap}
+}
+
+/* ── Seletor próprio (requisito) ── */
+.skt-sel-btn{display:inline-flex;align-items:center;gap:10px;height:32px;max-width:300px;margin:0;padding:0 10px 0 12px;border:1px solid var(--skt-linha);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12.5px;cursor:pointer;transition:border-color .12s,background .12s}
+.skt-sel-btn:hover{border-color:color-mix(in srgb,currentColor 30%,transparent)}
+.skt-sel-btn:focus-visible,.skt-sel-btn[aria-expanded="true"]{outline:none;border-color:var(--skt-acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--skt-acc) 22%,transparent)}
+.skt-sel-btn.skt-sel-ativo{border-color:color-mix(in srgb,var(--skt-acc) 60%,transparent);background:color-mix(in srgb,var(--skt-acc) 12%,transparent)}
+.skt-sel-txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skt-sel-chev{flex-shrink:0;width:6px;height:6px;margin-top:-3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);opacity:.6;transition:transform .12s}
+.skt-sel-btn[aria-expanded="true"] .skt-sel-chev{margin-top:3px;transform:rotate(-135deg)}
+.skt-sel-pop{position:fixed;z-index:2147482000;display:flex;flex-direction:column;padding:4px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:10px;background:color-mix(in srgb,var(--skt-sel-bg,#0d1117) 94%,#fff 6%);box-shadow:0 14px 36px rgba(0,0,0,.45);font-size:13px;overflow:hidden;animation:skt-sel-entra .12s ease-out}
+@keyframes skt-sel-entra{from{opacity:0;transform:translateY(-3px)}}
+.skt-sel-filtro{flex-shrink:0;width:auto!important;height:32px!important;margin:2px 2px 6px!important;padding:0 10px!important;border:1px solid color-mix(in srgb,currentColor 18%,transparent)!important;border-radius:7px!important;background:transparent!important;color:inherit!important;font:inherit!important;font-size:12.5px!important;box-shadow:none!important}
+.skt-sel-filtro:focus{border-color:#5b8def!important;outline:none}
+.skt-sel-lista{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;outline:none}
+.skt-sel-op{padding:8px 12px 8px 28px;border-radius:7px;line-height:1.3;cursor:pointer;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skt-sel-op.skt-sel-foco{background:color-mix(in srgb,currentColor 10%,transparent)}
+.skt-sel-op[aria-selected="true"]{font-weight:600}
+.skt-sel-op[aria-selected="true"]::before{content:'';position:absolute;left:11px;top:50%;width:4px;height:8px;border-right:2px solid #5b8def;border-bottom:2px solid #5b8def;transform:translateY(-65%) rotate(45deg)}
+.skt-sel-op-todos{margin-bottom:4px;padding-bottom:9px;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:7px 7px 0 0;opacity:.85}
+.skt-sel-op[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.skt-sel-pop{animation:none}.skt-sel-chev{transition:none}}

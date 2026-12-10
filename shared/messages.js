@@ -45,4 +45,7 @@ globalThis.SKTMessage = {
   painelLinkCard: "painel:link-card",
   painelTestar: "painel:testar",
   painelResumo: "painel:resumo",
+  visualEstado: "visual:estado",
+  visualSalvar: "visual:salvar",
+  visualRecarregar: "visual:recarregar",
 };
