@@ -1,0 +1,194 @@
+/* Cards do quadro (content/cards.js). Cor da prioridade no card inteiro (só os que pedem atenção ganham
+   tom), cabeçalho calmo, etiquetas escuras, rodapé legível, equipe com foto por função e barra de
+   progresso. Vale desde a 1ª pintura. */
+
+/* ---------- cor do card (a prioridade): sai a faixa grossa no topo; normal (verde) fica neutro com um
+   ponto verde no número; amarelo, laranja e vermelho tingem o card de leve, com borda da cor — quanto
+   mais urgente, mais tom. Assim o que pede atenção salta, sem pintar o quadro todo. ---------- */
+#board .task-board {
+  --skt-cor: #8b949e; --skt-tom: 0%; --skt-borda: 0%;
+  border: 0 !important; border-radius: 8px !important;
+  background:
+    radial-gradient(120% 90px at 0 0, color-mix(in srgb, var(--skt-cor) calc(var(--skt-tom) * 1.6), transparent), transparent),
+    color-mix(in srgb, var(--skt-cor) var(--skt-tom), #161d27) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--skt-cor) var(--skt-borda), #262f3b), 0 2px 6px rgba(0, 0, 0, .25) !important;
+  overflow: hidden;
+}
+#board .task-board.color-green { --skt-cor: #3fb950 }
+#board .task-board.color-yellow { --skt-cor: #d29922; --skt-tom: 7%; --skt-borda: 38% }
+#board .task-board.color-orange, #board .task-board.color-deep_orange { --skt-cor: #f0883e; --skt-tom: 9%; --skt-borda: 46% }
+#board .task-board.color-red { --skt-cor: #f85149; --skt-tom: 12%; --skt-borda: 55% }
+#board .task-board.color-blue { --skt-cor: #388bfd }
+#board .task-board.color-purple { --skt-cor: #a371f7 }
+#board .task-board.color-grey, #board .task-board.color-dark_grey { --skt-cor: #6e7681 }
+/* ponto da cor antes do número (vale para todos, inclusive os neutros) */
+#board .task-board-header .dropdown-menu-link-id strong::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 0; border-radius: 50%; vertical-align: middle;
+  background: var(--skt-cor); box-shadow: 0 0 0 3px color-mix(in srgb, var(--skt-cor) 22%, transparent);
+}
+
+/* ---------- cabeçalho: número discreto, categoria em pílula sempre à direita ---------- */
+#board .task-board-header { gap: 8px; justify-content: space-between }
+#board .task-board-header > .dropdown { flex: none }
+#board .task-board-header .dropdown-menu-link-id strong { white-space: nowrap }
+#board .task-board-header .dropdown-menu-link-id strong {
+  color: #c9d1d9 !important; font-size: 13.5px !important; font-weight: 700 !important;
+  font-variant-numeric: tabular-nums; letter-spacing: .01em; transition: color .12s ease;
+}
+#board .task-board-header .dropdown-menu-link-id strong .fa-caret-down { margin-left: 2px; color: #6e7681 !important }
+#board .task-board:hover .task-board-header .dropdown-menu-link-id strong { color: #fff !important }
+/* categoria: pílula neutra com um quadradinho da cor dela — o círculo colorido (e o tom do card) é só da
+   prioridade; quadrado = categoria, círculo = prioridade */
+#board .task-board-category {
+  --skt-cat: #a8b0b9;
+  display: inline-flex !important; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 62%;
+  box-sizing: border-box; height: 20px; margin-left: auto !important; margin-right: 0 !important; padding: 0 8px 0 7px !important; border-radius: 6px !important;
+  background: rgba(255, 255, 255, .04) !important; box-shadow: inset 0 0 0 1px #30363d;
+  font-size: 10.5px !important; font-weight: 700 !important; letter-spacing: .04em; line-height: 1 !important;
+}
+#board .task-board-category::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 2px; background: var(--skt-cat) }
+#board .task-board-category a { overflow: hidden; color: #adbac7 !important; text-overflow: ellipsis; white-space: nowrap; text-decoration: none !important }
+#board .task-board-category:hover { box-shadow: inset 0 0 0 1px #58a6ff }
+#board .task-board-category.color-red { --skt-cat: #ff7b72 }
+#board .task-board-category.color-yellow { --skt-cat: #e3b341 }
+#board .task-board-category.color-green { --skt-cat: #56d364 }
+#board .task-board-category.color-blue { --skt-cat: #58a6ff }
+#board .task-board-category.color-purple { --skt-cat: #bc8cff }
+#board .task-board-category.color-orange { --skt-cat: #ffa657 }
+#board .task-board-category.color-deep_orange { --skt-cat: #ff8a65 }
+#board .task-board-category.color-brown { --skt-cat: #c69c6d }
+#board .task-board-category.color-pink { --skt-cat: #ff7eb6 }
+#board .task-board-category.color-teal { --skt-cat: #39d0c8 }
+#board .task-board-category.color-cyan { --skt-cat: #56d4dd }
+#board .task-board-category.color-lime { --skt-cat: #b8e04a }
+#board .task-board-category.color-light_green { --skt-cat: #8ddb8c }
+#board .task-board-category.color-amber { --skt-cat: #f0b429 }
+#board .task-board-category.color-grey { --skt-cat: #a8b0b9 }
+#board .task-board-category.color-dark_grey { --skt-cat: #8b949e }
+
+/* ---------- título: no máximo 3 linhas (o completo aparece ao passar o mouse) ---------- */
+#board .task-board-title a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden }
+
+/* ---------- etiquetas: escuras com contorno (as cinza-claro gritavam mais que o título); prioridade e
+   bloqueio com cor e ícone ---------- */
+#board .task-tags { padding-top: 2px !important }
+#board .task-tags ul { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0 }
+#board .task-tags li.task-tag {
+  display: inline-flex; align-items: center; height: 20px; margin: 0 !important; padding: 0 7px !important; border: 0 !important;
+  border-radius: 6px !important; background: rgba(255, 255, 255, .04) !important; box-shadow: inset 0 0 0 1px #30363d;
+}
+#board .task-tags li.task-tag a { color: #adbac7 !important; font-size: 11px !important; font-weight: 600; letter-spacing: .02em; text-decoration: none !important }
+#board .task-tags li.task-tag:hover { box-shadow: inset 0 0 0 1px #58a6ff }
+#board .task-tags li.task-tag:has(> a[data-filter='tag:"BLOQUEADO"']) {
+  background: color-mix(in srgb, #f85149 12%, transparent) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, #f85149 35%, transparent);
+}
+#board .task-tags li.task-tag:has(> a[data-filter='tag:"BLOQUEADO"']) a { color: #f85149 !important }
+#board .task-tags li.task-tag:has(> a[data-filter='tag:"BLOQUEADO"']) a::before { content: '\f023  '; font: 9px FontAwesome; }
+/* etiqueta de complexidade vira medidor no rodapé; sem outras etiquetas, a linha some */
+#board .task-tags li.task-tag.skt-oculto { display: none !important }
+#board .task-tags:not(:has(li.task-tag:not(.skt-oculto))) { display: none !important }
+
+/* ---------- rodapé: complexidade, progresso e horas legíveis (sem os tons apagados do tema) ---------- */
+#board .task-board-icons { gap: 4px 0; padding: 4px 10px 8px !important }
+#board .task-board-icons-row { display: flex !important; align-items: center; flex-wrap: wrap; gap: 4px }
+#board .task-board-icons-row > span {
+  display: inline-flex !important; align-items: center; gap: 4px; height: 20px; margin: 0 !important; padding: 0 7px !important;
+  border: 0 !important; border-radius: 6px; background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px #262f3b;
+  color: #adbac7 !important; opacity: 1 !important; font-size: 11px !important; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+#board .task-board-icons-row > span .fa { color: #768390; font-size: 10px }
+#board .task-board-icons-row > span.skt-estourou { color: #f0883e !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, #f0883e 40%, transparent) }
+/* complexidade: não é mais usada (os cards não são votados) */
+#board .task-board-icons-row > .task-score { display: none !important }
+/* idade do card: faixa própria acima do rodapé, com o nome da fase e os dias — o mesmo relógio colorido do
+   filtro "Idade do card" (verde no prazo, amarelo atenção, laranja atrasado, vermelho crítico). No prazo
+   fica neutra (só o relógio verde); as outras fases tingem a faixa, mais forte quanto pior. A palavra e o
+   relógio deixam claro que é tempo, não prioridade (que é o tom do card e o círculo do número). */
+#board a.card-age-clock.skt-idade {
+  --skt-fase: #3fb950;
+  display: flex !important; align-items: center; gap: 6px; box-sizing: border-box; height: 24px; margin: 6px 10px 2px !important; padding: 0 9px !important;
+  border-radius: 6px; background: rgba(255, 255, 255, .03); box-shadow: inset 0 0 0 1px #262f3b;
+  color: #adbac7 !important; opacity: 1 !important; text-decoration: none !important; font-size: 11.5px !important; line-height: 1;
+}
+#board a.card-age-clock.skt-idade .fa { color: var(--skt-fase) !important; font-size: 13px; opacity: 1 !important; margin: 0 !important }
+#board a.card-age-clock.skt-idade b { font-weight: 700 }
+#board a.card-age-clock.skt-idade span { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; opacity: 1 !important }
+#board a.card-age-clock.skt-idade.card-age-color-yellow { --skt-fase: #d29922 }
+#board a.card-age-clock.skt-idade.card-age-color-orange { --skt-fase: #f0883e }
+#board a.card-age-clock.skt-idade.card-age-color-red { --skt-fase: #f85149 }
+#board a.card-age-clock.skt-idade:is(.card-age-color-yellow, .card-age-color-orange, .card-age-color-red) {
+  background: color-mix(in srgb, var(--skt-fase) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--skt-fase) 34%, transparent);
+  color: var(--skt-fase) !important;
+}
+#board a.card-age-clock.skt-idade.card-age-color-red { background: color-mix(in srgb, var(--skt-fase) 16%, transparent) }
+#board a.card-age-clock.skt-idade:hover { box-shadow: inset 0 0 0 1px #58a6ff }
+
+/* ---------- equipe: uma foto por função (vazio quando ninguém responde); a da etapa atual em destaque ---------- */
+#board .task-board-responsibles { display: none !important }
+.skt-equipe {
+  display: flex; justify-content: space-between; gap: 2px; margin: 0 10px; padding: 9px 0 8px;
+  border-top: 1px solid rgba(255, 255, 255, .06);
+}
+.skt-eq { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; flex: 1; text-decoration: none !important; cursor: pointer }
+.skt-eq-vazio { cursor: default }
+.skt-eq-foto {
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; overflow: hidden;
+  box-shadow: 0 0 0 2px #161d27, 0 0 0 3px #30363d; transition: transform .12s ease, box-shadow .12s ease;
+}
+.skt-eq-foto .avatar { margin: 0 !important }
+.skt-eq-foto .avatar, .skt-eq-foto .avatar-letter, .skt-eq-foto img {
+  width: 24px !important; height: 24px !important; min-width: 24px; border-radius: 50% !important;
+  font-size: 9.5px !important; font-weight: 700; line-height: 24px !important; text-align: center; object-fit: cover;
+}
+.skt-eq-vazio .skt-eq-foto { box-shadow: none; border: 1.5px dashed #2d333b; box-sizing: border-box }
+.skt-eq-papel { color: #768390; font: 700 9px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .05em }
+.skt-eq-vazio .skt-eq-papel { color: #444c56 }
+.skt-eq:not(.skt-eq-vazio):hover .skt-eq-foto { transform: translateY(-1px); box-shadow: 0 0 0 2px #161d27, 0 0 0 3px #58a6ff }
+.skt-eq:not(.skt-eq-vazio):hover .skt-eq-papel { color: #c9d1d9 }
+/* etapa atual: anel azul e rótulo aceso (no vazio, o tracejado acende: falta alguém) */
+.skt-eq-ativo .skt-eq-foto { box-shadow: 0 0 0 1.5px #161d27, 0 0 0 3px #388bfd }
+.skt-eq-ativo .skt-eq-papel { color: #58a6ff }
+.skt-eq-vazio.skt-eq-ativo .skt-eq-foto { border-color: #388bfd; box-shadow: none }
+
+/* ---------- complexidade: a palavra já diz o que é (Simples, Moderada, Complexa) e os 3 pontos dão a escala
+   num relance; neutro (a cor é da prioridade), mais claro quanto mais complexo ---------- */
+#board .task-board-icons-row > .skt-cx {
+  display: inline-flex !important; align-items: center; gap: 5px; flex: none; height: 20px; margin-left: auto !important; padding: 0 2px;
+  border-radius: 6px; color: #adbac7 !important; font-size: 11px; font-weight: 700; text-decoration: none !important; opacity: 1 !important;
+}
+#board .task-board-icons-row > .skt-cx:hover { color: #fff !important }
+.skt-cx-pontos { display: inline-flex; align-items: center; gap: 2px }
+.skt-cx-pontos i { display: block; width: 5px; height: 5px; border-radius: 50%; background: #373e47 }
+.skt-cx-1 .skt-cx-pontos i:nth-child(-n+1),
+.skt-cx-2 .skt-cx-pontos i:nth-child(-n+2),
+.skt-cx-3 .skt-cx-pontos i:nth-child(-n+3) { background: currentColor }
+#board .task-board-icons-row > .skt-cx-1 { color: #8b949e !important }
+#board .task-board-icons-row > .skt-cx-3 { color: #f0f6fc !important }
+
+/* ---------- progresso dos requisitos: barra com o número no começo do rodapé ---------- */
+#board .task-board-icons-row > span.skt-oculto { display: none !important }
+#board .task-board-icons-row-wrapper, #board .task-board-icons-row { flex: 1 1 auto; min-width: 0 }
+#board .task-board-icons-row > span.skt-progresso { flex: 1 1 auto; min-width: 70px; gap: 7px; padding: 0 7px 0 8px !important }
+.skt-progresso-trilho { flex: 1; height: 5px; border-radius: 3px; background: #2d333b; overflow: hidden }
+.skt-progresso-trilho i { display: block; height: 100%; min-width: 0; margin: 0 !important; padding: 0 !important; border-radius: 3px; background: #4493f8 }
+.skt-progresso b { min-width: 22px; color: #c9d1d9; font-weight: 700; text-align: right }
+.skt-progresso-zero b { color: #768390 }
+.skt-progresso-ok .skt-progresso-trilho i { background: #3fb950 }
+.skt-progresso-ok b { color: #3fb950 }
+
+/* ---------- mouse: o card responde (sobe 2px e ganha contorno); finalizados ficam mais apagados ---------- */
+#board .task-board { transition: transform .12s ease, box-shadow .12s ease, opacity .12s ease }
+html:not(.skt-arrastando) #board .task-board.draggable-item:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--skt-cor) calc(var(--skt-borda) + 20%), #57606a), 0 12px 24px -8px rgba(0, 0, 0, .65) !important;
+}
+html:not(.skt-arrastando) #board .task-board:not(.draggable-item):hover { box-shadow: inset 0 0 0 1px #3d444d !important }
+#board .task-board.task-board-status-closed { opacity: .62 }
+#board .task-board.task-board-status-closed:hover { opacity: 1 }
+@media (prefers-reduced-motion: reduce) { #board .task-board { transition: none } html:not(.skt-arrastando) #board .task-board.draggable-item:hover { transform: none } }
+
+/* ---------- esqueleto do carregamento no formato destes cards (ponto da cor, pílula da categoria,
+   rodapé em chips e a faixa da equipe) — substitui o desenho de content/quadro.css ---------- */
+html #board-container::after {
+  background: linear-gradient(#0d1117, #0d1117) 0 0 / 22px 100% no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='272' height='420'%3E%3Cmask id='h'%3E%3Crect width='272' height='420' fill='%23fff'/%3E%3Crect x='20' width='220' height='211' rx='8'/%3E%3Crect x='20' y='223' width='220' height='185' rx='8'/%3E%3C/mask%3E%3Crect width='260' height='420' fill='%23000' mask='url%28%23h%29'/%3E%3Crect x='260' width='12' height='420' fill='%230d1117'/%3E%3Cg opacity='.86'%3E%3Crect x='20' width='220' height='211' rx='8' fill='%23161d27'/%3E%3Crect x='20' y='223' width='220' height='185' rx='8' fill='%23161d27'/%3E%3Ccircle cx='34' cy='18' r='3.5' fill='%232a3442'/%3E%3Crect x='42' y='14' width='50' height='9' rx='4' fill='%23222b38'/%3E%3Crect x='170' y='11' width='60' height='14' rx='4' fill='%23222b38'/%3E%3Crect x='30' y='36' width='186' height='9' rx='4' fill='%23222b38'/%3E%3Crect x='30' y='52' width='132' height='9' rx='4' fill='%23222b38'/%3E%3Crect x='30' y='70' width='46' height='18' rx='5' fill='%231d2531'/%3E%3Crect x='80' y='70' width='52' height='18' rx='5' fill='%231d2531'/%3E%3Crect x='30' y='100' width='200' height='22' rx='6' fill='%231b222d'/%3E%3Crect x='30' y='130' width='150' height='18' rx='5' fill='%231d2531'/%3E%3Crect x='186' y='130' width='44' height='18' rx='5' fill='%231d2531'/%3E%3Crect x='30' y='158' width='200' height='1' fill='%231f2733'/%3E%3Ccircle cx='41' cy='180' r='11' fill='%231d2531'/%3E%3Crect x='34' y='198' width='14' height='5' rx='2.5' fill='%231a212c'/%3E%3Ccircle cx='77' cy='180' r='11' fill='%231d2531'/%3E%3Crect x='70' y='198' width='14' height='5' rx='2.5' fill='%231a212c'/%3E%3Ccircle cx='112' cy='180' r='11' fill='%231d2531'/%3E%3Crect x='105' y='198' width='14' height='5' rx='2.5' fill='%231a212c'/%3E%3Ccircle cx='148' cy='180' r='11' fill='%231d2531'/%3E%3Crect x='141' y='198' width='14' height='5' rx='2.5' fill='%231a212c'/%3E%3Ccircle cx='183' cy='180' r='11' fill='%231d2531'/%3E%3Crect x='176' y='198' width='14' height='5' rx='2.5' fill='%231a212c'/%3E%3Ccircle cx='219' cy='180' r='11' fill='%231d2531'/%3E%3Crect x='212' y='198' width='14' height='5' rx='2.5' fill='%231a212c'/%3E%3Ccircle cx='34' cy='241' r='3.5' fill='%232a3442'/%3E%3Crect x='42' y='237' width='50' height='9' rx='4' fill='%23222b38'/%3E%3Crect x='170' y='234' width='60' height='14' rx='4' fill='%23222b38'/%3E%3Crect x='30' y='259' width='186' height='9' rx='4' fill='%23222b38'/%3E%3Crect x='30' y='275' width='132' height='9' rx='4' fill='%23222b38'/%3E%3Crect x='30' y='297' width='200' height='22' rx='6' fill='%231b222d'/%3E%3Crect x='30' y='327' width='150' height='18' rx='5' fill='%231d2531'/%3E%3Crect x='186' y='327' width='44' height='18' rx='5' fill='%231d2531'/%3E%3Crect x='30' y='355' width='200' height='1' fill='%231f2733'/%3E%3Ccircle cx='41' cy='377' r='11' fill='%231d2531'/%3E%3Crect x='34' y='395' width='14' height='5' rx='2.5' fill='%231a212c'/%3E%3Ccircle cx='77' cy='377' r='11' fill='%231d2531'/%3E%3Crect x='70' y='395' width='14' height='5' rx='2.5' fill='%231a212c'/%3E%3Ccircle cx='112' cy='377' r='11' fill='%231d2531'/%3E%3Crect x='105' y='395' width='14' height='5' rx='2.5' fill='%231a212c'/%3E%3Ccircle cx='148' cy='377' r='11' fill='%231d2531'/%3E%3Crect x='141' y='395' width='14' height='5' rx='2.5' fill='%231a212c'/%3E%3Ccircle cx='183' cy='377' r='11' fill='%231d2531'/%3E%3Crect x='176' y='395' width='14' height='5' rx='2.5' fill='%231a212c'/%3E%3Ccircle cx='219' cy='377' r='11' fill='%231d2531'/%3E%3Crect x='212' y='395' width='14' height='5' rx='2.5' fill='%231a212c'/%3E%3C/g%3E%3C/svg%3E") 22px 0 / 272px 420px repeat;
+}

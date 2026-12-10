@@ -439,9 +439,8 @@ html:has(header.skt-cab) #dropdown .card-age-filter-option:has(.card-age-color-y
 html:has(header.skt-cab) #dropdown .card-age-filter-option:has(.card-age-color-orange) { --skt-idade: #f0883e }
 html:has(header.skt-cab) #dropdown .card-age-filter-option:has(.card-age-color-red) { --skt-idade: #f85149 }
 html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li > a.card-age-filter-option > i.fa {
-  display: block !important; flex: none; width: 8px !important; height: 8px; margin: 0 4px 0 2px; padding: 0;
-  border-radius: 50%; background: var(--skt-idade); font-size: 0 !important; color: transparent !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--skt-idade) 22%, transparent);
+  /* o mesmo relógio colorido da faixa de idade nos cards */
+  display: block !important; flex: none; width: 16px !important; margin: 0 2px 0 0; color: var(--skt-idade) !important; font-size: 14px; text-align: center;
 }
 html:has(header.skt-cab) #dropdown .card-age-filter-option .card-age-filter-count {
   display: inline-flex !important; align-items: center; justify-content: center; box-sizing: border-box;
@@ -462,4 +461,4 @@ html:has(header.skt-cab) #dropdown .card-age-filter-option[aria-checked="true"] 
 html:has(header.skt-cab) #dropdown .card-age-filter-option.skt-idade-zero .card-age-filter-count {
   background: transparent !important; color: #6e7681 !important; box-shadow: inset 0 0 0 1px #30363d;
 }
-html:has(header.skt-cab) #dropdown .card-age-filter-option.skt-idade-zero > i.fa { opacity: .4 }
+html:has(header.skt-cab) #dropdown .card-age-filter-option.skt-idade-zero > i.fa { opacity: .45 }

@@ -17,6 +17,17 @@ export const KANBOARD_MATCH = "https://kanboard.sci.com.br/*";
  */
 export const VISUAL_AREAS = [
   {
+    id: "dicas",
+    titulo: "Dicas ao passar o mouse",
+    grupo: "Geral",
+    descricao: "Explicação curta ao parar o mouse sobre botões, ícones, etiquetas e números, no visual da extensão. Itens sem explicação no Kanboard também ganham uma.",
+    js: ["content/dica.js"],
+    css: ["content/dica.css"],
+    runAt: "document_start",
+    flag: "__sktDica",
+    marca: "[data-skt-dica]",
+  },
+  {
     id: "cabecalho",
     titulo: "Cabeçalho e sprints",
     grupo: "Sprint",
@@ -41,6 +52,17 @@ export const VISUAL_AREAS = [
       { chave: "sktQuadroRoda", titulo: "Rolar para os lados com a roda do mouse", descricao: "Girar a roda anda pelo quadro na horizontal. Dentro de uma coluna com mais cards, rola a coluna primeiro. Também no botão ao lado das visões, no quadro.", padrao: false },
     ],
     marca: "#board-container.skt-quadro-pronto",
+  },
+  {
+    id: "cards",
+    titulo: "Cards do quadro",
+    grupo: "Sprint",
+    descricao: "Cor da prioridade no card inteiro (só os urgentes ganham tom), equipe com a foto de cada função e a da etapa atual em destaque, horas em h/min, barra de progresso dos requisitos e etiquetas de prioridade com cor.",
+    js: ["content/cards.js"],
+    css: ["content/cards.css"],
+    runAt: "document_start",
+    flag: "__sktCards",
+    marca: "#board .task-board[data-skt-card]",
   },
   {
     id: "resumo",
@@ -116,4 +138,4 @@ export function areasAtivas(cfg) {
 }
 
 /** Grupos das telas, na ordem em que aparecem nas configurações. */
-export const VISUAL_GRUPOS = ["Sprint", "Card", "Requisitos"];
+export const VISUAL_GRUPOS = ["Geral", "Sprint", "Card", "Requisitos"];
