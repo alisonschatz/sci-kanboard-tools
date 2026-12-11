@@ -6,11 +6,15 @@
  * Modelos de texto, controle de horas e Nova solicitação continuam valendo nos dois modos.
  */
 
-export const VISUAL_KEY = "kanboardVisual";
+// "2": desde a 7.1 o visual começa desligado para todos — instalação nova e quem já tinha (a chave
+// antiga, com o visual ligado, é ignorada e apagada). Só liga pelas configurações (⋯ › Visual do Kanboard).
+export const VISUAL_KEY = "kanboardVisual2";
+export const VISUAL_KEY_ANTIGA = "kanboardVisual";
 export const KANBOARD_MATCH = "https://kanboard.sci.com.br/*";
 
 /**
- * grupo: título sob o qual a tela aparece nas configurações;
+ * modulo: "board" ou "card" (como aparece nas configurações), ou "laboratorio" (recurso em teste);
+ * oculta: não aparece no popup nem nas contagens, começa desligada e só é ligada no laboratório das configurações;
  * opcoes: ajustes dentro da tela, cada um numa chave própria do storage.sync;
  * flag:  global que o script grava ao carregar (no mundo isolado da extensão);
  * marca: seletor presente quando o script já mexeu na página aberta.
@@ -19,7 +23,7 @@ export const VISUAL_AREAS = [
   {
     id: "dicas",
     titulo: "Dicas ao passar o mouse",
-    grupo: "Geral",
+    modulo: "board",
     descricao: "Explicação curta ao parar o mouse sobre botões, ícones, etiquetas e números, no visual da extensão. Itens sem explicação no Kanboard também ganham uma.",
     js: ["content/dica.js"],
     css: ["content/dica.css"],
@@ -30,7 +34,7 @@ export const VISUAL_AREAS = [
   {
     id: "cabecalho",
     titulo: "Cabeçalho e sprints",
-    grupo: "Sprint",
+    modulo: "board",
     descricao: "Troque de sprint pelo título ou com B / Ctrl+K, com as sprints agrupadas por time e busca. O selo SKT volta ao original.",
     js: ["content/cabecalho.js"],
     css: ["content/cabecalho.css"],
@@ -41,7 +45,7 @@ export const VISUAL_AREAS = [
   {
     id: "quadro",
     titulo: "Quadro",
-    grupo: "Sprint",
+    modulo: "board",
     descricao: "Cada coluna rola sozinha, com atalhos para o topo e o fim. Navegue entre colunas pelo rodapé ou pelas setas do teclado.",
     js: ["content/quadro.js"],
     css: ["content/quadro.css"],
@@ -56,8 +60,9 @@ export const VISUAL_AREAS = [
   {
     id: "cards",
     titulo: "Cards do quadro",
-    grupo: "Sprint",
-    descricao: "Cor da prioridade no card inteiro (só os urgentes ganham tom), equipe com a foto de cada função e a da etapa atual em destaque, horas em h/min, barra de progresso dos requisitos e etiquetas de prioridade com cor.",
+    modulo: "laboratorio",
+    oculta: true,
+    descricao: "Cor da prioridade no card inteiro, idade em faixa com a fase, complexidade em pontos, equipe com a foto de cada função, horas em h/min e barra de progresso.",
     js: ["content/cards.js"],
     css: ["content/cards.css"],
     runAt: "document_start",
@@ -67,8 +72,8 @@ export const VISUAL_AREAS = [
   {
     id: "resumo",
     titulo: "Resumo",
-    grupo: "Card",
-    descricao: "Índice das seções, horas em h/min e motivo do bloqueio no topo. Campos vazios ficam recolhidos.",
+    modulo: "card",
+    descricao: "Índice das seções e horas em h/min. Campos vazios ficam recolhidos.",
     js: ["content/resumo.js"],
     css: ["content/resumo.css"],
     flag: "__sktResumo",
@@ -77,10 +82,10 @@ export const VISUAL_AREAS = [
   {
     id: "menu",
     titulo: "Menu lateral",
-    grupo: "Card",
-    descricao: "Ícones nos itens, página atual destacada e Cancelar separado dos demais.",
-    js: ["content/menu.js"],
-    css: ["content/menu.css"],
+    modulo: "card",
+    descricao: "Ícones nos itens, página atual destacada, Cancelar separado dos demais e Mover para coluna sem voltar ao quadro. Editar, Mover, Liberar e Cancelar mostram o que vai acontecer antes de confirmar.",
+    js: ["content/menu.js", "content/mover.js", "content/janelas.js"],
+    css: ["content/menu.css", "content/mover.css", "content/janelas.css"],
     runAt: "document_start",
     flag: "__sktMenu",
     marca: '#task-view .sidebar[data-skt-menu]',
@@ -88,7 +93,7 @@ export const VISUAL_AREAS = [
   {
     id: "atividades",
     titulo: "Atividades",
-    grupo: "Card",
+    modulo: "card",
     descricao: "Filtre por tipo e veja o histórico inteiro numa página, separado por dia.",
     js: ["content/atividades.js"],
     css: ["content/atividades.css"],
@@ -98,7 +103,7 @@ export const VISUAL_AREAS = [
   {
     id: "teste",
     titulo: "Teste do requisito",
-    grupo: "Requisitos",
+    modulo: "card",
     descricao: "Aprove, reprove ou inicie direto na linha do requisito. Ao reprovar, o motivo é obrigatório e o rascunho fica salvo.",
     js: ["content/teste.js"],
     css: ["content/teste.css"],
@@ -108,7 +113,7 @@ export const VISUAL_AREAS = [
   {
     id: "requisito",
     titulo: "Novo requisito",
-    grupo: "Requisitos",
+    modulo: "card",
     descricao: "Formulário em tela cheia, com RF/RNF numerado e rascunho salvo.",
     js: ["content/requisito.js"],
     flag: "__sktRequisito",
@@ -117,11 +122,11 @@ export const VISUAL_AREAS = [
 ];
 
 export const VISUAL_PADRAO = {
-  otimizado: true,
-  areas: Object.fromEntries(VISUAL_AREAS.map((a) => [a.id, true])),
+  otimizado: false,
+  areas: Object.fromEntries(VISUAL_AREAS.map((a) => [a.id, false])),
 };
 
-/** Mescla o que foi salvo com o padrão. Telas novas chegam ligadas. */
+/** Mescla o que foi salvo com o padrão (tudo desligado). */
 export function normalizarVisual(salvo) {
   const areas = { ...VISUAL_PADRAO.areas };
   const s = salvo && typeof salvo === "object" ? salvo : {};
@@ -137,5 +142,11 @@ export function areasAtivas(cfg) {
   return new Set(VISUAL_AREAS.filter((a) => cfg.areas[a.id]).map((a) => a.id));
 }
 
-/** Grupos das telas, na ordem em que aparecem nas configurações. */
-export const VISUAL_GRUPOS = ["Geral", "Sprint", "Card", "Requisitos"];
+/** Módulos das configurações, na ordem em que aparecem. */
+export const VISUAL_MODULOS = [
+  { id: "board", titulo: "Módulo Board", descricao: "O quadro e o que fica em volta dele: cabeçalho, sprints, colunas e dicas." },
+  { id: "card", titulo: "Módulo Card", descricao: "As telas de dentro do card: resumo, menu, atividades e requisitos." },
+];
+
+/** Telas que aparecem no popup e nas contagens (as ocultas ficam só no laboratório das configurações). */
+export const VISUAL_VISIVEIS = VISUAL_AREAS.filter((a) => !a.oculta);

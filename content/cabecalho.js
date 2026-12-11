@@ -244,7 +244,7 @@
   }, true);
 
   // ---------- painel do selo: saída rápida para o original ----------
-  // Só desliga: no modo original a extensão não injeta nada (nem este selo), então religar fica no popup.
+  // Só desliga: no modo original a extensão não injeta nada (nem este selo), então religar fica nas configurações.
 
   let selo = null, seloBotao = null;
   const enviar = (msg) => new Promise((ok) => {
@@ -269,10 +269,9 @@
         </button>
         <button type="button" role="menuitem" class="skt-selo-item" data-selo="telas">
           <i class="fa fa-sliders fa-fw" aria-hidden="true"></i>
-          <span><strong>Escolher telas…</strong><span>Ligar ou desligar cada tela nas configurações</span></span>
+          <span><strong>Módulos do visual…</strong><span>Ligar ou desligar Board e Card nas configurações</span></span>
         </button>
-      </div>
-      <p class="skt-selo-rodape" data-selo-rodape><i class="fa fa-info-circle" aria-hidden="true"></i>Para religar: ícone da extensão › Atalhos</p>`;
+      </div>`;
     selo.addEventListener('click', (e) => {
       const it = e.target.closest('[data-selo]');
       if (!it || it.disabled) return;
@@ -315,10 +314,10 @@
     const r = await enviar({ action: Msg.visualEstado || 'visual:estado' });
     const areas = r?.cfg?.areas;
     if (areas && selo) {
-      const ids = Object.keys(areas), n = ids.filter((k) => areas[k]).length;
-      selo.querySelector('[data-selo-sub]').textContent = n === ids.length
-        ? `Visual otimizado · todas as ${ids.length} telas`
-        : `Visual otimizado · ${n} de ${ids.length} telas`;
+      const MOD = { board: ['dicas', 'cabecalho', 'quadro'], card: ['resumo', 'menu', 'atividades', 'teste', 'requisito'] };
+      const liga = (m) => MOD[m].some((k) => areas[k]);
+      selo.querySelector('[data-selo-sub]').textContent = liga('board') && liga('card') ? 'Módulos Board e Card ligados'
+        : liga('board') ? 'Módulo Board ligado' : 'Módulo Card ligado';
     }
   }
 

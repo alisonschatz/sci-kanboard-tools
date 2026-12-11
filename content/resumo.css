@@ -34,13 +34,6 @@
 .skt-tags-linha>ul{flex:1}
 .skt-campos-btn{flex-shrink:0;margin:0;padding:3px 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;font-size:12px;cursor:pointer;opacity:.6}
 .skt-campos-btn:hover{opacity:1;background:var(--skt-fundo)}
-.skt-bloqueio{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin:8px 0 10px;padding:8px 12px;border:1px solid color-mix(in srgb,#e5484d 30%,transparent);border-radius:8px;background:color-mix(in srgb,#e5484d 6%,transparent);font-size:13px;line-height:1.45}
-.skt-bloqueio-tag{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,#e5484d 18%,transparent);color:#f2777b;font-size:12px;font-weight:700}
-.skt-bloqueio-motivo{flex:1;min-width:220px;font-weight:500}
-.skt-bloqueio-sem{font-weight:400;opacity:.7}
-.skt-bloqueio-meta{flex-shrink:0;font-size:12px;color:var(--skt-suave)}
-.skt-bloqueio-link{color:inherit!important;text-decoration:underline!important;text-underline-offset:2px;font-weight:600}
-.skt-bloqueio-link:hover{color:var(--skt-acc)!important}
 /* ── Índice das seções ──
    Solto: um cartão discreto logo abaixo do resumo. Preso: encaixa rente às barras do Kanboard,
    como uma continuação delas (sem o vão que deixava o conteúdo aparecer por cima), com vidro
@@ -133,5 +126,66 @@ tr.skt-nao-iniciada:hover>td>:not(.subtask-table-td),tr.skt-nao-iniciada:hover .
 .skt-com-tudo .comment.skt-com-pausa{display:block;opacity:.6}
 .skt-com-btn{display:block;margin:8px 0;padding:4px 10px;border:1px dashed var(--skt-linha);border-radius:6px;background:none;color:inherit;font:inherit;font-size:12px;cursor:pointer;opacity:.75}
 .skt-com-btn:hover{opacity:1;background:var(--skt-fundo)}
-.comment.skt-piscar{animation:skt-piscar 1.6s ease}
-@keyframes skt-piscar{0%,60%{background:color-mix(in srgb,var(--skt-acc) 22%,transparent)}100%{background:transparent}}
+
+/* ── Outras abas do card: Transições, Estatísticas e Rastreamento de tempo ──
+   aparece pronta (o mesmo cabeçalho do Resumo e as tabelas já arrumadas); se o script falhar, em 1,5 s */
+#task-view .sidebar-content:has(> .page-header + :is(table, .panel)):not([data-skt-aba-pronta])>*{visibility:hidden;animation:skt-revela 0s linear 1.5s forwards}
+#task-view .sidebar-content.skt-aba[data-skt-aba-pronta]>*{animation:skt-surge .16s ease-out}
+.skt-aba>.page-header{margin:22px 0 12px!important;padding:0!important;border:0!important}
+.skt-aba>.page-header h2{margin:0!important;font-size:17px!important;font-weight:700!important}
+.skt-aba>h3{margin:22px 0 10px!important;font-size:14px!important;font-weight:700!important;color:var(--skt-suave)}
+
+/* números-chave */
+.skt-numeros{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 6px}
+.skt-numero{display:flex;flex-direction:column;gap:3px;min-width:150px;padding:12px 16px;border:1px solid var(--skt-linha);border-radius:10px;background:var(--skt-fundo)}
+.skt-numero-rot{font-size:12px;color:var(--skt-suave)}
+.skt-numero strong{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.skt-numero-extra{font-size:11.5px;color:var(--skt-suave)}
+.skt-nota{margin:2px 0 4px;font-size:12px;color:var(--skt-suave)}
+.skt-nota::before{content:'';display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:#3fb950;vertical-align:1px;animation:skt-nota-pulso 2s ease-in-out infinite}
+@keyframes skt-nota-pulso{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.skt-nota::before{animation:none}}
+.skt-numero-apagado strong{font-size:15px;color:var(--skt-suave)}
+.skt-numero-alerta{border-color:color-mix(in srgb,#f0883e 45%,transparent);background:color-mix(in srgb,#f0883e 9%,transparent)}
+.skt-numero-alerta strong,.skt-numero-alerta .skt-numero-rot{color:#f0883e}
+
+/* tabelas */
+.skt-aba table.skt-tabela{width:100%;border-collapse:separate!important;border-spacing:0;border:1px solid var(--skt-linha)!important;border-radius:10px;overflow:hidden;background:none!important}
+.skt-aba table.skt-tabela tr{background:none!important}
+.skt-aba table.skt-tabela th{padding:9px 12px!important;border:0!important;border-bottom:1px solid var(--skt-linha)!important;background:var(--skt-fundo)!important;font-size:11px!important;font-weight:700!important;letter-spacing:.05em;text-transform:uppercase;color:var(--skt-suave)!important;text-align:left}
+.skt-aba table.skt-tabela th a{color:inherit!important}
+.skt-aba table.skt-tabela td{padding:9px 12px!important;border:0!important;border-bottom:1px solid var(--skt-linha)!important;vertical-align:middle;font-size:13px}
+.skt-aba table.skt-tabela tr:last-child td{border-bottom:0!important}
+.skt-aba table.skt-tabela tr:hover td{background:var(--skt-fundo)}
+.skt-aba table.skt-tabela td b{font-weight:600}
+.skt-hora{color:var(--skt-suave);font-variant-numeric:tabular-nums}
+.skt-linha-zero td{opacity:.5}
+.skt-uma-linha{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* etapa do fluxo: a mesma cor em todas as abas; "Aguardando X" com contorno tracejado da cor de X */
+.skt-etapa{--c:#8b949e;display:inline-block;padding:1px 9px;border-radius:999px;border:1px solid color-mix(in srgb,var(--c) 40%,transparent);background:color-mix(in srgb,var(--c) 14%,transparent);color:color-mix(in srgb,var(--c) 80%,currentColor);font-size:12px;font-weight:600;line-height:1.6;white-space:nowrap}
+.skt-etapa-espera{border-style:dashed;background:none}
+.skt-etapa[data-etapa="dev"]{--c:#4493f8}
+.skt-etapa[data-etapa="review"]{--c:#a371f7}
+.skt-etapa[data-etapa="teste"]{--c:#d29922}
+.skt-etapa[data-etapa="aprov"]{--c:#39c5cf}
+.skt-etapa[data-etapa="lib"]{--c:#3fb950}
+.skt-etapa[data-etapa="fim"]{--c:#8b949e}
+.skt-etapa[data-etapa="reprov"]{--c:#f85149}
+.skt-para::before{content:'→';margin-right:8px;color:var(--skt-suave)}
+
+/* tempo: valor curto + barra proporcional ao maior da tabela */
+td.skt-tempo{min-width:180px}
+.skt-tempo-val{display:inline-block;min-width:64px;font-weight:600;font-variant-numeric:tabular-nums}
+.skt-tempo-barra{display:inline-block;width:calc(100% - 76px);max-width:220px;height:6px;margin-left:8px;border-radius:3px;background:var(--skt-linha);vertical-align:middle;overflow:hidden}
+.skt-tempo-barra i{display:block;height:100%;border-radius:3px;background:var(--skt-acc)}
+td.skt-tempo-req{white-space:nowrap}
+td.skt-tempo-req .dropdown{display:inline-block;margin-right:6px;opacity:.55}
+td.skt-tempo-req .dropdown:hover{opacity:1}
+td.skt-tempo-req .skt-tempo-val{box-sizing:content-box;width:auto;min-width:64px;margin-right:12px;white-space:nowrap}
+
+/* gráfico de Estatísticas: cores da extensão */
+.skt-grafico{padding:12px;border:1px solid var(--skt-linha);border-radius:10px}
+.skt-grafico .c3-bar,.skt-grafico rect.bar{fill:var(--skt-acc)!important;stroke:none!important}
+.skt-grafico .tick text,.skt-grafico text{fill:var(--skt-suave)!important}
+.skt-grafico .domain,.skt-grafico .tick line{stroke:var(--skt-linha)!important}

@@ -1,6 +1,5 @@
 import "../shared/messages.js";
 import { SETTINGS_KEY, normalizeSettings } from "../shared/settings.js";
-import { VISUAL_KEY, VISUAL_AREAS, normalizarVisual, areasAtivas } from "../shared/visual.js";
 
 // Popup: cinco abas fixas (Horas, Erros, Solicitação, Modelos, Atalhos).
 // "Horas" mostra o expediente e o apontamento de horas nos cards; "Atalhos"
@@ -152,7 +151,6 @@ async function init() {
 function bindEvents() {
   $('openOptions').addEventListener('click', () => openOptions());
   $('atalhos').addEventListener('click', onAtalhosClick);
-  $('atalhos').addEventListener('keydown', onVisualPopup);
   $('erros').addEventListener('click', onErrosClick);
   $('requestGate').addEventListener('click', (e) => { const b = e.target.closest('[data-conectar]'); if (b) openOptions(b.dataset.conectar); });
   document.querySelectorAll('.tab[data-view]').forEach((t) => t.addEventListener('click', () => showView(t.dataset.view)));
@@ -181,10 +179,6 @@ function bindEvents() {
     if (area === 'sync' && changes[SETTINGS_KEY]) {
       settings = normalizeSettings(changes[SETTINGS_KEY].newValue || {});
       if (view === 'agora') renderAgora();
-    }
-    if (area === 'sync' && changes[VISUAL_KEY] && !visualPop.emVoo) {
-      visualPop.cfg = normalizarVisual(changes[VISUAL_KEY].newValue);
-      renderVisualPopup();
     }
     if (area !== 'local') return;
     if (changes[SPRINT_CACHE_KEY]) { sprintNomes = changes[SPRINT_CACHE_KEY].newValue || []; if (view === 'agora') renderHeader(); }
@@ -1068,92 +1062,32 @@ async function openBacklog(id) {
 
 // ── Atalhos ──────────────────────────────────────────────────────────────
 
-function atalhoRow({ id, icon, title, sub, ok = false, fim = '' }) {
+function atalhoRow({ id, icon, title, sub, ok = false }) {
   return `<div class="atalho-linha">
       <button type="button" class="atalho" data-abrir="${id}">
         <span class="atalho-ico">${SITE_ICONS[icon]}</span>
         <span class="atalho-text"><strong>${esc(title)}</strong><span class="${ok ? 'ok' : ''}">${sub}</span></span>
-        ${fim ? '' : `<span class="atalho-go">${CHEVRON}</span>`}
-      </button>${fim}</div>`;
+        <span class="atalho-go">${CHEVRON}</span>
+      </button></div>`;
 }
 
 function renderAtalhos() {
-  const { cfg, recarregar, carregado } = visualPop;
-  const n = areasAtivas(cfg).size;
-  const total = VISUAL_AREAS.length;
-  const estadoVisual = !cfg.otimizado ? 'Visual original'
-    : n === total ? 'Visual otimizado'
-    : n === 0 ? 'Visual original (nenhuma tela)'
-    : `Visual personalizado (${n}/${total})`;
-  const contaKb = contas.kanboard ? '<span class="ok">Conta conectada</span>' : 'Sprints e cards';
-  // o visual do Kanboard mora na própria linha do Kanboard: um interruptor ao lado (abrir continua no resto da linha)
-  const chave = `<button type="button" class="pop-chave" role="switch" aria-checked="${cfg.otimizado}" data-visual-chave
-      title="${cfg.otimizado ? 'Visual otimizado ligado. Clique para ver o Kanboard original.' : 'Visual original. Clique para ligar o visual otimizado.'}"
-      aria-label="Visual otimizado do Kanboard"${carregado ? '' : ' disabled'}><span></span></button>`;
+  const contaKb = contas.kanboard ? 'Conta conectada' : 'Sprints e cards';
   const sites = [
-    atalhoRow({ id: 'kanboard', icon: 'kanboard', title: 'Kanboard', sub: `${contaKb} · ${esc(estadoVisual)}`, fim: chave }),
+    atalhoRow({ id: 'kanboard', icon: 'kanboard', title: 'Kanboard', sub: esc(contaKb), ok: contas.kanboard }),
     atalhoRow({
       id: 'painel', icon: 'painel', title: 'Painel de erros SQL',
       sub: esc(contas.painel ? 'Conta conectada' : 'Erros SQL de cada projeto'), ok: contas.painel,
     }),
     atalhoRow({ id: 'intranet', icon: 'intranet', title: 'Intranet', sub: esc(contas.intranet ? 'Conta conectada' : 'Solicitações SCI'), ok: contas.intranet }),
   ].join('');
-  const aviso = recarregar
-    ? `<div class="pop-visual-aviso" role="status"><span>${recarregar === 1 ? 'Uma aba do Kanboard está com o visual anterior.' : `${recarregar} abas do Kanboard estão com o visual anterior.`}</span><button type="button" class="link-btn" data-visual-recarregar>Recarregar</button></div>`
-    : '';
   const extensao = cloudAvailable
     ? `<section><h2 class="section-title">Na extensão</h2><div class="list">${atalhoRow({ id: 'backlog', icon: 'backlog', title: 'Backlog técnico', sub: 'Votação e relatório por período' })}</div></section>`
     : '';
-  $('atalhos').innerHTML = `<section><h2 class="section-title">Sistemas</h2><div class="list">${sites}</div>${aviso}</section>${extensao}`;
-  if (!carregado) carregarVisualPopup();
-}
-
-// ── Visual do Kanboard (interruptor na linha do Kanboard; o ajuste por tela fica nas configurações) ──
-
-const visualPop = { carregado: false, cfg: normalizarVisual(), recarregar: 0, emVoo: 0 };
-
-async function carregarVisualPopup() {
-  visualPop.carregado = true;
-  const r = await send({ action: Message.visualEstado });
-  visualPop.cfg = normalizarVisual(r?.cfg ?? (await chrome.storage.sync.get(VISUAL_KEY))[VISUAL_KEY]);
-  visualPop.recarregar = r?.recarregar || 0;
-  renderVisualPopup();
-}
-
-function renderVisualPopup() {
-  if (view === 'atalhos' && $('atalhos')) renderAtalhos();
-}
-
-async function escolherVisualPopup(otimizado) {
-  if (visualPop.cfg.otimizado === otimizado) return;
-  visualPop.cfg = { ...visualPop.cfg, otimizado };
-  // o interruptor desliza na hora (mesmo elemento); a linha é redesenhada quando o salvamento volta
-  $('atalhos')?.querySelector('[data-visual-chave]')?.setAttribute('aria-checked', String(otimizado));
-  visualPop.emVoo++;
-  const r = await send({ action: Message.visualSalvar, cfg: visualPop.cfg });
-  setTimeout(() => { visualPop.emVoo--; }, 300);
-  if (!r || r.erro) await chrome.storage.sync.set({ [VISUAL_KEY]: visualPop.cfg }).catch(() => {});
-  visualPop.recarregar = r?.recarregar || 0;
-  await new Promise((ok) => setTimeout(ok, 180)); // deixa o deslize terminar antes de redesenhar
-  renderVisualPopup();
-  $('atalhos')?.querySelector('[data-visual-chave]')?.focus();
-}
-
-/** Interruptor do visual e "Recarregar". Devolve true se tratou o evento. */
-function onVisualPopup(e) {
-  if (e.type === 'keydown') return false; // o interruptor é um botão: Enter e Espaço já viram clique
-  if (e.target.closest('[data-visual-chave]')) { escolherVisualPopup(!visualPop.cfg.otimizado); return true; }
-  const rec = e.target.closest('[data-visual-recarregar]');
-  if (rec) {
-    rec.disabled = true;
-    send({ action: Message.visualRecarregar }).then(() => { visualPop.recarregar = 0; renderVisualPopup(); });
-    return true;
-  }
-  return false;
+  $('atalhos').innerHTML = `<section><h2 class="section-title">Sistemas</h2><div class="list">${sites}</div></section>${extensao}`;
 }
 
 function onAtalhosClick(e) {
-  if (onVisualPopup(e)) return undefined;
   const alvo = e.target.closest('[data-abrir]')?.dataset.abrir;
   const url = { kanboard: KANBOARD_URL, painel: PAINEL_URL, intranet: INTRANET_URL, backlog: chrome.runtime.getURL('backlog/backlog.html') }[alvo];
   if (!url) return undefined;

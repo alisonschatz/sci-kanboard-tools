@@ -11,7 +11,7 @@
  *    para não perder um texto em edição).
  */
 
-import { VISUAL_KEY, VISUAL_AREAS, KANBOARD_MATCH, normalizarVisual, areasAtivas } from "../shared/visual.js";
+import { VISUAL_KEY, VISUAL_KEY_ANTIGA, VISUAL_AREAS, KANBOARD_MATCH, normalizarVisual, areasAtivas } from "../shared/visual.js";
 
 const Message = globalThis.SKTMessage;
 const PREFIXO = "skt-visual-";
@@ -137,6 +137,8 @@ export function registerVisualKanboard() {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "sync" && changes[VISUAL_KEY]) sincronizarRegistro().catch(console.error);
   });
+  // a configuração antiga (visual ligado por padrão) sai: todos começam com o visual desligado
+  chrome.storage.sync.remove(VISUAL_KEY_ANTIGA).catch(() => {});
   // barato e idempotente: garante o registro mesmo se o navegador o perdeu
   sincronizarRegistro().catch(console.error);
 }

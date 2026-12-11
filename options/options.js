@@ -1,7 +1,7 @@
 import "../shared/messages.js";
 import { DEFAULTS, SETTINGS_KEY, normalizeSettings } from '../shared/settings.js';
 import { initLibrary } from './library.js';
-import { VISUAL_KEY, VISUAL_AREAS, VISUAL_GRUPOS, normalizarVisual } from '../shared/visual.js';
+import { VISUAL_KEY, VISUAL_AREAS, normalizarVisual } from '../shared/visual.js';
 
 const Message = globalThis.SKTMessage;
 
@@ -285,6 +285,7 @@ function renderChecklist() {
     a.classList.toggle('optional', !passos.length && !!opcional && !ok);
     a.title = ok ? 'Pronto' : passos.length ? 'Falta para funcionar' : opcional ? 'Opcional' : '';
   });
+  renderLinhasContas();
   const hasAccount = travada('kanboard');
   $('loadSprints').disabled = !hasAccount;
   $('loadSprintsHint').hidden = hasAccount;
@@ -303,7 +304,7 @@ function renderChecklist() {
     </li>`).join('');
   $('setupList').querySelectorAll('.setup-go').forEach((btn) => btn.addEventListener('click', () => {
     const section = document.getElementById(btn.dataset.anchor);
-    section?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    irPara(btn.dataset.anchor);
     setTimeout(() => section?.querySelector('input:not([type=hidden]):not([type=checkbox]), select, button')?.focus({ preventScroll: true }), 400);
   }));
 }
@@ -473,6 +474,7 @@ function renderContas() {
       $(cfg.botao).classList.toggle('btn-secondary', t);
     }
   }
+  renderLinhasContas();
 }
 
 /**
@@ -682,6 +684,41 @@ function onChange(e) {
   scheduleAutosave(700);
 }
 
+// ── Navegação: uma página só, Contas em cima e Recursos embaixo ──
+function irPara(id, { suave = true } = {}) {
+  const sec = document.getElementById(id);
+  if (!sec) return false;
+  if (sec.classList.contains('conta')) abrirConta(id, true);
+  history.replaceState(null, '', `#${id}`);
+  requestAnimationFrame(() => sec.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'start' }));
+  return true;
+}
+
+// ── Contas: uma linha com o estado; o formulário só abre para conectar ou editar ──
+// aberta pela pessoa (as não conectadas ficam sempre abertas); fora do TDZ: init roda antes desta linha
+function abertas() { return (globalThis.__sktContaAberta ||= {}); }
+function abrirConta(c, aberta) {
+  abertas()[c] = aberta;
+  renderLinhasContas();
+}
+function renderLinhasContas() {
+  for (const c of ['kanboard', 'intranet', 'painel']) {
+    const ok = travada(c);
+    const aberta = !ok || !!abertas()[c];
+    const st = document.querySelector(`[data-conta-status="${c}"]`);
+    const btn = document.querySelector(`[data-conta-abrir="${c}"]`);
+    const corpo = $(`corpo-${c}`);
+    if (!st || !btn || !corpo) continue;
+    st.className = `conta-status ${ok ? 'ok' : 'falta'}`;
+    st.textContent = ok ? `Conectado como ${validadas[c]?.nome || contaSalva[c]}` : 'Não conectado';
+    corpo.hidden = !aberta;
+    btn.hidden = !ok; // sem conexão o formulário já está aberto
+    btn.textContent = aberta ? 'Fechar' : 'Editar';
+    btn.setAttribute('aria-expanded', String(aberta));
+    $(c).classList.toggle('conta-fechada', !aberta);
+  }
+}
+
 function setupNav() {
   const links = [...document.querySelectorAll('.nav a')];
   const observer = new IntersectionObserver((entries) => {
@@ -690,8 +727,17 @@ function setupNav() {
       links.forEach(a => a.classList.toggle('active', a.getAttribute('href') === `#${entry.target.id}`));
     });
   }, { rootMargin: '-20% 0px -70% 0px' });
-  document.querySelectorAll('.card').forEach(s => observer.observe(s));
-  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+  document.querySelectorAll('.bloco .card').forEach(s => observer.observe(s));
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-conta-abrir]');
+    if (b) { const c = b.dataset.contaAbrir; abrirConta(c, b.getAttribute('aria-expanded') !== 'true'); return; }
+    const a = e.target.closest('a[href^="#"]');
+    if (!a || a.getAttribute('href').length < 2) return;
+    if (irPara(a.getAttribute('href').slice(1))) e.preventDefault();
+  });
+  renderLinhasContas();
+  const alvo = location.hash.slice(1);
+  if (alvo && alvo !== 'visual') irPara(alvo, { suave: false });
 }
 
 // ── Validação e gravação ─────────────────────────────────────────────────
@@ -872,35 +918,16 @@ async function testPainel({ silencioso = false } = {}) {
   } else setPainelStatus('error', r?.erro || 'Sem conexão com o painel de erros SQL.');
 }
 
-// ── Visual do Kanboard ───────────────────────────────────────────────────
-// Escolha discreta: salva na hora (sem a espera do salvamento automático) e o
-// service worker aplica nas abas abertas do Kanboard.
+// ── Visual do Kanboard (em Avançado: um interruptor por módulo + o dos cards do quadro, discreto) ──
 
 let visual = normalizarVisual();
-let visualOpcoes = {}; // ajustes dentro das telas (chaves próprias no storage.sync)
-const OPCOES = VISUAL_AREAS.flatMap((a) => (a.opcoes || []).map((o) => ({ ...o, area: a.id })));
-
-function plural(n, um, varios) { return `${n} ${n === 1 ? um : varios}`; }
+const doModulo = (m) => VISUAL_AREAS.filter((a) => a.modulo === m).map((a) => a.id);
+const moduloLigado = (m) => visual.otimizado && doModulo(m).some((id) => visual.areas[id]);
 
 function renderVisual() {
-  document.querySelectorAll('input[name="visualModo"]').forEach((r) => {
-    r.checked = r.value === (visual.otimizado ? 'otimizado' : 'original');
-  });
-  const original = !visual.otimizado;
-  $('visualAreas').classList.toggle('disabled-block', original);
-  $('visualAreas').setAttribute('aria-disabled', String(original));
-  document.querySelectorAll('[data-visual-area]').forEach((cb) => {
-    cb.checked = !!visual.areas[cb.dataset.visualArea];
-    cb.disabled = original;
-  });
-  // ajustes de uma tela só valem com ela ligada
-  document.querySelectorAll('[data-visual-opcao]').forEach((cb) => {
-    const ligada = !original && !!visual.areas[cb.dataset.area];
-    cb.checked = !!visualOpcoes[cb.dataset.visualOpcao];
-    cb.disabled = !ligada;
-    cb.closest('.visual-sub').classList.toggle('desligada', !ligada);
-  });
-  $('visualVazio').hidden = original || VISUAL_AREAS.some((a) => visual.areas[a.id]);
+  document.querySelectorAll('[data-visual-modulo]').forEach((cb) => { cb.checked = moduloLigado(cb.dataset.visualModulo); });
+  const cards = document.querySelector('[data-visual-area="cards"]');
+  if (cards) cards.checked = visual.otimizado && !!visual.areas.cards;
 }
 
 function renderVisualAviso(n) {
@@ -929,49 +956,47 @@ async function salvarVisual() {
   renderVisualAviso(r.recarregar || 0);
 }
 
+/** Visual do Kanboard: um diálogo aberto só pelo menu "⋯" do topo (ou #visual, vindo do popup/selo). */
+function abrirVisual() {
+  const d = $('visual');
+  if (!d.open) { d.showModal(); d.focus(); } // foco na janela, sem anel no botão de fechar
+}
+function initMenuMais() {
+  const btn = $('maisMenu'), lista = $('maisMenuLista');
+  const fechar = () => { lista.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const abrir = lista.hidden;
+    lista.hidden = !abrir;
+    btn.setAttribute('aria-expanded', String(abrir));
+    if (abrir) lista.querySelector('button')?.focus();
+  });
+  document.addEventListener('click', (e) => { if (!lista.hidden && !lista.contains(e.target)) fechar(); });
+  lista.addEventListener('keydown', (e) => { if (e.key === 'Escape') { fechar(); btn.focus(); } });
+  $('abrirVisual').addEventListener('click', () => { fechar(); abrirVisual(); });
+  $('visualFechar').addEventListener('click', () => $('visual').close());
+  $('visual').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }); // fundo
+}
+
 async function initVisual() {
-  const linha = (a) => `
-    <label class="option visual-area">
-      <span>
-        <span class="label">${escapeHtml(a.titulo)}</span>
-        <span class="help">${escapeHtml(a.descricao)}</span>
-      </span>
-      <span class="switch"><input type="checkbox" data-visual-area="${a.id}" aria-label="${escapeHtml(a.titulo)}"><span class="track"></span></span>
-    </label>${(a.opcoes || []).map((o) => `
-    <label class="option visual-sub">
-      <span>
-        <span class="label">${escapeHtml(o.titulo)}</span>
-        <span class="help">${escapeHtml(o.descricao)}</span>
-      </span>
-      <span class="switch"><input type="checkbox" data-visual-opcao="${o.chave}" data-area="${a.id}" aria-label="${escapeHtml(o.titulo)}"><span class="track"></span></span>
-    </label>`).join('')}`;
-  $('visualAreasLista').innerHTML = VISUAL_GRUPOS.map((g) => `
-    <div class="visual-grupo" role="group" aria-label="${escapeHtml(g)}">
-      <h4 class="visual-grupo-tit">${escapeHtml(g)}</h4>
-      ${VISUAL_AREAS.filter((a) => a.grupo === g).map(linha).join('')}
-    </div>`).join('');
-
-  const salvas = await chrome.storage.sync.get(OPCOES.map((o) => o.chave)).catch(() => ({}));
-  visualOpcoes = Object.fromEntries(OPCOES.map((o) => [o.chave, typeof salvas[o.chave] === 'boolean' ? salvas[o.chave] : o.padrao]));
-
   const r = await send({ action: Message.visualEstado });
   if (r?.cfg) visual = normalizarVisual(r.cfg);
   else visual = normalizarVisual((await chrome.storage.sync.get(VISUAL_KEY))[VISUAL_KEY]);
   renderVisual();
   renderVisualAviso(r?.recarregar || 0);
+  initMenuMais();
+  if (location.hash === '#visual') abrirVisual();
+  addEventListener('hashchange', () => { if (location.hash === '#visual') abrirVisual(); });
 
   $('visual').addEventListener('change', (e) => {
     const t = e.target;
-    if (t.dataset.visualOpcao) {
-      // ajuste dentro da tela: grava direto; a aba aberta acompanha sem recarregar
-      visualOpcoes = { ...visualOpcoes, [t.dataset.visualOpcao]: t.checked };
-      chrome.storage.sync.set({ [t.dataset.visualOpcao]: t.checked })
-        .then(() => setSaveState('ok', 'Tudo salvo'), () => setSaveState('warn', 'Não foi possível salvar'));
-      return;
-    }
-    if (t.name === 'visualModo') visual = { ...visual, otimizado: t.value === 'otimizado' };
-    else if (t.dataset.visualArea) visual = { ...visual, areas: { ...visual.areas, [t.dataset.visualArea]: t.checked } };
+    const areas = { ...visual.areas };
+    if (t.dataset.visualModulo) doModulo(t.dataset.visualModulo).forEach((id) => { areas[id] = t.checked; });
+    else if (t.dataset.visualArea) areas[t.dataset.visualArea] = t.checked;
     else return;
+    // ligar qualquer coisa aqui liga o visual; desligar tudo volta ao original
+    const algum = VISUAL_AREAS.some((a) => areas[a.id]);
+    visual = { otimizado: algum ? true : visual.otimizado && algum, areas };
     renderVisual();
     salvarVisual();
   });
@@ -987,13 +1012,7 @@ async function initVisual() {
 
   // trocado pelo popup (ou por outro navegador) com esta página aberta
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'sync') return;
-    const mudou = OPCOES.filter((o) => changes[o.chave]);
-    if (mudou.length) {
-      mudou.forEach((o) => { visualOpcoes[o.chave] = typeof changes[o.chave].newValue === 'boolean' ? changes[o.chave].newValue : o.padrao; });
-      renderVisual();
-    }
-    if (!changes[VISUAL_KEY] || visualEmVoo) return;
+    if (area !== 'sync' || !changes[VISUAL_KEY] || visualEmVoo) return;
     const novo = normalizarVisual(changes[VISUAL_KEY].newValue);
     if (JSON.stringify(novo) === JSON.stringify(visual)) return;
     visual = novo;

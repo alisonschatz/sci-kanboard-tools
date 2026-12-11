@@ -21,7 +21,6 @@
     ['.task-board-category', (e) => `Categoria: ${limpo(e.textContent)}\nClique para filtrar o quadro`],
     ['.task-tag', (e) => {
       const t = limpo(e.textContent);
-      if (t === 'BLOQUEADO') return 'Card bloqueado\nClique para ver todos os bloqueados';
       return `Etiqueta: ${t}\nClique para filtrar o quadro`;
     }],
     ['#board th .task-count', (e) => `${plural(parseInt(limpo(e.textContent), 10) || 0, 'solicitação', 'solicitações')} nesta coluna`],

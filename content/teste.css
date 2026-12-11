@@ -167,7 +167,7 @@ form.skt-teste-form .skt-t-btn:disabled{opacity:.6;cursor:default}
 @keyframes skt-t-gira{to{transform:rotate(360deg)}}
 
 @media (max-height:640px){.skt-t-com{min-height:200px}}
-@media (prefers-reduced-motion:reduce){.skt-teste-btn,.skt-teste-motivo,.skt-t-secoes button,.skt-t-btn{transition:none}}
+@media (prefers-reduced-motion:reduce){.skt-teste-motivo,.skt-t-secoes button,.skt-t-btn{transition:none}}
 
 /* ── Qualquer modal do Kanboard aberto: a página de trás não rola ──
    (sem isso, a roda do mouse no fundo escuro rolava o card). O espaço da barra de rolagem

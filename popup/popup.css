@@ -311,16 +311,3 @@ button.origem:hover { background: #eef1f6; }
 @media (prefers-reduced-motion: reduce) { .spinner, .pill.green i, .check-btn.spinning svg { animation-duration: 2.5s; } .sheet { transition: none; } }
 
 /* Visual do Kanboard (aba Atalhos) */
-/* Visual do Kanboard: interruptor na própria linha do Kanboard (abrir continua no resto da linha) */
-.atalho-text span span { display: inline; }
-.pop-chave { position: relative; flex-shrink: 0; align-self: center; width: 36px; height: 20px; margin: 0 12px 0 4px; padding: 0; border: 0; border-radius: 999px; background: #cfd6e2; cursor: pointer; transition: background-color .18s var(--ease); }
-.pop-chave span { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, .25); transition: transform .18s var(--ease); }
-.pop-chave[aria-checked="true"] { background: var(--success); }
-.pop-chave[aria-checked="true"] span { transform: translateX(16px); }
-.pop-chave:hover { filter: brightness(.96); }
-.pop-chave:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.pop-chave:disabled { opacity: .5; cursor: default; }
-.atalho-linha:has(.pop-chave) { background: var(--surface); }
-.pop-visual-aviso { margin-top: 8px; display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: var(--radius); background: var(--warning-soft); color: var(--warning); font-size: 12px; font-weight: 600; }
-.pop-visual-aviso span { flex: 1; }
-.pop-visual-aviso .link-btn { font-size: 12px; }

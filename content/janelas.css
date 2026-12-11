@@ -1,0 +1,232 @@
+/* Janelas do menu do card (content/janelas.js): Editar, Mover para outra sprint, Liberar,
+   Liberar em versão especial, Em desenvolvimento e Cancelar. Mesma paleta das janelas de teste. */
+#modal-box.skt-janela.skt-j-dark{--skt-campo:#1b1e24;--skt-card:#262a32;--skt-borda:#3a3f4a;--skt-borda2:#4a505c;--skt-txt:#e6e8eb;--skt-txt2:#c3c9d4;--skt-mut:#8d95a4;--skt-acc:#5b8def}
+#modal-box.skt-janela.skt-j-light{--skt-campo:#fff;--skt-card:#f6f8fb;--skt-borda:#e1e5ec;--skt-borda2:#cdd3de;--skt-txt:#1f2a44;--skt-txt2:#3d4863;--skt-mut:#667089;--skt-acc:#38486c}
+#modal-box.skt-janela{--c:var(--skt-acc)}
+#modal-box.skt-janela-liberar{--c:#3fb950}
+#modal-box.skt-janela-especial{--c:#39c5cf}
+#modal-box.skt-janela-dev{--c:#4493f8}
+#modal-box.skt-janela-cancelar{--c:#e5484d}
+#modal-box.skt-janela-sprint{--c:#a371f7}
+#modal-box.skt-janela-editar{--c:#5b8def}
+#modal-box.skt-janela-desbloquear{--c:#d29922}
+
+.skt-j-oculto,#modal-box .skt-j-oculto{display:none!important}
+
+/* caixa */
+#modal-box.skt-janela{padding:0!important;border:1px solid var(--skt-borda)!important;border-radius:12px!important;background:var(--skt-campo)!important;color:var(--skt-txt);box-shadow:0 24px 64px rgba(0,0,0,.45)!important;overflow:hidden}
+#modal-box.skt-janela.skt-j-compacta{width:min(560px,calc(100vw - 32px))!important;max-width:none!important}
+#modal-box.skt-janela #modal-header{position:absolute;top:14px;right:14px;z-index:2;margin:0!important;padding:0!important;background:none!important;border:0!important}
+#modal-box.skt-janela #modal-close-button{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:none!important;color:var(--skt-mut)!important;text-decoration:none!important;transition:background .12s,color .12s}
+#modal-box.skt-janela #modal-close-button:hover{background:var(--skt-borda)!important;color:var(--skt-txt)!important}
+#modal-box.skt-janela #modal-close-button i{font-size:15px}
+#modal-box.skt-janela #modal-content{padding:0!important}
+
+/* cabeçalho: ícone na cor da ação, o que a janela faz e o card */
+.skt-j-topo{display:flex;align-items:center;gap:12px;padding:16px 60px 14px 22px;border-bottom:1px solid var(--skt-borda)}
+.skt-j-ico{flex-shrink:0;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
+.skt-j-ico svg{width:18px;height:18px}
+.skt-j-tit{display:flex;flex-direction:column;gap:2px;min-width:0}
+.skt-j-tit strong{font-size:15.5px;font-weight:700;color:var(--skt-txt);line-height:1.3}
+.skt-j-tit>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--skt-mut)}
+.skt-j-tit>span b{font-weight:600;color:var(--skt-txt2)}
+
+/* corpo */
+form.skt-j-form{margin:0!important;padding:16px 22px 0!important;color:var(--skt-txt)}
+.skt-janela .confirm{margin:0!important;padding:0!important}
+#modal-box.skt-janela-desbloquear .confirm.skt-j-form{padding:16px 22px 0!important}
+.skt-j-rot{display:block;margin:0 0 6px!important;font-size:11px!important;font-weight:700!important;letter-spacing:.06em;text-transform:uppercase;color:var(--skt-mut)!important}
+.skt-j-rot i{margin-left:4px;font-style:normal;font-weight:600;letter-spacing:0;text-transform:none;color:var(--c)}
+
+/* O que acontece */
+.skt-j-efeitos{padding:12px 14px;border:1px solid var(--skt-borda);border-radius:10px;background:var(--skt-card)}
+.skt-j-efeitos ul{display:flex;flex-direction:column;gap:7px;margin:0!important;padding:0!important;list-style:none}
+.skt-j-efeitos li{display:flex;align-items:flex-start;gap:9px;margin:0!important;font-size:13.5px;line-height:1.4;color:var(--skt-txt2)}
+.skt-j-efeitos li b{font-weight:600;color:var(--skt-txt)}
+.skt-j-efeitos li svg{flex-shrink:0;width:15px;height:15px;margin-top:2px;color:var(--skt-mut)}
+.skt-j-efeitos li.skt-j-ok svg{color:#3fb950}
+.skt-j-efeitos li.skt-j-aviso svg{color:#d29922}
+.skt-j-efeitos li.skt-j-perigo svg{color:#e5484d}
+.skt-j-efeitos li.skt-j-info svg{color:var(--c)}
+.skt-janela-cancelar .skt-j-efeitos{border-color:color-mix(in srgb,#e5484d 40%,transparent);background:color-mix(in srgb,#e5484d 8%,var(--skt-campo))}
+
+/* campos */
+.skt-j-campos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:14px;margin-top:16px}
+.skt-j-campos:has(>.skt-j-campo:only-child){grid-template-columns:minmax(0,1fr)}
+.skt-j-campo{display:flex;flex-direction:column;min-width:0}
+.skt-j-campo>div{display:flex!important;justify-content:flex-start!important;align-items:center!important;gap:6px}
+.skt-j-campo .form-required{color:var(--c)}
+.skt-j-versao{display:inline-flex;align-items:center;align-self:flex-start;height:34px;padding:0 12px;border:1px solid var(--skt-borda);border-radius:8px;background:var(--skt-card);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--skt-txt)}
+.skt-janela .skt-j-campo input[type="text"],.skt-janela .skt-j-campo textarea{width:100%!important;max-width:none!important;margin:0!important;box-sizing:border-box}
+/* data (Liberar, versão especial, Em desenvolvimento): o mesmo campo das outras janelas; o "*" solto sai
+   (a data já vem preenchida com hoje e o Kanboard continua exigindo o campo) */
+.skt-j-campos .form-required{display:none!important}
+.skt-janela .skt-j-campos input[type="text"]{height:36px!important;margin:0!important;padding:0 10px!important;border:1px solid var(--skt-borda2)!important;border-radius:8px!important;background:var(--skt-campo)!important;color:var(--skt-txt)!important;font:inherit;font-size:13.5px!important;box-shadow:none!important;transition:border-color .12s,box-shadow .12s}
+.skt-janela .skt-j-campos input[type="text"]:hover{border-color:color-mix(in srgb,var(--c) 45%,var(--skt-borda2))!important}
+.skt-janela .skt-j-campos input[type="text"]:focus{outline:none!important;border-color:var(--c)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 22%,transparent)!important}
+.skt-j-versao{height:36px!important}
+.skt-j-dica{margin-top:5px;font-size:12px;color:var(--skt-mut)}
+.skt-j-motivo{margin-top:16px}
+.skt-j-motivo textarea{min-height:110px;padding:10px 12px!important;border-radius:8px!important;resize:vertical;font:inherit;font-size:13.5px!important;line-height:1.5}
+.skt-j-motivo textarea:focus{outline:none;border-color:color-mix(in srgb,#e5484d 70%,transparent)!important;box-shadow:0 0 0 3px color-mix(in srgb,#e5484d 20%,transparent)}
+
+/* rodapé: Voltar + ação, à direita, com linha em cima */
+.skt-janela .form-actions:has(.skt-j-acoes),.skt-janela .js-submit-buttons-rendered:has(.skt-j-acoes),.skt-janela .task-form-bottom{margin:0!important;padding:0!important;border:0!important;background:none!important}
+.skt-janela .skt-j-acoes{display:flex!important;flex-direction:row!important;justify-content:flex-end!important;align-items:center;gap:8px;margin:18px -22px 0!important;padding:14px 22px!important;border-top:1px solid var(--skt-borda)!important;background:none!important}
+.skt-janela .skt-j-acoes>*{margin:0!important}
+.skt-janela .skt-j-acoes .skt-j-principal,.skt-janela .skt-j-acoes .skt-j-voltar{display:inline-flex!important;align-items:center;justify-content:center;height:34px;padding:0 16px!important;border-radius:8px!important;font:inherit;font-size:13.5px!important;font-weight:600!important;line-height:1!important;text-decoration:none!important;cursor:pointer;transition:filter .12s,background .12s,opacity .12s}
+.skt-janela .skt-j-acoes .skt-j-voltar{order:-1!important;border:1px solid var(--skt-borda2)!important;background:none!important;color:var(--skt-txt)!important}
+.skt-janela .skt-j-acoes .skt-j-voltar:hover{background:var(--skt-borda)!important}
+.skt-janela .skt-j-acoes .skt-j-principal{border:1px solid transparent!important;background:var(--c)!important;color:#fff!important;box-shadow:none!important}
+.skt-janela-especial .skt-j-acoes .skt-j-principal,.skt-janela-liberar .skt-j-acoes .skt-j-principal,.skt-janela-desbloquear .skt-j-acoes .skt-j-principal{color:#0d1117!important}
+.skt-janela .skt-j-acoes .skt-j-principal:hover{filter:brightness(1.1)}
+.skt-janela .skt-j-acoes .skt-j-principal:disabled{opacity:.45;cursor:not-allowed;filter:none}
+.skt-janela .skt-j-acoes :is(.skt-j-principal,.skt-j-voltar):focus-visible{outline:2px solid var(--c);outline-offset:2px}
+
+/* Mover para outra sprint */
+.skt-janela-sprint form.skt-j-form label{display:flex!important;align-items:baseline;gap:8px;margin:14px 0 6px!important;font-size:12.5px!important;font-weight:600!important;color:var(--skt-txt2)!important}
+.skt-janela-sprint form.skt-j-form label:first-of-type{margin-top:0!important}
+.skt-janela-sprint label.skt-j-ou{color:var(--skt-mut)!important;font-weight:500!important}
+.skt-j-atual{margin-left:auto;font-size:12px;font-weight:400;color:var(--skt-mut)}
+.skt-j-atual b{font-weight:600;color:var(--skt-txt2)}
+
+/* Editar: grupos na coluna da direita */
+.skt-j-grupos{display:flex;flex-direction:column;gap:14px;width:100%}
+.skt-j-grupo{padding:12px 14px 14px;border:1px solid var(--skt-borda);border-radius:10px;background:var(--skt-card)}
+.skt-j-grupo h4{margin:0 0 10px!important;font-size:11px!important;font-weight:700!important;letter-spacing:.06em;text-transform:uppercase;color:var(--skt-mut)!important}
+.skt-j-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.skt-janela-editar form.skt-j-form label[for="form-feature_id"],.skt-janela-editar form.skt-j-form label[for="form-tags[]"],.skt-j-grade .skt-j-campo label{margin:0 0 4px!important;font-size:12px!important;font-weight:600!important;color:var(--skt-txt2)!important}
+.skt-j-grade .skt-j-campo :is(select,input:not([type="hidden"])){width:100%!important;max-width:none!important;margin:0!important;box-sizing:border-box}
+.skt-j-grade .skt-j-campo>p{margin:0!important}
+/* Editar: um só estilo de campo (antes cada um vinha de um jeito: preto, cinza, com seta solta) */
+.skt-janela-editar form.skt-j-form :is(input[type="text"],input[type="number"],select,.select-dropdown-input){height:36px!important;min-height:36px;margin:0!important;padding:0 10px!important;border:1px solid var(--skt-borda2)!important;border-radius:8px!important;background-color:var(--skt-campo)!important;color:var(--skt-txt)!important;font:inherit;font-size:13.5px!important;box-shadow:none!important;box-sizing:border-box;transition:border-color .12s,box-shadow .12s}
+.skt-janela-editar form.skt-j-form :is(input[type="text"],input[type="number"],select,.select-dropdown-input):hover{border-color:color-mix(in srgb,var(--c) 45%,var(--skt-borda2))!important}
+.skt-janela-editar form.skt-j-form :is(input[type="text"],input[type="number"],select,.select-dropdown-input,textarea):focus{outline:none!important;border-color:var(--c)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 22%,transparent)!important}
+.skt-janela-editar form.skt-j-form input::placeholder{color:var(--skt-mut)!important}
+.skt-janela-editar :is(.select-dropdown-input-container,.select-dropdown-input-container-modification){position:relative}
+.skt-janela-editar :is(.js-select-dropdown-autocomplete-modification-rendered,.select-dropdown-input-container,.select-dropdown-input-container-modification,.select-dropdown-input){display:block;width:100%!important;max-width:none!important}
+.skt-janela-editar .select-dropdown-chevron{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--skt-mut);font-size:11px}
+/* select2 (cor e etiquetas) */
+.skt-janela-editar .select2-container{width:100%!important}
+.skt-janela-editar .select2-container .select2-selection{min-height:36px!important;border:1px solid var(--skt-borda2)!important;border-radius:8px!important;background:var(--skt-campo)!important;color:var(--skt-txt)!important}
+.skt-janela-editar .select2-container--focus .select2-selection,.skt-janela-editar .select2-container--open .select2-selection{border-color:var(--c)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 22%,transparent)!important}
+.skt-janela-editar .select2-selection--single .select2-selection__rendered{line-height:34px!important;padding-left:10px!important;color:var(--skt-txt)!important;font-size:13.5px}
+.skt-janela-editar .select2-selection--single .select2-selection__arrow{height:34px!important}
+.skt-janela-editar .select2-selection__choice__remove{margin-right:4px;color:var(--skt-mut)!important}
+.skt-janela-editar .select2-selection__choice__remove:hover{color:#e5484d!important}
+
+/* rótulos: todos no mesmo tamanho; "Atribuir a mim" na linha do rótulo */
+.skt-janela-editar form.skt-j-form :is(.skt-j-grade label,label.skt-j-rot-texto){display:block;margin:0 0 5px!important;font-size:12px!important;font-weight:600!important;color:var(--skt-txt2)!important;text-transform:none;letter-spacing:0}
+.skt-janela-editar form.skt-j-form b.skt-j-rot-texto{display:block;margin:14px 0 6px!important;font-size:12px!important;font-weight:600!important;text-transform:none!important;letter-spacing:0!important;color:var(--skt-txt2)!important}
+.skt-j-campo>.skt-j-rot-linha{display:flex!important;align-items:center!important;height:auto!important;justify-content:space-between!important;gap:8px;margin-bottom:5px}
+.skt-janela-editar form.skt-j-form .skt-j-rot-linha label{margin:0!important}
+.skt-j-rot-linha>*{height:auto!important;margin:0!important;padding:0!important;line-height:1.3!important}
+.skt-janela a.skt-j-eu{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--c)!important;text-decoration:none!important;white-space:nowrap}
+.skt-janela a.skt-j-eu .fa{font-size:11px}
+.skt-janela a.skt-j-eu:hover{text-decoration:underline!important}
+.skt-j-grade-1{grid-template-columns:minmax(0,1fr)!important}
+
+/* título */
+.skt-j-titulo{display:block!important}
+.skt-janela-editar form.skt-j-form .skt-j-titulo input[name="title"]{width:100%!important;max-width:none!important;height:40px!important;font-size:15px!important;font-weight:600!important}
+
+/* editores de texto: barra e área no mesmo cartão */
+.skt-janela-editar .text-editor{border:1px solid var(--skt-borda2);border-radius:8px;overflow:hidden;background:var(--skt-campo)}
+.skt-janela-editar .text-editor:focus-within{border-color:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 22%,transparent)}
+.skt-janela-editar .text-editor-toolbar{display:flex;align-items:center;gap:2px;min-height:36px;margin:0!important;padding:0 8px!important;border-bottom:1px solid var(--skt-borda)!important;background:var(--skt-card)!important}
+.skt-janela-editar .text-editor-toolbar a{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;min-width:28px;height:28px;padding:0 6px!important;border-radius:6px;color:var(--skt-mut)!important;text-decoration:none!important;font-size:12.5px}
+.skt-janela-editar .text-editor-toolbar a:hover{background:var(--skt-borda);color:var(--skt-txt)!important}
+.skt-janela-editar .text-editor-toolbar a:first-child{margin-right:6px;font-weight:600}
+.skt-janela-editar .text-editor textarea{width:100%!important;margin:0!important;padding:10px 12px!important;border:0!important;border-radius:0!important;background:var(--skt-campo)!important;color:var(--skt-txt)!important;font-size:13.5px!important;line-height:1.55!important;box-shadow:none!important}
+.skt-janela-editar .text-editor textarea:focus{box-shadow:none!important}
+.skt-janela-editar .text-editor-preview-area{padding:10px 12px!important;background:var(--skt-campo)!important}
+
+/* descrição bloqueada: aviso discreto na barra do editor, no lugar do botão flutuante */
+.skt-janela-editar .markdown-wrapper.is-locked{position:relative}
+/* descrição já desbloqueada: o "Editar" do Kanboard continua no HTML, mas não tem mais o que fazer */
+.skt-janela-editar .markdown-wrapper:not(.is-locked)>a.js-modal-confirm{display:none!important}
+.skt-janela-editar .markdown-wrapper.is-locked .text-editor textarea{opacity:.75}
+.skt-janela a.skt-j-trava{position:absolute!important;top:4px!important;right:8px!important;left:auto!important;bottom:auto!important;z-index:2;display:inline-flex!important;align-items:center;gap:6px;height:28px;margin:0!important;padding:0 10px!important;border:1px solid color-mix(in srgb,#d29922 40%,transparent)!important;border-radius:999px!important;background:color-mix(in srgb,#d29922 12%,var(--skt-card))!important;color:#d29922!important;font-size:12px!important;font-weight:500;text-decoration:none!important;box-shadow:none!important;transform:none!important}
+.skt-janela a.skt-j-trava .fa{font-size:11px}
+/* o Kanboard só abre a confirmação quando o clique cai no próprio link (ou num filho com a mesma classe):
+   os filhos que a extensão pôs dentro não podem ser o alvo do clique */
+.skt-janela a.skt-j-trava *{pointer-events:none}
+.skt-janela a.skt-j-trava b{margin-left:2px;padding-left:8px;border-left:1px solid color-mix(in srgb,#d29922 35%,transparent);font-weight:700}
+.skt-janela a.skt-j-trava:hover{background:color-mix(in srgb,#d29922 20%,var(--skt-card))!important}
+
+/* seletor próprio (content/janelas.js › seletor): botão no lugar do <select>, lista flutuante */
+.skt-jsel-nativo{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;opacity:0!important;pointer-events:none!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;border:0!important}
+.skt-jsel-btn{display:flex;align-items:center;gap:10px;width:100%;height:36px;margin:0;padding:0 12px 0 10px;border:1px solid var(--skt-borda2);border-radius:8px;background:var(--skt-campo);color:var(--skt-txt);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;box-sizing:border-box;transition:border-color .12s,box-shadow .12s}
+.skt-jsel-btn:hover{border-color:color-mix(in srgb,var(--c) 45%,var(--skt-borda2))}
+.skt-jsel-btn:focus-visible,.skt-jsel-btn[aria-expanded="true"]{outline:none;border-color:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 22%,transparent)}
+.skt-jsel-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skt-jsel-chev{flex-shrink:0;width:6px;height:6px;margin-top:-3px;border-right:1.5px solid var(--skt-mut);border-bottom:1.5px solid var(--skt-mut);transform:rotate(45deg);transition:transform .12s}
+.skt-jsel-btn[aria-expanded="true"] .skt-jsel-chev{margin-top:3px;transform:rotate(-135deg)}
+.skt-jsel-pop{position:fixed;z-index:2147482000;display:flex;flex-direction:column;padding:4px;border:1px solid var(--skt-borda2);border-radius:10px;background:var(--skt-card);color:var(--skt-txt);box-shadow:0 14px 36px rgba(0,0,0,.45);font-size:13px;overflow:hidden;animation:skt-jsel-entra .12s ease-out}
+@keyframes skt-jsel-entra{from{opacity:0;transform:translateY(-3px)}}
+.skt-jsel-filtro{flex-shrink:0;width:auto!important;height:32px!important;margin:2px 2px 6px!important;padding:0 10px!important;border:1px solid var(--skt-borda2)!important;border-radius:7px!important;background:var(--skt-campo)!important;color:var(--skt-txt)!important;font:inherit!important;font-size:12.5px!important;box-shadow:none!important}
+.skt-jsel-filtro:focus{border-color:var(--c)!important;outline:none}
+.skt-jsel-lista{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--skt-borda2) transparent;outline:none}
+.skt-jsel-op{position:relative;padding:8px 12px 8px 28px;border-radius:7px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.skt-jsel-op.skt-jsel-foco{background:color-mix(in srgb,var(--skt-txt) 9%,transparent)}
+.skt-jsel-op[aria-selected="true"]{font-weight:600}
+.skt-jsel-op[aria-selected="true"]::before{content:'';position:absolute;left:11px;top:50%;width:4px;height:8px;border-right:2px solid var(--c);border-bottom:2px solid var(--c);transform:translateY(-65%) rotate(45deg)}
+.skt-jsel-op[hidden]{display:none}
+.skt-jsel-grupo{position:sticky;top:0;z-index:1;padding:9px 12px 5px;background:var(--skt-card);font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--skt-mut)}
+.skt-jsel-grupo~.skt-jsel-grupo{margin-top:4px;border-top:1px solid var(--skt-borda)}
+.skt-jsel-grupo[hidden]{display:none}
+.skt-jsel-op-g{padding-left:28px}
+.skt-jsel-nada{padding:10px 12px;color:var(--skt-mut)}
+.skt-jsel-btn.skt-jsel-vazio .skt-jsel-txt{color:var(--skt-mut)}
+.skt-jsel-btn:disabled{opacity:.55;cursor:not-allowed}
+.skt-jsel-btn.skt-jsel-carregando .skt-jsel-chev{width:12px;height:12px;margin:0;border:2px solid var(--skt-borda2);border-top-color:var(--c);border-radius:50%;transform:none;animation:skt-jsel-gira .7s linear infinite}
+@keyframes skt-jsel-gira{to{transform:rotate(360deg)}}
+html.skt-j-kb-escolhendo #select-dropdown-menu{visibility:hidden!important}
+
+/* etiquetas (select2 múltiplo): pílulas alinhadas numa linha, com o × dentro */
+.skt-janela-editar .select2-selection--multiple{display:flex!important;align-items:center;padding:4px 8px!important}
+.skt-janela-editar .select2-selection--multiple .select2-selection__rendered{display:flex!important;flex-wrap:wrap;align-items:center;gap:6px;width:100%;margin:0!important;padding:0!important;list-style:none}
+.skt-janela-editar .select2-selection--multiple .select2-selection__rendered>li{float:none!important;margin:0!important}
+.skt-janela-editar .select2-selection--multiple .select2-selection__choice{display:inline-flex!important;align-items:center;gap:5px;position:relative!important;height:24px;margin:0!important;padding:0 10px 0 8px!important;border:1px solid var(--skt-borda2)!important;border-radius:999px!important;background:var(--skt-card)!important;color:var(--skt-txt)!important;font-size:12.5px;line-height:1!important;white-space:nowrap}
+.skt-janela-editar .select2-selection__choice__remove{position:static!important;display:inline-grid!important;place-items:center;width:14px;height:14px;margin:0!important;padding:0!important;border:0!important;border-radius:50%;background:none!important;color:var(--skt-mut)!important;font-size:13px;line-height:1!important;cursor:pointer}
+.skt-janela-editar .select2-selection__choice__remove:hover{background:color-mix(in srgb,#e5484d 18%,transparent)!important;color:#e5484d!important}
+.skt-janela-editar .select2-selection__choice__display{padding:0!important}
+.skt-janela-editar .select2-search--inline{flex:1;min-width:80px;margin:0!important}
+.skt-janela-editar .select2-search--inline .select2-search__field{width:100%!important;height:24px!important;margin:0!important;padding:0 2px!important;border:0!important;background:none!important;box-shadow:none!important;color:var(--skt-txt)!important;font-size:13px!important}
+
+/* setas de Funcionalidade (autocomplete do Kanboard) e Cor (select2): a mesma seta fina dos seletores */
+.skt-janela-editar .select-dropdown-chevron{display:none!important}
+.skt-janela-editar :is(.select-dropdown-input-container,.select-dropdown-input-container-modification)::after{content:'';position:absolute;right:13px;top:50%;width:6px;height:6px;margin-top:-5px;border-right:1.5px solid var(--skt-mut);border-bottom:1.5px solid var(--skt-mut);transform:rotate(45deg);pointer-events:none}
+.skt-janela-editar .select2-selection--single .select2-selection__arrow b{display:none!important}
+.skt-janela-editar .select2-selection--single .select2-selection__arrow{top:0!important;bottom:0!important;right:8px!important;width:14px!important;height:auto!important}
+.skt-janela-editar .select2-selection--single .select2-selection__arrow::after{content:'';position:absolute;right:5px;top:50%;width:6px;height:6px;margin-top:-5px;border-right:1.5px solid var(--skt-mut);border-bottom:1.5px solid var(--skt-mut);transform:rotate(45deg)}
+
+/* número (Complexidade): sem as setinhas do navegador, com ▲ ▼ próprios */
+.skt-janela-editar form.skt-j-form input[type="number"]{-moz-appearance:textfield;appearance:textfield;padding-right:36px!important}
+.skt-janela-editar input[type="number"]::-webkit-inner-spin-button,.skt-janela-editar input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.skt-j-num{position:relative}
+.skt-j-num-bts{position:absolute;top:5px;right:5px;bottom:5px;display:flex;flex-direction:column;width:24px;gap:1px}
+.skt-j-num-bts button{position:relative;flex:1;margin:0;padding:0;border:0;border-radius:5px;background:none;cursor:pointer}
+.skt-j-num-bts button:hover{background:var(--skt-borda)}
+.skt-j-num-bts button::after{content:'';position:absolute;left:50%;top:50%;width:5px;height:5px;border-right:1.5px solid var(--skt-mut);border-bottom:1.5px solid var(--skt-mut)}
+.skt-j-num-bts button[data-d="1"]::after{transform:translate(-50%,-25%) rotate(-135deg)}
+.skt-j-num-bts button[data-d="-1"]::after{transform:translate(-50%,-75%) rotate(45deg)}
+.skt-j-num-bts button:hover::after{border-color:var(--skt-txt)}
+
+/* listas do select2 (Cor e Etiquetas): ficam no <body>, fora da janela; mesmas cores e forma do seletor */
+html:has(#modal-box.skt-janela-editar.skt-j-dark) body>.select2-container{--skt-campo:#1b1e24;--skt-card:#262a32;--skt-borda:#3a3f4a;--skt-borda2:#4a505c;--skt-txt:#e6e8eb;--skt-mut:#8d95a4;--c:#5b8def}
+html:has(#modal-box.skt-janela-editar.skt-j-light) body>.select2-container{--skt-campo:#fff;--skt-card:#f6f8fb;--skt-borda:#e1e5ec;--skt-borda2:#cdd3de;--skt-txt:#1f2a44;--skt-mut:#667089;--c:#5b8def}
+html:has(#modal-box.skt-janela-editar) body>.select2-container .select2-dropdown{padding:4px;border:1px solid var(--skt-borda2)!important;border-radius:10px!important;background:var(--skt-card)!important;color:var(--skt-txt)!important;box-shadow:0 14px 36px rgba(0,0,0,.45);overflow:hidden}
+html:has(#modal-box.skt-janela-editar) body>.select2-container .select2-dropdown--below{margin-top:6px}
+html:has(#modal-box.skt-janela-editar) body>.select2-container .select2-dropdown--above{margin-top:-6px}
+html:has(#modal-box.skt-janela-editar) body>.select2-container .select2-search--dropdown{padding:2px 2px 6px!important}
+html:has(#modal-box.skt-janela-editar) body>.select2-container .select2-search__field{height:32px!important;padding:0 10px!important;border:1px solid var(--skt-borda2)!important;border-radius:7px!important;background:var(--skt-campo)!important;color:var(--skt-txt)!important;font-size:12.5px!important;box-shadow:none!important;outline:none}
+html:has(#modal-box.skt-janela-editar) body>.select2-container .select2-results__options{max-height:300px!important;scrollbar-width:thin;scrollbar-color:var(--skt-borda2) transparent}
+html:has(#modal-box.skt-janela-editar) body>.select2-container .select2-results__option{position:relative;display:flex;align-items:center;gap:8px;margin:0;padding:8px 12px 8px 28px!important;border-radius:7px;background:none!important;color:var(--skt-txt)!important;font-size:13px;line-height:1.3}
+html:has(#modal-box.skt-janela-editar) body>.select2-container .select2-results__option--highlighted{background:color-mix(in srgb,var(--skt-txt) 9%,transparent)!important;color:var(--skt-txt)!important}
+html:has(#modal-box.skt-janela-editar) body>.select2-container .select2-results__option:is([aria-selected="true"],.select2-results__option--selected){font-weight:600}
+html:has(#modal-box.skt-janela-editar) body>.select2-container .select2-results__option:is([aria-selected="true"],.select2-results__option--selected)::before{content:'';position:absolute;left:11px;top:50%;width:4px;height:8px;border-right:2px solid var(--c);border-bottom:2px solid var(--c);transform:translateY(-65%) rotate(45deg)}
+html:has(#modal-box.skt-janela-editar) body>.select2-container .select2-results__message{padding:8px 12px!important;color:var(--skt-mut)!important}
+
+@media (max-width:640px){.skt-j-campos,.skt-j-grade{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){.skt-janela .skt-j-acoes :is(.skt-j-principal,.skt-j-voltar),#modal-box.skt-janela #modal-close-button{transition:none}}

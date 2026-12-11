@@ -69,8 +69,7 @@
 /* ---------- título: no máximo 3 linhas (o completo aparece ao passar o mouse) ---------- */
 #board .task-board-title a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden }
 
-/* ---------- etiquetas: escuras com contorno (as cinza-claro gritavam mais que o título); prioridade e
-   bloqueio com cor e ícone ---------- */
+/* ---------- etiquetas: escuras com contorno (as cinza-claro gritavam mais que o título) ---------- */
 #board .task-tags { padding-top: 2px !important }
 #board .task-tags ul { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0 }
 #board .task-tags li.task-tag {
@@ -79,11 +78,6 @@
 }
 #board .task-tags li.task-tag a { color: #adbac7 !important; font-size: 11px !important; font-weight: 600; letter-spacing: .02em; text-decoration: none !important }
 #board .task-tags li.task-tag:hover { box-shadow: inset 0 0 0 1px #58a6ff }
-#board .task-tags li.task-tag:has(> a[data-filter='tag:"BLOQUEADO"']) {
-  background: color-mix(in srgb, #f85149 12%, transparent) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, #f85149 35%, transparent);
-}
-#board .task-tags li.task-tag:has(> a[data-filter='tag:"BLOQUEADO"']) a { color: #f85149 !important }
-#board .task-tags li.task-tag:has(> a[data-filter='tag:"BLOQUEADO"']) a::before { content: '\f023  '; font: 9px FontAwesome; }
 /* etiqueta de complexidade vira medidor no rodapé; sem outras etiquetas, a linha some */
 #board .task-tags li.task-tag.skt-oculto { display: none !important }
 #board .task-tags:not(:has(li.task-tag:not(.skt-oculto))) { display: none !important }

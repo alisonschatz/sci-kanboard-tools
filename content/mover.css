@@ -1,0 +1,26 @@
+/* "Mover para coluna" (content/mover.js): lista das colunas ao lado do menu do card. Cores pela cor do
+   texto da página (serve no tema claro e no escuro). */
+.skt-mover-pop {
+  position: fixed; z-index: 1000; width: 260px; max-height: min(460px, calc(100vh - 24px)); overflow: auto; padding: 6px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 12px;
+  background: var(--skt-mv-fundo, #fff); box-shadow: 0 16px 40px rgba(0, 0, 0, .35);
+  font-size: 13px; line-height: 1.3;
+}
+.skt-mover-tit { padding: 6px 8px 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .55 }
+.skt-mover-lista { display: flex; flex-direction: column; gap: 1px }
+.skt-mover-op {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 9px; margin: 0; border: 0; border-radius: 8px;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.skt-mover-op:hover:not([disabled]), .skt-mover-op:focus-visible { background: color-mix(in srgb, currentColor 9%, transparent); outline: 0 }
+.skt-mover-op[disabled] { cursor: default }
+.skt-mover-marca { flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent) }
+.skt-mover-atual .skt-mover-marca { background: #5b8def; box-shadow: none }
+.skt-mover-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500 }
+.skt-mover-atual .skt-mover-nome { font-weight: 700 }
+.skt-mover-n, .skt-mover-aqui { flex: none; font-size: 11.5px; font-variant-numeric: tabular-nums; opacity: .5 }
+.skt-mover-aqui { color: #5b8def; opacity: 1; font-weight: 700 }
+.skt-mover-indo .skt-mover-n { opacity: .9 }
+.skt-mover-op[disabled]:not(.skt-mover-atual):not(.skt-mover-indo) { opacity: .5 }
+.skt-mover-msg { padding: 8px 9px; opacity: .65 }
+.skt-mover-erro { color: #ff6b6b; opacity: 1 }

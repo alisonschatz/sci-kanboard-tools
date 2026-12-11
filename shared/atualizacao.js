@@ -9,7 +9,7 @@
  * (ajuste visual, texto), mude para false. Ela aparece como "versão nova
  * disponível", sem bloquear quem ainda não atualizou.
  */
-export const ATUALIZACAO_OBRIGATORIA = true;
+export const ATUALIZACAO_OBRIGATORIA = false;
 
 /** Cabeçalhos que dizem ao serviço qual versão é esta e de onde ela veio. */
 export function cabecalhosVersao() {

@@ -256,7 +256,6 @@ html:has(#board-container #board):not(:has(.skt-doca)) body::after {
 .skt-doca-col.skt-doca-vazia::before { content: ''; width: 2px; height: 12px; border-radius: 2px; background: #30363d }
 .skt-doca-col.skt-doca-vazia.skt-visivel { background: transparent !important }
 .skt-doca-col.skt-doca-vazia.skt-visivel::before { background: #58a6ff }
-.skt-doca-sep { display: none }
 /* pouco espaço: só a contagem nas colunas */
 .skt-doca.skt-doca-media .skt-doca-nome { max-width: 72px }
 .skt-doca.skt-doca-compacta .skt-doca-nome { display: none }

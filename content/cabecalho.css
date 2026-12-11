@@ -79,6 +79,18 @@ body > header .menus-container .dropdown > a:is(:focus, :active) > .fa-caret-dow
 .project-header .filter-box-component .input-addon-item > .btn { height: 36px; border: 0 !important; background: transparent !important; color: #8b949e !important }
 .project-header .filter-box-component .input-addon-item:hover > .dropdown > a,
 .project-header .filter-box-component .input-addon-item > .btn:hover { background: #161b22 !important; color: #fff !important }
+/* "Exibir vinculadas": o Kanboard só troca a classe (btn-blue) e o título, que o fundo escuro apagava.
+   Desligado: olho riscado e apagado. Ligado: olho aberto em azul, com fundo e contorno azuis. O clique
+   não ganha mais o fundo/sombra do tema (o "efeito bugado"); pelo teclado, um anel discreto. */
+.project-header .filter-box-component #all_tasks { position: relative; transition: background-color .15s ease, color .15s ease, box-shadow .15s ease }
+.project-header .filter-box-component #all_tasks:is(:focus, :active) { outline: 0 !important; box-shadow: none !important }
+.project-header .filter-box-component #all_tasks:not(.btn-blue) .fa-eye::before { content: '\f070' }
+.project-header .filter-box-component #all_tasks:not(.btn-blue) { color: #6e7681 !important }
+.project-header .filter-box-component #all_tasks.btn-blue {
+  background: rgba(56, 139, 253, .16) !important; color: #58a6ff !important; box-shadow: inset 0 0 0 1px rgba(56, 139, 253, .45) !important;
+}
+.project-header .filter-box-component #all_tasks.btn-blue:hover { background: rgba(56, 139, 253, .24) !important; color: #79c0ff !important }
+.project-header .filter-box-component #all_tasks:focus-visible { box-shadow: inset 0 0 0 2px #58a6ff !important }
 
 /* "Nova solicitação" na barra de cima, à direita, alinhado aos grupos (a barra fica entre 60 e 129px) */
 /* dentro da barra (cabecalho.js o põe lá): mesma posição do botão desenhado abaixo, sem conta nenhuma */
@@ -424,10 +436,6 @@ html:has(header.skt-cab) #dropdown ul.dropdown-submenu-open > li.no-hover strong
 .skt-selo-item:hover i, .skt-selo-item:focus-visible i { color: #c9d1d9 }
 .skt-selo-item:focus { outline: 0 !important; box-shadow: none !important }
 .skt-selo-item:disabled { cursor: progress; opacity: .6 }
-.skt-selo-rodape {
-  display: flex; align-items: center; gap: 7px; margin: 0; padding: 9px 14px;
-  border-top: 1px solid #21262d; background: #0d1117; color: #6e7681; font-size: 11.5px;
-}
 @media (prefers-reduced-motion: reduce) { .skt-selo { transition: none } }
 
 /* ---------- Filtros padrão › Idade do card: cada faixa com a sua cor ----------

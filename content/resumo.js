@@ -2,12 +2,13 @@
  * Página "Resumo" do card, mais fácil de ler sem mudar o visual do Kanboard:
  * - índice fixo das seções, com a quantidade de cada uma (requisitos aprovados, comentários, links…),
  *   que leva direto à seção e abre ela; "Abrir tudo" e "Recolher tudo";
- * - card bloqueado: o motivo (do comentário mais recente de bloqueio) aparece no topo;
  * - no resumo, campos zerados ou repetidos (estimativa 0, criticidade 0, importado = criado, posição)
  *   ficam recolhidos em "Mostrar todos os campos", e as horas aparecem em h/min;
  * - seções vazias ficam apagadas com "nenhum", e Comentários abre sozinho quando há comentário;
  * - o aberto/fechado de cada seção fica guardado para os próximos cards;
  * - atividades especiais não iniciadas ficam esmaecidas, para o que está andando aparecer.
+ * Nas outras abas do card (Transições, Estatísticas, Rastreamento de tempo): o mesmo cabeçalho, etapas
+ * coloridas, tempos curtos com barra e os números-chave em blocos.
  */
 (() => {
   if (window.__sktResumo) return;
@@ -82,44 +83,6 @@
     const tags = cont.querySelector('.task-tags');
     if (tags) { tags.classList.add('skt-tags-linha'); tags.appendChild(btn); } else cont.appendChild(btn);
     pintar();
-  }
-
-  // ── Bloqueado: o motivo no topo ────────────────────────────────────────
-
-  function bloqueio(summary) {
-    const tag = [...summary.querySelectorAll('.task-tag')].find((t) => /^bloquead/i.test(limpo(t.textContent)));
-    if (!tag) return;
-    const comentarios = [...document.querySelectorAll('#comments .comment')]
-      .filter((c) => /bloquead/i.test(c.querySelector('.comment-content')?.textContent || ''))
-      .sort((a, b) => (dataDe(b.querySelector('.comment-date')?.textContent) || 0) - (dataDe(a.querySelector('.comment-date')?.textContent) || 0));
-    const c = comentarios[0];
-    let motivo = '', autor = '', quando = '';
-    if (c) {
-      const md = c.querySelector('.comment-content .markdown');
-      const titulo = [...md.querySelectorAll('h1,h2,h3,h4,strong')].find((h) => /motivo/i.test(h.textContent));
-      if (titulo) {
-        const partes = [];
-        for (let n = (titulo.closest('p') || titulo).nextElementSibling; n && !/^H\d$/.test(n.tagName); n = n.nextElementSibling) partes.push(limpo(n.textContent));
-        motivo = partes.join(' ');
-      }
-      if (!motivo) motivo = limpo(md.textContent).replace(/^bloquead[oa]\s*/i, '').replace(/^motivo:?\s*/i, '');
-      autor = limpo(c.querySelector('.comment-username')?.textContent);
-      quando = limpo(c.querySelector('.comment-date')?.textContent).replace(/^Criado em:\s*/i, '');
-    }
-    const aviso = el('div', 'skt-bloqueio', `
-      <span class="skt-bloqueio-tag"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Bloqueado</span>
-      <span class="skt-bloqueio-motivo${motivo ? '' : ' skt-bloqueio-sem'}">${esc(motivo || 'Sem motivo registrado nos comentários')}</span>
-      ${c ? `<span class="skt-bloqueio-meta">${esc([autor, quando].filter(Boolean).join(' · '))} · <a href="#${esc(c.id)}" class="skt-bloqueio-link">Ver comentário</a></span>` : ''}`);
-    aviso.setAttribute('role', 'status');
-    summary.querySelector('.task-summary-container')?.before(aviso);
-    aviso.querySelector('.skt-bloqueio-link')?.addEventListener('click', (e) => {
-      const sec = c.closest('details');
-      if (sec) sec.open = true;
-      e.preventDefault();
-      c.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      c.classList.add('skt-piscar');
-      setTimeout(() => c.classList.remove('skt-piscar'), 1600);
-    });
   }
 
   // ── Seções: contagem, vazias, estado guardado e índice ─────────────────
@@ -390,12 +353,172 @@
   }
 
 
+  // ── Outras abas do card: Transições, Estatísticas e Rastreamento de tempo ──
+  // Mesmo cabeçalho do Resumo; tabelas com etapa colorida, tempos curtos (11d 0h, 4h 41min) e barra
+  // proporcional; números-chave em blocos. O valor original fica na dica de cada célula.
+
+  /** Etapa do fluxo pelo nome da coluna (a mesma cor em todas as abas). */
+  function etapa(nome) {
+    const x = normal(nome);
+    const espera = /^aguardando\b/.test(x);
+    const k = /reprovad/.test(x) ? 'reprov' : /code review|revisao|analise/.test(x) ? 'review' : /teste/.test(x) ? 'teste'
+      : /aprova/.test(x) ? 'aprov' : /finaliz|cancel/.test(x) ? 'fim' : /liberad|liberar|produc/.test(x) ? 'lib' : /desenvolv/.test(x) ? 'dev' : '';
+    return { k, espera };
+  }
+  const capital = (t) => { const x = limpo(t).toLowerCase(); return x.charAt(0).toUpperCase() + x.slice(1); };
+  function pilulaEtapa(nome) {
+    const { k, espera } = etapa(nome);
+    const p = el('span', `skt-etapa${espera ? ' skt-etapa-espera' : ''}`);
+    if (k) p.dataset.etapa = k;
+    p.textContent = capital(nome);
+    return p;
+  }
+  /** "0 dias, 4 horas, 41 minutos, 14 segundos" → segundos. */
+  function segundos(t) {
+    const g = (re) => +((re.exec(t) || [])[1] || 0);
+    const total = g(/(\d+)\s*dias?/) * 86400 + g(/(\d+)\s*horas?/) * 3600 + g(/(\d+)\s*minutos?/) * 60 + g(/(\d+)\s*segundos?/);
+    return /\d/.test(t) ? total : null;
+  }
+  function curto(seg) {
+    const d = Math.floor(seg / 86400), h = Math.floor(seg % 86400 / 3600), m = Math.floor(seg % 3600 / 60);
+    if (d) return `${d}d ${h}h`;
+    if (h) return m ? `${h}h ${m}min` : `${h}h`;
+    if (m) return `${m}min`;
+    return seg ? `${seg}s` : '—';
+  }
+  const horasCurto = (h) => curto(Math.round(Math.abs(h) * 3600));
+  function tempoComBarra(td, seg, max) {
+    td.title = limpo(td.textContent);
+    td.classList.add('skt-tempo');
+    td.innerHTML = `<span class="skt-tempo-val">${esc(curto(seg))}</span><span class="skt-tempo-barra" aria-hidden="true"><i style="width:${max ? Math.max(2, Math.round(seg / max * 100)) : 0}%"></i></span>`;
+  }
+  function blocos(itens) {
+    const box = el('div', 'skt-numeros');
+    for (const { rot, val, extra, tom, dica } of itens) {
+      const b = el('div', `skt-numero${tom ? ` skt-numero-${tom}` : ''}`);
+      if (dica) b.title = dica;
+      b.innerHTML = `<span class="skt-numero-rot">${esc(rot)}</span><strong>${esc(val)}</strong>${extra ? `<span class="skt-numero-extra">${esc(extra)}</span>` : ''}`;
+      box.append(b);
+    }
+    return box;
+  }
+
+  function transicoes(sc) {
+    const tabela = sc.querySelector(':scope > table');
+    if (!tabela) return;
+    tabela.classList.add('skt-tabela');
+    const linhas = [...tabela.querySelectorAll('tr')].filter((r) => r.querySelector('td'));
+    const cab = tabela.querySelector('tr:has(> th)');
+    if (cab) ['Quando', 'De', 'Para', 'Quem moveu', 'Tempo na coluna anterior'].forEach((t, i) => { if (cab.children[i]) cab.children[i].textContent = t; });
+    const segs = linhas.map((r) => segundos(r.children[4]?.textContent || '') ?? 0);
+    const max = Math.max(...segs, 0);
+    linhas.forEach((r, i) => {
+      const [data, de, para, , tempo] = r.children;
+      const d = /(\d{2}\/\d{2})\/(\d{4})\s+(\d{2}:\d{2})/.exec(limpo(data?.textContent));
+      if (d) { data.title = limpo(data.textContent); data.innerHTML = `<b>${d[1]}</b> <span class="skt-hora">${d[3]}</span>`; }
+      [de, para].forEach((c) => { if (c) { const nome = limpo(c.textContent); c.textContent = ''; c.append(pilulaEtapa(nome)); } });
+      para?.classList.add('skt-para');
+      if (tempo) tempoComBarra(tempo, segs[i], max);
+    });
+  }
+
+  function estatisticas(sc) {
+    const aberto = /situa[çc][ãa]o:\s*aberto/i.test(limpo(sc.querySelector(':scope > #task-summary')?.textContent));
+    const painel = sc.querySelector(':scope > .panel');
+    const itens = [...(painel?.querySelectorAll('li') || [])].map((li) => {
+      const rot = limpo(li.firstChild?.textContent).replace(/:$/, '');
+      const seg = segundos(li.querySelector('strong')?.textContent || '');
+      const fim = aberto ? 'agora' : 'conclusão';
+      const extra = /condu/i.test(rot) ? `Criação → ${fim}` : /ciclo/i.test(rot) ? `Início → ${fim}` : '';
+      return seg == null ? null : { rot, val: curto(seg), extra };
+    }).filter(Boolean);
+    if (painel && itens.length) {
+      const box = blocos(itens);
+      painel.replaceWith(box);
+      // A legenda do Kanboard vira o texto curto dos blocos; em aberto, uma nota discreta.
+      const legenda = sc.querySelector(':scope > .alert.alert-info');
+      if (legenda && /condu|ciclo/i.test(legenda.textContent)) {
+        legenda.remove();
+        if (aberto) box.after(el('p', 'skt-nota', 'Em andamento: os tempos contam até agora e continuam crescendo até a conclusão.'));
+      }
+    }
+    const tabela = sc.querySelector(':scope > table');
+    if (tabela) {
+      tabela.classList.add('skt-tabela');
+      const linhas = [...tabela.querySelectorAll('tr')].filter((r) => r.querySelector('td'));
+      const segs = linhas.map((r) => segundos(r.children[1]?.textContent || '') ?? 0);
+      const max = Math.max(...segs, 0);
+      linhas.forEach((r, i) => {
+        const [col, tempo] = r.children;
+        if (col) { const nome = limpo(col.textContent); col.textContent = ''; col.append(pilulaEtapa(nome)); }
+        if (tempo) tempoComBarra(tempo, segs[i], max);
+        if (!segs[i]) r.classList.add('skt-linha-zero');
+      });
+    }
+    sc.querySelector(':scope > [class*="js-chart"]')?.classList.add('skt-grafico');
+  }
+
+  function tempo(sc) {
+    const painel = sc.querySelector(':scope > .panel');
+    if (painel) {
+      const n = (re) => { const li = [...painel.querySelectorAll('li')].find((x) => re.test(x.textContent)); const v = parseFloat(limpo(li?.querySelector('strong')?.textContent).replace(',', '.')); return Number.isFinite(v) ? v : null; };
+      const est = n(/estimado/i), gasto = n(/gasto/i), rest = n(/restante/i);
+      const itens = [];
+      itens.push({ rot: 'Estimado', val: est ? horasCurto(est) : 'Sem estimativa', tom: est ? '' : 'apagado' });
+      if (gasto != null) itens.push({ rot: 'Gasto', val: horasCurto(gasto) });
+      if (est && rest != null) {
+        itens.push(rest < 0
+          ? { rot: 'Acima do estimado', val: horasCurto(rest), tom: 'alerta', extra: `${Math.round(gasto / est * 100)}% do estimado` }
+          : { rot: 'Restante', val: horasCurto(rest), extra: `${Math.round(gasto / est * 100)}% usado` });
+      }
+      painel.replaceWith(blocos(itens));
+    }
+    const tabela = sc.querySelector(':scope > table');
+    if (!tabela) return;
+    tabela.classList.add('skt-tabela');
+    [...tabela.querySelectorAll('tr')].filter((r) => r.querySelector('td')).forEach((r) => {
+      const [, req, ini, fim, t] = r.children;
+      const link = req?.querySelector('a');
+      if (link) { link.title = limpo(link.textContent); link.classList.add('skt-uma-linha'); }
+      [ini, fim].forEach((c) => {
+        const d = /(\d{2}\/\d{2})\/(\d{4})\s+(\d{2}:\d{2})/.exec(limpo(c?.textContent));
+        if (d) { c.title = limpo(c.textContent); c.innerHTML = `<b>${d[1]}</b> <span class="skt-hora">${d[3]}</span>`; }
+      });
+      if (!t) return;
+      const txt = [...t.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join(' ');
+      const m = /([\d.,]+)\s*horas?\s*-\s*(.+)$/i.exec(limpo(txt));
+      if (!m) return;
+      [...t.childNodes].filter((x) => x.nodeType === 3).forEach((x) => x.remove());
+      t.title = limpo(txt);
+      t.classList.add('skt-tempo-req');
+      const tipo = el('span', 'skt-etapa', esc(capital(m[2])));
+      const k = etapa(m[2]).k || (/analis/i.test(m[2]) ? 'review' : '');
+      if (k) tipo.dataset.etapa = k;
+      t.append(el('span', 'skt-tempo-val', esc(horasCurto(parseFloat(m[1].replace(',', '.'))))), tipo);
+    });
+  }
+
+  /** Abas do card sem o acordeão do Resumo: só o cabeçalho e, nas três abas acima, o conteúdo. */
+  async function montarAba() {
+    const sc = document.querySelector('#task-view .sidebar-content');
+    const summary = sc?.querySelector(':scope > #task-summary');
+    if (!sc || !summary || summary.dataset.sktResumo || sc.querySelector(':scope > details.accordion-section')) return;
+    summary.dataset.sktResumo = '1';
+    const tit = normal(sc.querySelector(':scope > .page-header h2')?.textContent);
+    const tipo = /transic/.test(tit) ? 'transicoes' : /estatist/.test(tit) ? 'estatisticas' : /rastreamento/.test(tit) ? 'tempo' : '';
+    try {
+      refinar(summary);
+      await campos(summary);
+      if (tipo) { sc.classList.add('skt-aba', `skt-aba-${tipo}`); ({ transicoes, estatisticas, tempo })[tipo](sc); }
+    } catch (e) { console.warn('[SKT] aba do card', e); }
+    finally { sc.dataset.sktAbaPronta = '1'; }
+  }
+
   async function montar() {
     const summary = document.querySelector('#task-view #task-summary');
     // só no Resumo: a página com as seções em acordeão (as outras abas do card não têm)
     if (!summary || summary.dataset.sktResumo || !document.querySelector('#task-view .sidebar-content > details.accordion-section')) return;
     summary.dataset.sktResumo = '1';
-    bloqueio(summary);
     refinar(summary);
     await campos(summary);
     await secoes(summary);
@@ -403,4 +526,5 @@
 
   const pronto = () => { const c = document.querySelector('#task-view .sidebar-content'); if (c) c.dataset.sktPronto = '1'; };
   montar().catch((e) => console.warn('[SCI Kanboard Tools] resumo', e)).finally(pronto);
+  montarAba();
 })();
