@@ -11,6 +11,9 @@
 export const VISUAL_KEY = "kanboardVisual2";
 export const VISUAL_KEY_ANTIGA = "kanboardVisual";
 export const KANBOARD_MATCH = "https://kanboard.sci.com.br/*";
+export const KANBOARD_HML_MATCH = "https://kanboard-hml.sci.com.br/*";
+// Produção e homologação recebem as mesmas telas.
+export const KANBOARD_MATCHES = [KANBOARD_MATCH, KANBOARD_HML_MATCH];
 
 /**
  * modulo: "board" ou "card" (como aparece nas configurações), ou "laboratorio" (recurso em teste);
@@ -68,6 +71,16 @@ export const VISUAL_AREAS = [
     runAt: "document_start",
     flag: "__sktCards",
     marca: "#board .task-board[data-skt-card]",
+  },
+  {
+    id: "cronograma",
+    titulo: "Cronograma das épicas",
+    modulo: "board",
+    descricao: "No quadro de épicas, o botão Cronograma mostra as filhas de cada épica numa linha do tempo, semana a semana.",
+    js: ["content/cronograma.js"],
+    css: ["content/cronograma.css"],
+    flag: "__sktCronograma",
+    marca: ".skt-crono-botao",
   },
   {
     id: "resumo",
@@ -132,6 +145,11 @@ export function normalizarVisual(salvo) {
   const s = salvo && typeof salvo === "object" ? salvo : {};
   if (s.areas && typeof s.areas === "object") {
     for (const id of Object.keys(areas)) if (typeof s.areas[id] === "boolean") areas[id] = s.areas[id];
+    // tela nova (ainda sem valor salvo) segue o módulo dela: quem já tem o módulo ligado ganha a tela junto
+    for (const a of VISUAL_AREAS) {
+      if (a.oculta || typeof s.areas[a.id] === "boolean") continue;
+      areas[a.id] = VISUAL_AREAS.some((b) => b.modulo === a.modulo && b.id !== a.id && !b.oculta && s.areas[b.id] === true);
+    }
   }
   return { otimizado: typeof s.otimizado === "boolean" ? s.otimizado : VISUAL_PADRAO.otimizado, areas };
 }

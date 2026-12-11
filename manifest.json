@@ -17,7 +17,8 @@
   "host_permissions": [
     "<all_urls>",
     "https://www.s1991.com.br/*",
-    "https://kanboard.sci.com.br/*"
+    "https://kanboard.sci.com.br/*",
+    "https://kanboard-hml.sci.com.br/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -42,7 +43,8 @@
     },
     {
       "matches": [
-        "https://kanboard.sci.com.br/*"
+        "https://kanboard.sci.com.br/*",
+        "https://kanboard-hml.sci.com.br/*"
       ],
       "js": [
         "shared/messages.js",

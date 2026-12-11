@@ -51,7 +51,7 @@
   const DRAFT_FIELDS = ['sistemaId', 'tipoSolicitacao', 'titulo', 'descricao', 'classificacao', 'criticidade', 'statusForm'];
   /** Aberto por outra página (painel de erros SQL): valores iniciais e avisos de volta. */
   let ctx = null;
-  const NO_KANBOARD = location.hostname === 'kanboard.sci.com.br';
+  const NO_KANBOARD = /^kanboard(-hml)?\.sci\.com\.br$/.test(location.hostname); // produção ou homologação
 
   const ICON_PLUS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
   const ICON_CLOSE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';

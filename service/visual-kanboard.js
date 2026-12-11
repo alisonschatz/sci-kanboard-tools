@@ -11,7 +11,7 @@
  *    para não perder um texto em edição).
  */
 
-import { VISUAL_KEY, VISUAL_KEY_ANTIGA, VISUAL_AREAS, KANBOARD_MATCH, normalizarVisual, areasAtivas } from "../shared/visual.js";
+import { VISUAL_KEY, VISUAL_KEY_ANTIGA, VISUAL_AREAS, KANBOARD_MATCHES, normalizarVisual, areasAtivas } from "../shared/visual.js";
 
 const Message = globalThis.SKTMessage;
 const PREFIXO = "skt-visual-";
@@ -27,7 +27,7 @@ const emFila = (fn) => (fila = fila.then(fn, fn));
 function registroDe(area) {
   return {
     id: PREFIXO + area.id,
-    matches: [KANBOARD_MATCH],
+    matches: KANBOARD_MATCHES,
     js: area.js,
     ...(area.css ? { css: area.css } : {}),
     runAt: area.runAt || "document_end",
@@ -37,7 +37,7 @@ function registroDe(area) {
 }
 
 const assinatura = (lista) =>
-  JSON.stringify(lista.map((s) => [s.id, s.js || [], s.css || [], s.runAt || "document_idle"]).sort());
+  JSON.stringify(lista.map((s) => [s.id, s.js || [], s.css || [], s.runAt || "document_idle", s.matches || []]).sort());
 
 /** Deixa registradas só as telas ligadas. Não faz nada se já estiver certo. */
 async function sincronizar(cfg) {
@@ -72,7 +72,7 @@ async function sondarAbas(cfg) {
   const ativas = areasAtivas(cfg);
   const estado = Object.fromEntries(VISUAL_AREAS.map((a) => [a.id, ativas.has(a.id)]));
   const areas = VISUAL_AREAS.map(({ id, flag, marca }) => ({ id, flag, marca }));
-  const abas = await chrome.tabs.query({ url: KANBOARD_MATCH });
+  const abas = await chrome.tabs.query({ url: KANBOARD_MATCHES });
   const res = await Promise.all(abas.map(async (tab) => {
     try {
       const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: sondar, args: [estado, areas] });

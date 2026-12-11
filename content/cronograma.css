@@ -1,0 +1,83 @@
+/* Cronograma das épicas (content/cronograma.js): linha do tempo do trimestre no lugar do quadro. */
+html.skt-crono-on #board-container,html.skt-crono-on #board{display:none!important}
+
+.skt-crono{--skt-crono-faixa:30px;--fundo:#0d1117;--painel:#161b22;--linha:#21262d;--linha2:#30363d;--txt:#e6edf3;--txt2:#c9d1d9;--mut:#8b949e;--acc:#58a6ff;margin:12px 16px 24px;color:var(--txt);position:relative;font-size:13px}
+.skt-crono.skt-crono-claro{--fundo:#fff;--painel:#f6f8fa;--linha:#e5e7eb;--linha2:#d0d7de;--txt:#1f2328;--txt2:#3d444d;--mut:#656d76;--acc:#0969da}
+
+/* topo: título, trimestre e navegação */
+.skt-crono-topo{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 12px}
+.skt-crono-tit{display:flex;align-items:baseline;gap:12px;min-width:0}
+.skt-crono-tit h2{margin:0!important;padding:0!important;border:0!important;font-size:19px!important;font-weight:700!important;color:var(--txt)!important}
+.skt-crono-tit span{font-size:14px;color:var(--mut)}
+.skt-crono-nav{display:flex;gap:6px}
+.skt-crono-nav button{display:inline-grid;place-items:center;min-width:32px;height:32px;margin:0;padding:0 10px;border:1px solid var(--linha2);border-radius:8px;background:var(--painel);color:var(--txt2);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;transition:background .12s,border-color .12s}
+.skt-crono-nav button:hover{border-color:var(--acc);color:var(--txt)}
+.skt-crono-nav button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.skt-crono-nav button:disabled{opacity:.6;cursor:default}
+
+/* grade: 4 colunas fixas + a linha do tempo */
+.skt-crono-grade{display:grid;grid-template-columns:76px minmax(200px,1.4fr) minmax(120px,.8fr) 112px minmax(calc(var(--skt-crono-sems) * 64px),6fr);border:1px solid var(--linha2);border-radius:12px;background:var(--fundo);overflow:auto}
+.skt-crono-c{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;padding:10px 12px;border-right:1px solid var(--linha);border-bottom:1px solid var(--linha)}
+.skt-crono-cab{position:sticky;top:0;z-index:3;background:var(--painel);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.skt-crono-cab.skt-crono-c{flex-direction:column;align-items:flex-start;justify-content:flex-end;padding-bottom:12px}
+.skt-crono-tempo-cab{display:flex;flex-direction:column;border-bottom:1px solid var(--linha)}
+.skt-crono-meses,.skt-crono-sems{display:grid;grid-template-columns:repeat(var(--skt-crono-sems),minmax(0,1fr))}
+.skt-crono-mes{padding:8px 10px;border-left:1px solid var(--linha2);border-bottom:1px solid var(--linha);font-size:12.5px;font-weight:700;letter-spacing:.02em;text-transform:none;color:var(--txt);text-align:center}
+.skt-crono-mes:first-child{border-left:0}
+.skt-crono-sem{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px 8px;border-left:1px solid var(--linha);letter-spacing:0;text-transform:none}
+.skt-crono-sem:first-child{border-left:0}
+.skt-crono-sem b{font-size:11.5px;color:var(--txt2)}
+.skt-crono-sem span{font-size:10.5px;font-weight:500;color:var(--mut);font-variant-numeric:tabular-nums}
+.skt-crono-sem-hoje b,.skt-crono-sem-hoje span{color:var(--acc)}
+
+/* linhas: cada épica */
+.skt-crono-linha{display:contents}
+.skt-crono-linha:hover>.skt-crono-c,.skt-crono-linha:hover>.skt-crono-tempo{background:color-mix(in srgb,var(--txt) 3%,transparent)}
+.skt-crono-num a{color:var(--mut)!important;font-variant-numeric:tabular-nums;text-decoration:none!important}
+.skt-crono-num a:hover{color:var(--acc)!important}
+.skt-crono-epica{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px}
+.skt-crono-quad{flex-shrink:0;width:14px;height:14px;border-radius:4px;background:var(--skt-crono-cor)}
+.skt-crono-epica a{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--txt)!important;font-weight:600;line-height:1.35;text-decoration:none!important}
+.skt-crono-epica a:hover{color:var(--acc)!important}
+.skt-crono-resp{color:var(--txt2);font-size:12.5px;line-height:1.35}
+.skt-crono-resp span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skt-crono-filhas{font-variant-numeric:tabular-nums}
+.skt-crono-filhas b{font-weight:700}
+.skt-crono-filhas span,.skt-crono-filhas small,.skt-crono-mut{color:var(--mut)}
+.skt-crono-filhas small{font-size:11px}
+
+/* linha do tempo da épica: grade das semanas, hoje e as barras das filhas */
+.skt-crono-tempo{position:relative;min-height:calc(var(--skt-crono-faixas) * var(--skt-crono-faixa) + 16px);border-bottom:1px solid var(--linha)}
+.skt-crono-tempo>i{position:absolute;top:0;bottom:0;width:0;border-left:1px solid var(--linha)}
+.skt-crono-tempo>i:first-child{border-left:0}
+.skt-crono-tempo>i.skt-crono-virada{border-left-color:var(--linha2)}
+.skt-crono-hoje{position:absolute;top:0;bottom:0;z-index:1;width:0;border-left:2px solid var(--acc);pointer-events:none}
+.skt-crono-tempo .skt-crono-hoje::before{content:'';position:absolute;top:-1px;left:-5px;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.skt-crono-barra{position:absolute;z-index:2;display:flex;align-items:center;gap:6px;height:calc(var(--skt-crono-faixa) - 6px);padding:0 8px;border-radius:7px;background:var(--skt-crono-cor);color:#fff!important;font-size:12px;line-height:1;text-decoration:none!important;white-space:nowrap;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:filter .12s,box-shadow .12s}
+.skt-crono-barra b{flex-shrink:0;font-weight:700}
+.skt-crono-barra span{min-width:0;overflow:hidden;text-overflow:ellipsis;opacity:.92}
+.skt-crono-barra:hover{z-index:3;filter:brightness(1.12);box-shadow:0 0 0 2px color-mix(in srgb,var(--skt-crono-cor) 45%,transparent),0 4px 12px rgba(0,0,0,.35)}
+.skt-crono-barra:focus-visible{outline:2px solid var(--txt);outline-offset:1px}
+/* em andamento: a ponta direita em listras (vai até hoje e continua) */
+.skt-crono-barra.skt-crono-aberta{background:linear-gradient(90deg,var(--skt-crono-cor) calc(100% - 22px),transparent calc(100% - 22px)),repeating-linear-gradient(-45deg,var(--skt-crono-cor) 0 5px,color-mix(in srgb,var(--skt-crono-cor) 45%,transparent) 5px 10px);padding-right:26px}
+/* começou antes ou termina depois do trimestre: a ponta cortada fica reta */
+.skt-crono-corte-ini{border-top-left-radius:0;border-bottom-left-radius:0}
+.skt-crono-corte-fim{border-top-right-radius:0;border-bottom-right-radius:0}
+.skt-crono-vazio,.skt-crono-aviso{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--mut)}
+.skt-crono-aviso{color:#f0883e}
+.skt-crono-esqueleto{position:absolute;left:8%;top:12px;width:34%;height:calc(var(--skt-crono-faixa) - 8px);border-radius:7px;background:linear-gradient(90deg,var(--linha) 25%,var(--linha2) 50%,var(--linha) 75%);background-size:200% 100%;animation:skt-crono-brilho 1.2s linear infinite}
+@keyframes skt-crono-brilho{to{background-position:-200% 0}}
+.skt-crono-nada{grid-column:1 / -1;padding:28px;text-align:center;color:var(--mut)}
+
+/* rodapé: legenda */
+.skt-crono-rodape{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-top:10px;font-size:12px;color:var(--txt2)}
+.skt-crono-rodape span{display:inline-flex;align-items:center;gap:7px}
+.skt-crono-carregando{color:var(--acc)!important;font-weight:600}
+.skt-crono-leg-barra{display:inline-block;width:28px;height:12px;border-radius:4px;background:var(--acc);--skt-crono-cor:var(--acc)}
+.skt-crono-leg-barra.skt-crono-aberta{background:linear-gradient(90deg,var(--acc) 50%,transparent 50%),repeating-linear-gradient(-45deg,var(--acc) 0 3px,color-mix(in srgb,var(--acc) 45%,transparent) 3px 6px)}
+.skt-crono-leg-hoje{display:inline-block;width:0;height:14px;border-left:2px solid var(--acc)}
+
+/* botão na barra de visões (ao lado de Quadro e Lista) */
+.skt-crono-li .skt-crono-botao{cursor:pointer}
+
+@media (prefers-reduced-motion:reduce){.skt-crono-esqueleto{animation:none}.skt-crono-barra,.skt-crono-nav button{transition:none}}
